@@ -465,3 +465,42 @@ def test_real_smollm2_rtx3050_lora_export_and_weight_fold(tmp_path: Path) -> Non
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+
+
+def test_extract_linear_weight_f64_and_work_device_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+    from starbody.assimilate import _extract_linear_weight_f64, _select_weight_work_device
+
+    # 1. Standard nn.Linear extraction -> exact float64 dense weights
+    lin = nn.Linear(4, 3, bias=False).to(dtype=torch.float32)
+    w_f64 = _extract_linear_weight_f64(lin, torch.device("cpu"))
+    assert w_f64.dtype == torch.float64 and w_f64.shape == (3, 4)
+    assert torch.allclose(w_f64, lin.weight.detach().to(torch.float64))
+
+    # 2. Simulated 4-bit bitsandbytes quant_state extraction path
+    expected_deq = torch.arange(12, dtype=torch.float16).reshape(3, 4) * 0.25
+    fake_bnb = types.ModuleType("bitsandbytes")
+    fake_bnb_f = types.ModuleType("bitsandbytes.functional")
+    fake_bnb_f.dequantize_4bit = lambda data, qstate: expected_deq  # type: ignore[attr-defined]
+    fake_bnb.functional = fake_bnb_f  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "bitsandbytes", fake_bnb)
+    monkeypatch.setitem(sys.modules, "bitsandbytes.functional", fake_bnb_f)
+
+    class _QuantLin(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.weight = types.SimpleNamespace(
+                data=torch.zeros((6, 1), dtype=torch.uint8),
+                quant_state={"absmax": torch.ones(1)},
+                device=torch.device("cpu"),
+                is_floating_point=lambda: False,
+            )
+
+    w_q = _extract_linear_weight_f64(_QuantLin(), torch.device("cpu"))
+    assert w_q.dtype == torch.float64
+    assert torch.allclose(w_q, expected_deq.to(torch.float64))
+
+    # 3. _select_weight_work_device routes quantized layers to CPU & respects default device otherwise
+    assert _select_weight_work_device(lin, torch.device("cpu"), is_quant=True) == torch.device("cpu")
+    assert _select_weight_work_device(lin, torch.device("cpu"), is_quant=False) == torch.device("cpu")

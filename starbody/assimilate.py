@@ -200,6 +200,35 @@ def _capture_linear_inputs(
     }
 
 
+def _extract_linear_weight_f64(lin_mod: nn.Module, dest_dev: torch.device) -> torch.Tensor:
+    """Extracts dense float64 linear weight [out_features, in_features], supporting 4-bit bitsandbytes & packed tensors."""
+    w_param = lin_mod.weight
+    if hasattr(w_param, "quant_state") and getattr(w_param, "quant_state") is not None:
+        import bitsandbytes.functional as bnb_f  # type: ignore[import-not-found]
+
+        deq = bnb_f.dequantize_4bit(w_param.data, w_param.quant_state)
+        return deq.detach().to(device=dest_dev, dtype=torch.float64)
+    if hasattr(w_param, "dequantize") and not w_param.is_floating_point():
+        deq = w_param.dequantize()
+        return deq.detach().to(device=dest_dev, dtype=torch.float64)
+    return to_float64_safe(w_param.detach(), dest_dev)
+
+
+def _select_weight_work_device(lin_mod: nn.Module, default_f64_dev: torch.device, is_quant: bool) -> torch.device:
+    """Routes float64 weight reconstruction to CPU when quantized or CUDA headroom < 3.5 GB."""
+    if is_quant:
+        return torch.device("cpu")
+    w_dev = lin_mod.weight.device
+    if w_dev.type == "cuda" and torch.cuda.is_available():
+        try:
+            free_bytes, _ = torch.cuda.mem_get_info(w_dev)
+            if free_bytes < int(3.5 * (1024 ** 3)):
+                return torch.device("cpu")
+        except Exception:
+            pass
+    return default_f64_dev
+
+
 def _null_space_project_a(
     a_64: torch.Tensor,  # [r, in_features]
     z_inputs: Optional[torch.Tensor],
@@ -214,7 +243,7 @@ def _null_space_project_a(
     r_c = min(int(null_space_rank), int(vh.shape[0]), max(1, in_f // 3))
     if r_c <= 0:
         return a_64
-    v_can = vh[:r_c].T.to(device=f64_dev, dtype=torch.float64)  # [in_features, r_c]
+    v_can = vh[:r_c].T.to(device=a_64.device, dtype=torch.float64)  # [in_features, r_c]
     return a_64 - (a_64 @ v_can) @ v_can.T
 
 
@@ -334,23 +363,26 @@ def assimilate(
             max_rank = max(max_rank, r_k)
 
             w_dev = lin_mod.weight.device
-            w_64 = to_float64_safe(lin_mod.weight.detach(), f64_dev)  # [d_model, in_features]
-            a_64 = c_64.T @ w_64  # [r_k, in_features]
+            work_f64_dev = _select_weight_work_device(lin_mod, f64_dev, is_quant)
+            b_64_w = b_64.to(device=work_f64_dev, dtype=torch.float64)
+            c_64_w = c_64.to(device=work_f64_dev, dtype=torch.float64)
+            w_64 = _extract_linear_weight_f64(lin_mod, work_f64_dev)  # [d_model, in_features]
+            a_64 = c_64_w.T @ w_64  # [r_k, in_features]
             if null_space_canaries:
-                a_64 = _null_space_project_a(a_64, null_inputs.get((l_idx, sub_name)), null_space_rank, f64_dev)
+                a_64 = _null_space_project_a(a_64, null_inputs.get((l_idx, sub_name)), null_space_rank, work_f64_dev)
 
-            delta_w_64 = b_64 @ a_64  # [d_model, in_features]
+            delta_w_64 = b_64_w @ a_64  # [d_model, in_features]
             max_delta_frob = max(max_delta_frob, float(torch.linalg.norm(delta_w_64).item()))
 
             if mode_key == "weight_fold":
                 with torch.no_grad():
                     lin_mod.weight.copy_((w_64 + delta_w_64).to(device=w_dev, dtype=lin_mod.weight.dtype))
                     if lin_mod.bias is not None:
-                        b_old_64 = to_float64_safe(lin_mod.bias.detach(), f64_dev)
-                        b_new_64 = b_old_64 + b_64 @ (c_64.T @ b_old_64)
+                        b_old_64 = to_float64_safe(lin_mod.bias.detach(), work_f64_dev)
+                        b_new_64 = b_old_64 + b_64_w @ (c_64_w.T @ b_old_64)
                         if bias_add_64 is not None:
                             n_sub = sum(1 for (li, _) in linear_targets if li == l_idx)
-                            b_new_64 = b_new_64 + (bias_add_64 / max(1, n_sub))
+                            b_new_64 = b_new_64 + (bias_add_64.to(work_f64_dev) / max(1, n_sub))
                         lin_mod.bias.copy_(b_new_64.to(device=lin_mod.bias.device, dtype=lin_mod.bias.dtype))
             else:
                 leaf_name = sub_name.split(".")[-1]
@@ -358,7 +390,7 @@ def assimilate(
                 key_base = f"base_model.model.{hook_prefix}.{l_idx}.{sub_name}"
                 # lora_A: [r, in_features], lora_B: [d_model, r] (clean float32 CPU tensors)
                 lora_tensors[f"{key_base}.lora_A.weight"] = a_64.detach().cpu().to(torch.float32).contiguous()
-                lora_tensors[f"{key_base}.lora_B.weight"] = b_64.detach().cpu().to(torch.float32).contiguous()
+                lora_tensors[f"{key_base}.lora_B.weight"] = b_64_w.detach().cpu().to(torch.float32).contiguous()
 
         metrics["max_weight_delta_frobenius"] = round(max_delta_frob, 6)
         if base_can_out is not None and mode_key == "weight_fold" and null_space_canaries:

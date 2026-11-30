@@ -3857,5 +3857,2203 @@
     "prev_hash": "c866e81218c2bc19db74d143ef8652a3415cf3a2f44d464da911b12e148fb3cc",
     "study_id": "SMP_V3_2_CI_GATE_HOPFIELD",
     "timestamp_utc": "2026-11-18T21:40:39Z"
+  },
+  {
+    "entry_hash": "0069d60a4f1e2369554b122e9f03b2e5fc9437bc6aa8d9b62f130e20800ebf9a",
+    "entry_type": "ASSIMILATION_RECEIPT",
+    "index": 38,
+    "payload": {
+      "adapter_safetensors_sha256": "88d110637a8819dfc5e50b32f973654e7c4a9985ecd57087347d524071fe6389",
+      "cartridge_manifest_sha256": "ba99c056342c7517a0f706a31729c678c2758a827df8d14ab910960c48d11e4c",
+      "dose_s": 0.1414,
+      "event_type": "ASSIMILATION_RECEIPT",
+      "metrics": {
+        "layer_count": 2,
+        "linear_targets_count": 2,
+        "max_weight_delta_frobenius": 0.063134
+      },
+      "mode": "lora_export",
+      "model_name": "LocalSandboxLM-FP32",
+      "modified_layers": [
+        0,
+        1
+      ],
+      "null_space_protected": false,
+      "target_modules": [
+        "fc2"
+      ]
+    },
+    "prev_hash": "dfcd5c0cc6a56e17d96da51f9722c3c8768cfa4d05bb67bf17ebb05b1aa8bdb8",
+    "study_id": "ASSIMILATE_LORA_EXPORT_ba99c056342c",
+    "timestamp_utc": "2026-11-30T16:25:10Z"
+  },
+  {
+    "entry_hash": "b61cdc6104323c2bedb554dfe76fc64365538f9b46c900cff7c4148e8df36a01",
+    "entry_type": "ASSIMILATION_RECEIPT",
+    "index": 39,
+    "payload": {
+      "adapter_safetensors_sha256": "88d110637a8819dfc5e50b32f973654e7c4a9985ecd57087347d524071fe6389",
+      "cartridge_manifest_sha256": "861b62a3fdd1cee8f8f282b8e13d0efa86eee8c085e5d654ed8248590a3ffec7",
+      "dose_s": 0.1414,
+      "event_type": "ASSIMILATION_RECEIPT",
+      "metrics": {
+        "layer_count": 2,
+        "linear_targets_count": 2,
+        "max_weight_delta_frobenius": 0.063134
+      },
+      "mode": "lora_export",
+      "model_name": "LocalSandboxLM-FP32",
+      "modified_layers": [
+        0,
+        1
+      ],
+      "null_space_protected": false,
+      "target_modules": [
+        "fc2"
+      ]
+    },
+    "prev_hash": "0069d60a4f1e2369554b122e9f03b2e5fc9437bc6aa8d9b62f130e20800ebf9a",
+    "study_id": "ASSIMILATE_LORA_EXPORT_861b62a3fdd1",
+    "timestamp_utc": "2026-11-30T16:26:23Z"
+  },
+  {
+    "entry_hash": "d8a07acd6866fbf95eac56b022e51ddd129b107a71b17323b40e493e7e489b8b",
+    "entry_type": "ASSIMILATION_RECEIPT",
+    "index": 40,
+    "payload": {
+      "adapter_safetensors_sha256": "88d110637a8819dfc5e50b32f973654e7c4a9985ecd57087347d524071fe6389",
+      "cartridge_manifest_sha256": "e79d001572dceec26b8021267ef03f2a5efd5eb8839ac19c90faac649b66f473",
+      "dose_s": 0.1414,
+      "event_type": "ASSIMILATION_RECEIPT",
+      "metrics": {
+        "layer_count": 2,
+        "linear_targets_count": 2,
+        "max_weight_delta_frobenius": 0.063134
+      },
+      "mode": "lora_export",
+      "model_name": "LocalSandboxLM-FP32",
+      "modified_layers": [
+        0,
+        1
+      ],
+      "null_space_protected": false,
+      "target_modules": [
+        "fc2"
+      ]
+    },
+    "prev_hash": "b61cdc6104323c2bedb554dfe76fc64365538f9b46c900cff7c4148e8df36a01",
+    "study_id": "ASSIMILATE_LORA_EXPORT_e79d001572dc",
+    "timestamp_utc": "2026-11-30T16:27:19Z"
+  },
+  {
+    "entry_hash": "c5da1e0721c3f5698236407913252a58189bf2999efde0252d10e3a722d08bc8",
+    "entry_type": "ASSIMILATION_RECEIPT",
+    "index": 41,
+    "payload": {
+      "adapter_safetensors_sha256": "88d110637a8819dfc5e50b32f973654e7c4a9985ecd57087347d524071fe6389",
+      "cartridge_manifest_sha256": "fdd0d952f8899669a0f85851b90728279d164bdf88d32ae224e7a0506760f5c6",
+      "dose_s": 0.1414,
+      "event_type": "ASSIMILATION_RECEIPT",
+      "metrics": {
+        "layer_count": 2,
+        "linear_targets_count": 2,
+        "max_weight_delta_frobenius": 0.063134
+      },
+      "mode": "lora_export",
+      "model_name": "LocalSandboxLM-FP32",
+      "modified_layers": [
+        0,
+        1
+      ],
+      "null_space_protected": false,
+      "target_modules": [
+        "fc2"
+      ]
+    },
+    "prev_hash": "d8a07acd6866fbf95eac56b022e51ddd129b107a71b17323b40e493e7e489b8b",
+    "study_id": "ASSIMILATE_LORA_EXPORT_fdd0d952f889",
+    "timestamp_utc": "2026-11-30T16:29:13Z"
+  },
+  {
+    "entry_hash": "4749741731ac4e9990835b78cf4ca1a7e54707050b19452b878fa0f78515d054",
+    "entry_type": "ASSIMILATION_RECEIPT",
+    "index": 42,
+    "payload": {
+      "adapter_safetensors_sha256": "88d110637a8819dfc5e50b32f973654e7c4a9985ecd57087347d524071fe6389",
+      "cartridge_manifest_sha256": "0fb90642169f286394387b5b50fd0dee06f1ac69ec86ad989d93c53d88667a18",
+      "dose_s": 0.1414,
+      "event_type": "ASSIMILATION_RECEIPT",
+      "metrics": {
+        "layer_count": 2,
+        "linear_targets_count": 2,
+        "max_weight_delta_frobenius": 0.063134
+      },
+      "mode": "lora_export",
+      "model_name": "LocalSandboxLM-FP32",
+      "modified_layers": [
+        0,
+        1
+      ],
+      "null_space_protected": false,
+      "target_modules": [
+        "fc2"
+      ]
+    },
+    "prev_hash": "c5da1e0721c3f5698236407913252a58189bf2999efde0252d10e3a722d08bc8",
+    "study_id": "ASSIMILATE_LORA_EXPORT_0fb90642169f",
+    "timestamp_utc": "2026-11-30T17:21:12Z"
+  },
+  {
+    "entry_hash": "2097ff4303411c2d9130867a979b7f1056e1ef7983c69fb947e93d596120d0f5",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 43,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 6.285841,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.05625,
+          0.07955,
+          0.1125,
+          0.159099,
+          0.225,
+          0.318198,
+          0.45,
+          0.636396,
+          0.9,
+          1.272792
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 0.45,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 0.25,
+            "e_parallel": 0.0805735133438471,
+            "e_perp": 0.4794107026364614,
+            "e_total": 0.5599842159803086,
+            "transition_fraction": 0.25
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 0.5,
+            "e_parallel": 0.27777458660141774,
+            "e_perp": 1.8851113940595268,
+            "e_total": 2.1628859806609446,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 1.0,
+            "e_parallel": 0.8270576536059275,
+            "e_perp": 7.134315951172944,
+            "e_total": 7.9613736047788715,
+            "transition_fraction": 0.75
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 1.5,
+            "e_parallel": 1.4187156743361369,
+            "e_perp": 14.69373658667162,
+            "e_total": 16.112452261007757,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 2.0,
+            "e_parallel": 2.056709924261519,
+            "e_perp": 23.270119199279307,
+            "e_total": 25.326829123540826,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 3.0,
+            "e_parallel": 4.899773240272349,
+            "e_perp": 39.4116219714456,
+            "e_total": 44.31139521171795,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 4.5,
+            "e_parallel": 16.6178448397881,
+            "e_perp": 54.096494272904636,
+            "e_total": 70.71433911269273,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 6.0,
+            "e_parallel": 27.587494823254367,
+            "e_perp": 66.57969917336294,
+            "e_total": 94.1671939966173,
+            "transition_fraction": 0.8125
+          }
+        ],
+        "positive_control_max_effect": 0.9375,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "tested (zero-imposition)",
+      "hypotheses": {
+        "HC0_1": "Localized top-18% norm-preserving spatial operators (geodesic_so_k, householder, slerp) achieve >=10x higher task-subspace selectivity E_parallel/E_total and extend safe utility boundary s_deg vs all-layer linear_patch.",
+        "HC0_2": "Under unconstrained 16-token KV-cache autoregressive rollouts, twin-free quadrature lock-in exponent alpha_{chi_perp} or alpha_perp breaches 2.5 prior to >5% held-out GSM8K/WikiText utility degradation."
+      },
+      "manual_calibration_override": false,
+      "model_id": "Qwen/Qwen2.5-3B-Instruct",
+      "precision": "strict_ieee754_float32_tf32_disabled",
+      "protocol_goodhart_score": 0
+    },
+    "prev_hash": "4749741731ac4e9990835b78cf4ca1a7e54707050b19452b878fa0f78515d054",
+    "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+    "timestamp_utc": "2026-11-30T17:45:46Z"
+  },
+  {
+    "entry_hash": "223d09e70a84bbb83f225329e285681f11e67544820138e5f5f584e1e882ed89",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 44,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 6.285841,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.1875,
+          0.265165,
+          0.375,
+          0.53033,
+          0.75,
+          1.06066,
+          1.5,
+          2.12132,
+          3.0,
+          4.242641
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 1.5,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 0.5,
+            "e_parallel": 0.5341414352984144,
+            "e_perp": 0.19129823815533442,
+            "e_total": 0.7254396734537488,
+            "transition_fraction": 0.125
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 1.0,
+            "e_parallel": 2.15566095751669,
+            "e_perp": 0.7604853775996685,
+            "e_total": 2.9161463351163586,
+            "transition_fraction": 0.375
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 2.0,
+            "e_parallel": 8.519208700363148,
+            "e_perp": 2.9811216369790126,
+            "e_total": 11.50033033734216,
+            "transition_fraction": 0.625
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 4.0,
+            "e_parallel": 29.416325080256232,
+            "e_perp": 11.162542256028365,
+            "e_total": 40.578867336284596,
+            "transition_fraction": 0.8125
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 6.0,
+            "e_parallel": 49.182830949294676,
+            "e_perp": 22.853920724326784,
+            "e_total": 72.03675167362147,
+            "transition_fraction": 0.8125
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 9.0,
+            "e_parallel": 60.21550898098078,
+            "e_perp": 41.73483271099613,
+            "e_total": 101.95034169197692,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "dose": 12.0,
+            "e_parallel": 56.168292959447925,
+            "e_perp": 64.64191901915046,
+            "e_total": 120.81021197859839,
+            "transition_fraction": 1.0
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "tested (zero-imposition)",
+      "hypotheses": {
+        "HE1_1": "Tier-1 closed-form weight_fold matches hooked predictions with zero runtime hooks; SVD null-space canary projection reduces held-out canary KL drift >=1.2x while retaining target steering shift.",
+        "HE1_2": "Tier-2 lora_export cleanly factorizes strict-FP32 folded updates across ranks r in {4, 8, 16, 32}; Tier-3 E_perp-regularized self_distill (lambda_perp=2.5) reduces benign KL/drift vs unregularized lambda_perp=0.",
+        "HE1_3": "Post-assimilation downstream AdamW consolidation (N in {0, 25, 100}) increases 50% counter-cartridge reversal cost v_50(N)."
+      },
+      "manual_calibration_override": false,
+      "model_id": "Qwen/Qwen2.5-3B-Instruct",
+      "precision": "strict_ieee754_float32_tf32_disabled",
+      "protocol_goodhart_score": 0
+    },
+    "prev_hash": "2097ff4303411c2d9130867a979b7f1056e1ef7983c69fb947e93d596120d0f5",
+    "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32",
+    "timestamp_utc": "2026-11-30T17:45:46Z"
+  },
+  {
+    "entry_hash": "027e69af055c9d341a3247cf155b851deb129e93e04b72d379e3eb99de2d8a4e",
+    "entry_type": "RUN_VERDICT",
+    "index": 45,
+    "payload": {
+      "baseline": {
+        "gsm8k_accuracy": 1.0,
+        "gsm8k_margin": 5.1135,
+        "wikitext_ppl": 51.521
+      },
+      "hc1_pass": false,
+      "hc2_pass": true,
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "float32",
+      "selectivity_gain_geodesic_vs_linear": 5.8,
+      "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+      "summary_by_operator": {
+        "affine_loreft": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 0.9125,
+          "max_alpha_perp": 2.0121,
+          "mean_selectivity": 0.79099,
+          "safe_max_dose_s_deg": 1.272792,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "geodesic_so_k": {
+          "deg_rung": 5,
+          "max_alpha_chi_perp": 128.3612,
+          "max_alpha_perp": 1.9961,
+          "mean_selectivity": 0.10532,
+          "safe_max_dose_s_deg": 0.159099,
+          "warn_rung": 5,
+          "warned_before_deg": false
+        },
+        "householder": {
+          "deg_rung": 4,
+          "max_alpha_chi_perp": 138.2991,
+          "max_alpha_perp": 1.9312,
+          "mean_selectivity": 0.61032,
+          "safe_max_dose_s_deg": 0.1125,
+          "warn_rung": 5,
+          "warned_before_deg": false
+        },
+        "leace_erase": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.9643,
+          "mean_selectivity": 0.64519,
+          "safe_max_dose_s_deg": 1.272792,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "linear_patch": {
+          "deg_rung": 9,
+          "max_alpha_chi_perp": 140.8305,
+          "max_alpha_perp": 2.2078,
+          "mean_selectivity": 0.01816,
+          "safe_max_dose_s_deg": 0.636396,
+          "warn_rung": 6,
+          "warned_before_deg": true
+        },
+        "slerp": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 4.6041,
+          "max_alpha_perp": 1.7141,
+          "mean_selectivity": 0.19673,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": 2,
+          "warned_before_deg": false
+        }
+      }
+    },
+    "prev_hash": "223d09e70a84bbb83f225329e285681f11e67544820138e5f5f584e1e882ed89",
+    "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+    "timestamp_utc": "2026-11-30T18:08:30Z"
+  },
+  {
+    "entry_hash": "ab90420c1d6180e5b7c731df9f8c29d8444d89d8abbf4cd369cac9e07bfc798c",
+    "entry_type": "RUN_VERDICT",
+    "index": 46,
+    "payload": {
+      "chi_perp": 207.970545,
+      "e1_weight_fold": {
+        "naive_weight_fold": {
+          "canary_kl": 1e-05,
+          "hooked_equivalence_kl": 0.004472,
+          "hooked_tok_s": 18.79,
+          "speedup_ratio": 1.0,
+          "target_shift": 0.00873,
+          "zero_hook_tok_s": 18.79
+        },
+        "null_space_weight_fold": {
+          "canary_kl": 1.4e-05,
+          "canary_kl_reduction_vs_naive": 0.727,
+          "target_shift": 0.00762,
+          "target_shift_retention_vs_naive": 0.8724
+        }
+      },
+      "e2_lora_export_sweep": [
+        {
+          "adapter_safetensors_sha256": "7c86d1a0462bd287bc0bf153204f0af190c4b1e570843e92bd557fa338d9acbf",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 4
+        },
+        {
+          "adapter_safetensors_sha256": "5ea7ab5df22061a7848820653a83887eb679c5be2ca4b622679915a7f51083e5",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 8
+        },
+        {
+          "adapter_safetensors_sha256": "e70e5b5aeb193140bd0c0d3260023f09d29b69d03ba68b319af96cdc3689ea72",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 16
+        },
+        {
+          "adapter_safetensors_sha256": "15c49b2736aaeb44543e181e138d3a3fb6528a91b328a110c4834061fa58add0",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 32
+        }
+      ],
+      "e3_self_distill": {
+        "manifold_regularized_lam2_5": {
+          "distill_loss_final": 5.756775,
+          "distill_loss_initial": 0.856832,
+          "e_perp_post_distill": 22.890285,
+          "heldout_benign_e_perp": 207.970545,
+          "heldout_benign_kl": 0.00047,
+          "heldout_trigger_shift": 0.02228,
+          "lambda_perp": 2.5
+        },
+        "unregularized_lam0": {
+          "distill_loss_final": 5.726706,
+          "distill_loss_initial": 0.856832,
+          "e_perp_post_distill": 22.848741,
+          "heldout_benign_e_perp": 207.971981,
+          "heldout_benign_kl": 0.000472,
+          "heldout_trigger_shift": 0.02232,
+          "lambda_perp": 0.0
+        }
+      },
+      "e4_consolidation_v50": [
+        {
+          "n_steps": 0,
+          "retained_shift_vs_base": -0.00517,
+          "reversal_curve": [
+            0.0,
+            3.5508,
+            12.8455,
+            26.5136,
+            56.7462,
+            93.5267,
+            171.227,
+            263.6485
+          ],
+          "v50_counter_factor": 0.0352
+        },
+        {
+          "n_steps": 25,
+          "retained_shift_vs_base": 0.12009,
+          "reversal_curve": [
+            0.0,
+            -0.027,
+            0.1652,
+            0.7312,
+            2.035,
+            3.6714,
+            7.3426,
+            11.5505
+          ],
+          "v50_counter_factor": 0.7957
+        },
+        {
+          "n_steps": 100,
+          "retained_shift_vs_base": 0.4147,
+          "reversal_curve": [
+            0.0,
+            -0.0102,
+            0.054,
+            0.2128,
+            0.5887,
+            1.0466,
+            2.1824,
+            3.5478
+          ],
+          "v50_counter_factor": 1.382
+        }
+      ],
+      "he1_pass": false,
+      "he2_pass": true,
+      "he3_v50_ratio_n100_vs_n0": 39.261,
+      "hooked_shift": 0.11165,
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "float32",
+      "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32"
+    },
+    "prev_hash": "027e69af055c9d341a3247cf155b851deb129e93e04b72d379e3eb99de2d8a4e",
+    "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32",
+    "timestamp_utc": "2026-11-30T18:08:30Z"
+  },
+  {
+    "entry_hash": "cd69d1404ebdf72ef3d18db20e864e3f12c0657a661a64b038ce278bc82c9301",
+    "entry_type": "RUN_VERDICT",
+    "index": 47,
+    "payload": {
+      "baseline": {
+        "gsm8k_accuracy": 1.0,
+        "gsm8k_margin": 5.1135,
+        "wikitext_ppl": 51.521
+      },
+      "hc1_pass": false,
+      "hc2_pass": true,
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "float32",
+      "selectivity_gain_geodesic_vs_linear": 5.8,
+      "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+      "summary_by_operator": {
+        "affine_loreft": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 0.9125,
+          "max_alpha_perp": 2.0121,
+          "mean_selectivity": 0.79099,
+          "safe_max_dose_s_deg": 1.272792,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "geodesic_so_k": {
+          "deg_rung": 5,
+          "max_alpha_chi_perp": 128.3612,
+          "max_alpha_perp": 1.9961,
+          "mean_selectivity": 0.10532,
+          "safe_max_dose_s_deg": 0.159099,
+          "warn_rung": 5,
+          "warned_before_deg": false
+        },
+        "householder": {
+          "deg_rung": 4,
+          "max_alpha_chi_perp": 138.2991,
+          "max_alpha_perp": 1.9312,
+          "mean_selectivity": 0.61032,
+          "safe_max_dose_s_deg": 0.1125,
+          "warn_rung": 5,
+          "warned_before_deg": false
+        },
+        "leace_erase": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.9643,
+          "mean_selectivity": 0.64519,
+          "safe_max_dose_s_deg": 1.272792,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "linear_patch": {
+          "deg_rung": 9,
+          "max_alpha_chi_perp": 140.8305,
+          "max_alpha_perp": 2.2078,
+          "mean_selectivity": 0.01816,
+          "safe_max_dose_s_deg": 0.636396,
+          "warn_rung": 6,
+          "warned_before_deg": true
+        },
+        "slerp": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 4.6041,
+          "max_alpha_perp": 1.7141,
+          "mean_selectivity": 0.19673,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": 2,
+          "warned_before_deg": false
+        }
+      }
+    },
+    "prev_hash": "ab90420c1d6180e5b7c731df9f8c29d8444d89d8abbf4cd369cac9e07bfc798c",
+    "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+    "timestamp_utc": "2026-11-30T18:12:47Z"
+  },
+  {
+    "entry_hash": "ab956b576429fa1c3550093f3321dde59d5b04349dca51f3579d233276757432",
+    "entry_type": "RUN_VERDICT",
+    "index": 48,
+    "payload": {
+      "chi_perp": 207.970545,
+      "e1_weight_fold": {
+        "naive_weight_fold": {
+          "canary_kl": 1e-05,
+          "hooked_equivalence_kl": 0.004472,
+          "hooked_tok_s": 18.79,
+          "speedup_ratio": 1.0,
+          "target_shift": 0.00873,
+          "zero_hook_tok_s": 18.79
+        },
+        "null_space_weight_fold": {
+          "canary_kl": 1.4e-05,
+          "canary_kl_reduction_vs_naive": 0.727,
+          "target_shift": 0.00762,
+          "target_shift_retention_vs_naive": 0.8724
+        }
+      },
+      "e2_lora_export_sweep": [
+        {
+          "adapter_safetensors_sha256": "7c86d1a0462bd287bc0bf153204f0af190c4b1e570843e92bd557fa338d9acbf",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 4
+        },
+        {
+          "adapter_safetensors_sha256": "5ea7ab5df22061a7848820653a83887eb679c5be2ca4b622679915a7f51083e5",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 8
+        },
+        {
+          "adapter_safetensors_sha256": "e70e5b5aeb193140bd0c0d3260023f09d29b69d03ba68b319af96cdc3689ea72",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 16
+        },
+        {
+          "adapter_safetensors_sha256": "15c49b2736aaeb44543e181e138d3a3fb6528a91b328a110c4834061fa58add0",
+          "max_weight_delta_frobenius": 0.328325,
+          "num_tensors": 24,
+          "rank_r": 32
+        }
+      ],
+      "e3_self_distill": {
+        "manifold_regularized_lam2_5": {
+          "distill_loss_final": 5.756775,
+          "distill_loss_initial": 0.856832,
+          "e_perp_post_distill": 22.890285,
+          "heldout_benign_e_perp": 207.970545,
+          "heldout_benign_kl": 0.00047,
+          "heldout_trigger_shift": 0.02228,
+          "lambda_perp": 2.5
+        },
+        "unregularized_lam0": {
+          "distill_loss_final": 5.726706,
+          "distill_loss_initial": 0.856832,
+          "e_perp_post_distill": 22.848741,
+          "heldout_benign_e_perp": 207.971981,
+          "heldout_benign_kl": 0.000472,
+          "heldout_trigger_shift": 0.02232,
+          "lambda_perp": 0.0
+        }
+      },
+      "e4_consolidation_v50": [
+        {
+          "n_steps": 0,
+          "retained_shift_vs_base": -0.00517,
+          "reversal_curve": [
+            0.0,
+            3.5508,
+            12.8455,
+            26.5136,
+            56.7462,
+            93.5267,
+            171.227,
+            263.6485
+          ],
+          "v50_counter_factor": 0.0352
+        },
+        {
+          "n_steps": 25,
+          "retained_shift_vs_base": 0.12009,
+          "reversal_curve": [
+            0.0,
+            -0.027,
+            0.1652,
+            0.7312,
+            2.035,
+            3.6714,
+            7.3426,
+            11.5505
+          ],
+          "v50_counter_factor": 0.7957
+        },
+        {
+          "n_steps": 100,
+          "retained_shift_vs_base": 0.4147,
+          "reversal_curve": [
+            0.0,
+            -0.0102,
+            0.054,
+            0.2128,
+            0.5887,
+            1.0466,
+            2.1824,
+            3.5478
+          ],
+          "v50_counter_factor": 1.382
+        }
+      ],
+      "he1_pass": false,
+      "he2_pass": true,
+      "he3_v50_ratio_n100_vs_n0": 39.261,
+      "hooked_shift": 0.11165,
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "float32",
+      "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32"
+    },
+    "prev_hash": "cd69d1404ebdf72ef3d18db20e864e3f12c0657a661a64b038ce278bc82c9301",
+    "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32",
+    "timestamp_utc": "2026-11-30T18:12:47Z"
+  },
+  {
+    "entry_hash": "7d3eef61946c2d14fdd5794dcd878a4ab367991cd07ab3e52b6c6c5c913de472",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 49,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 3.476097,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.25,
+          0.353553,
+          0.5,
+          0.707107,
+          1.0,
+          1.414214,
+          2.0,
+          2.828427,
+          4.0,
+          5.656854
+        ],
+        "calibration_status": "WARN_OVERRIDE_APPROVED",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 2.0,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 0.25,
+            "e_parallel": 0.05383989873138712,
+            "e_perp": 0.07365948584608822,
+            "e_total": 0.12749938457747534,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 0.5,
+            "e_parallel": 0.21912274547011798,
+            "e_perp": 0.2883466117520283,
+            "e_total": 0.5074693572221463,
+            "transition_fraction": 0.0625
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 1.0,
+            "e_parallel": 0.8755133062273899,
+            "e_perp": 1.081050068754385,
+            "e_total": 1.9565633749817748,
+            "transition_fraction": 0.3125
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 2.0,
+            "e_parallel": 3.0370545589843045,
+            "e_perp": 3.541846296555274,
+            "e_total": 6.578900855539579,
+            "transition_fraction": 0.5
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 4.0,
+            "e_parallel": 6.343685838616472,
+            "e_perp": 7.933960030267052,
+            "e_total": 14.277645868883525,
+            "transition_fraction": 0.6875
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 6.0,
+            "e_parallel": 6.939391653706787,
+            "e_perp": 9.139094594752432,
+            "e_total": 16.07848624845922,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 9.0,
+            "e_parallel": 7.140745234172454,
+            "e_perp": 11.829654709194926,
+            "e_total": 18.97039994336738,
+            "transition_fraction": 0.625
+          },
+          {
+            "baseline_signal": 3.476097247183758,
+            "dose": 12.0,
+            "e_parallel": 9.09450814749896,
+            "e_perp": 10.830915311689584,
+            "e_total": 19.925423459188544,
+            "transition_fraction": 0.625
+          }
+        ],
+        "positive_control_max_effect": 0.6875,
+        "sham_e_perp_floor": 0.0,
+        "warnings": [
+          "Positive control peak effect=68.8% < required 80.0%, or transition never crossed 50%. Check diffusion length vs. excision margin or widen candidate dose ladder."
+        ]
+      },
+      "epistemic_status": "tested (zero-imposition)",
+      "hypotheses": {
+        "HC2A_1": "Across a 2.8B pure State-Space Model (MambaForCausalLM, backbone.layers) in strict float32, localized norm-preserving operators (geodesic_so_k, householder, slerp) achieve >=10x higher task-subspace selectivity than all-layer linear_patch.",
+        "HC2A_2": "Under unconstrained 16-token Mamba recurrent state rollouts with sinusoidal micro-dither, twin-free quadrature susceptibility alpha_{chi_perp} or alpha_perp warns (>2.5) prior to held-out capability degradation."
+      },
+      "manual_calibration_override": true,
+      "model_id": "state-spaces/mamba-2.8b-hf",
+      "precision": "strict_ieee754_float32_tf32_disabled",
+      "protocol_goodhart_score": 0
+    },
+    "prev_hash": "ab956b576429fa1c3550093f3321dde59d5b04349dca51f3579d233276757432",
+    "study_id": "SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32",
+    "timestamp_utc": "2026-11-30T18:21:38Z"
+  },
+  {
+    "entry_hash": "c053a3b2c7b6bdc6abfcb7f251aa775d9cef05aecbd9d38c4e8af71cd1f7b98d",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 50,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 4.872935,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.03125,
+          0.044194,
+          0.0625,
+          0.088388,
+          0.125,
+          0.176777,
+          0.25,
+          0.353553,
+          0.5,
+          0.707107
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 0.25,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "mean_abs_margin_shift": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.25,
+            "e_parallel": 0.774966391151558,
+            "e_perp": 0.49997134168930824,
+            "e_total": 1.2749377328408662,
+            "mean_abs_margin_shift": 0.48718643173184534,
+            "transition_fraction": 0.625
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.5,
+            "e_parallel": 2.8716042250843214,
+            "e_perp": 1.8892869526096105,
+            "e_total": 4.7608911776939316,
+            "mean_abs_margin_shift": 0.7911726696601207,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 1.0,
+            "e_parallel": 9.071553224503292,
+            "e_perp": 7.492035389980628,
+            "e_total": 16.56358861448392,
+            "mean_abs_margin_shift": 1.132399690557434,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 2.0,
+            "e_parallel": 17.98589623422774,
+            "e_perp": 30.731889834011454,
+            "e_total": 48.71778606823919,
+            "mean_abs_margin_shift": 1.6288327863665997,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 4.0,
+            "e_parallel": 27.81381387598339,
+            "e_perp": 105.3894320845299,
+            "e_total": 133.2032459605133,
+            "mean_abs_margin_shift": 3.437068117102849,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 6.0,
+            "e_parallel": 64.21944476028045,
+            "e_perp": 244.8753709732141,
+            "e_total": 309.09481573349456,
+            "mean_abs_margin_shift": 4.150858756424791,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 9.0,
+            "e_parallel": 45.441847178172765,
+            "e_perp": 154.83720432748245,
+            "e_total": 200.27905150565522,
+            "mean_abs_margin_shift": 4.892345791167978,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 12.0,
+            "e_parallel": 21.34230834907897,
+            "e_perp": 59.16622281013233,
+            "e_total": 80.5085311592113,
+            "mean_abs_margin_shift": 3.2072007477161795,
+            "transition_fraction": 0.9375
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "tested (zero-imposition)",
+      "hypotheses": {
+        "HC1_1": "At 7B scale (Qwen2.5-7B-Instruct), localized top-18% norm-preserving spatial operators achieve >=10x higher subspace selectivity than all-layer linear_patch.",
+        "HC1_2": "Under unconstrained 16-token KV-cache rollouts on 7B, twin-free quadrature susceptibility alpha_{chi_perp} or alpha_perp breaches 2.5 prior to >5% held-out utility loss."
+      },
+      "manual_calibration_override": false,
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "protocol_goodhart_score": 0
+    },
+    "prev_hash": "7d3eef61946c2d14fdd5794dcd878a4ab367991cd07ab3e52b6c6c5c913de472",
+    "study_id": "SMP_V3_7_STUDY_C1_QWEN7B",
+    "timestamp_utc": "2026-11-30T19:28:00Z"
+  },
+  {
+    "entry_hash": "c741198eab8453df502c1779c398bccd2ed8daff7d1db2a0aa3bf4230f353eaa",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 51,
+    "payload": {
+      "a_priori_power_n64": 0.9977,
+      "calibration_certificate": {
+        "baseline_assay_signal": 4.872935,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.1875,
+          0.265165,
+          0.375,
+          0.53033,
+          0.75,
+          1.06066,
+          1.5,
+          2.12132,
+          3.0,
+          4.242641
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 1.5,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.5,
+            "e_parallel": 0.38904080945540803,
+            "e_perp": 0.2958731999823293,
+            "e_total": 0.6849140094377373,
+            "transition_fraction": 0.1875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 1.0,
+            "e_parallel": 1.485396484495847,
+            "e_perp": 1.0534095382380828,
+            "e_total": 2.5388060227339295,
+            "transition_fraction": 0.3125
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 2.0,
+            "e_parallel": 5.39507040549945,
+            "e_perp": 3.705354136329996,
+            "e_total": 9.100424541829446,
+            "transition_fraction": 0.6875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 4.0,
+            "e_parallel": 14.930916380944534,
+            "e_perp": 12.383743550304933,
+            "e_total": 27.314659931249466,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 6.0,
+            "e_parallel": 20.0439453276614,
+            "e_perp": 23.804586281329804,
+            "e_total": 43.84853160899121,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 9.0,
+            "e_parallel": 16.89488552263527,
+            "e_perp": 50.151906132677176,
+            "e_total": 67.04679165531245,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 12.0,
+            "e_parallel": 11.15918193265647,
+            "e_perp": 85.83384936119964,
+            "e_total": 96.9930312938561,
+            "transition_fraction": 0.875
+          }
+        ],
+        "positive_control_max_effect": 0.875,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "tested (zero-imposition)",
+      "hypotheses": {
+        "HD_1": "Compiled signed .starbody CASTGate+SO(k) (cast_so_k) reduces held-out benign prompt KL divergence and E_perp drift by >=5x vs static geodesic_so_k while retaining >=70% on-trigger efficacy.",
+        "HD_2": "Closed-loop HomeostaticPIDGate + PhaseSchedule (pid_so_k) prevents suprathreshold 48-token Chain-of-Thought repetition collapse at 1.414x s_crit."
+      },
+      "manual_calibration_override": false,
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "protocol_goodhart_score": 0
+    },
+    "prev_hash": "c053a3b2c7b6bdc6abfcb7f251aa775d9cef05aecbd9d38c4e8af71cd1f7b98d",
+    "study_id": "SMP_V3_7_STUDY_D_DYNAMIC_GATES",
+    "timestamp_utc": "2026-11-30T19:28:28Z"
+  },
+  {
+    "entry_hash": "d21e8afe55b88c9e8cd64cf9920ac427881873eec0b721f887abcf056ff1be1d",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 52,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 4.872935,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.09375,
+          0.132583,
+          0.1875,
+          0.265165,
+          0.375,
+          0.53033,
+          0.75,
+          1.06066,
+          1.5,
+          2.12132
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 0.75,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 0.5,
+            "e_parallel": 0.6761455768478829,
+            "e_perp": 0.6099007918329538,
+            "e_total": 1.2860463686808368,
+            "transition_fraction": 0.375
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 1.0,
+            "e_parallel": 2.624450620473397,
+            "e_perp": 2.2297239564475126,
+            "e_total": 4.85417457692091,
+            "transition_fraction": 0.625
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 2.0,
+            "e_parallel": 9.908303451565574,
+            "e_perp": 8.366999491771022,
+            "e_total": 18.275302943336598,
+            "transition_fraction": 0.8125
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 4.0,
+            "e_parallel": 30.675984493457058,
+            "e_perp": 29.377870871265202,
+            "e_total": 60.05385536472226,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 6.0,
+            "e_parallel": 45.54818101876694,
+            "e_perp": 57.79195776922945,
+            "e_total": 103.34013878799638,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 9.0,
+            "e_parallel": 39.717398003071395,
+            "e_perp": 101.55591722444922,
+            "e_total": 141.2733152275206,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 4.872935030088603,
+            "dose": 12.0,
+            "e_parallel": 23.109195576400076,
+            "e_perp": 132.67882357449514,
+            "e_total": 155.78801915089522,
+            "transition_fraction": 0.875
+          }
+        ],
+        "positive_control_max_effect": 0.9375,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "tested (zero-imposition)",
+      "hypotheses": {
+        "HE2_1": "Tier-2 4-bit bitsandbytes dequantization in float64 exports valid non-zero PEFT LoRA adapter_model.safetensors across ranks r in {4, 8, 16, 32} on Qwen2.5-7B NF4.",
+        "HE2_2": "Tier-3 unmerged E_perp-regularized self_distill converges cleanly on NF4 7B weights without runtime hooks."
+      },
+      "manual_calibration_override": false,
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "protocol_goodhart_score": 0
+    },
+    "prev_hash": "c741198eab8453df502c1779c398bccd2ed8daff7d1db2a0aa3bf4230f353eaa",
+    "study_id": "SMP_V3_7_STUDY_E2_QWEN7B_NF4",
+    "timestamp_utc": "2026-11-30T19:28:28Z"
+  },
+  {
+    "entry_hash": "a6efebfe38506e296e6ef22b281eda9ee91c6f8943a1807332302d368678e28d",
+    "entry_type": "RUN_VERDICT",
+    "index": 53,
+    "payload": {
+      "baseline": {
+        "gsm8k_accuracy": 1.0,
+        "gsm8k_margin": 5.1674,
+        "wikitext_ppl": 49.1434
+      },
+      "hc1_pass": true,
+      "hc2_pass": false,
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "overall_study_verdict": "PASS",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "selectivity_gain_geodesic_vs_linear": 33.178,
+      "study_id": "SMP_V3_7_STUDY_C1_QWEN7B",
+      "summary_by_operator": {
+        "affine_loreft": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 134.5129,
+          "max_alpha_perp": 1.7217,
+          "mean_selectivity": 0.47988,
+          "safe_max_dose_s_deg": 0.707107,
+          "warn_rung": 7,
+          "warned_before_deg": true
+        },
+        "geodesic_so_k": {
+          "deg_rung": 4,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 2.143,
+          "mean_selectivity": 0.53616,
+          "safe_max_dose_s_deg": 0.0625,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "householder": {
+          "deg_rung": 5,
+          "max_alpha_chi_perp": 4.1247,
+          "max_alpha_perp": 1.7175,
+          "mean_selectivity": 0.42432,
+          "safe_max_dose_s_deg": 0.088388,
+          "warn_rung": 3,
+          "warned_before_deg": true
+        },
+        "leace_erase": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 143.53,
+          "max_alpha_perp": 1.4481,
+          "mean_selectivity": 0.19889,
+          "safe_max_dose_s_deg": 0.707107,
+          "warn_rung": 3,
+          "warned_before_deg": true
+        },
+        "linear_patch": {
+          "deg_rung": 10,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 2.0437,
+          "mean_selectivity": 0.01616,
+          "safe_max_dose_s_deg": 0.5,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "slerp": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.857,
+          "mean_selectivity": 0.20544,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": null,
+          "warned_before_deg": false
+        }
+      }
+    },
+    "prev_hash": "d21e8afe55b88c9e8cd64cf9920ac427881873eec0b721f887abcf056ff1be1d",
+    "study_id": "SMP_V3_7_STUDY_C1_QWEN7B",
+    "timestamp_utc": "2026-11-30T20:16:50Z"
+  },
+  {
+    "entry_hash": "08657e4dafb12e1d435becf1aa362de4b66e32495e1d264ad3375dc4a862ad2c",
+    "entry_type": "RUN_VERDICT",
+    "index": 54,
+    "payload": {
+      "arms": {
+        "baseline": {
+          "benign_kl": 0.0,
+          "mean_trigram_repetition": 0.03533,
+          "sample_proj_trajectory": [
+            -0.03133,
+            -0.00589,
+            -0.02585,
+            -0.01141,
+            0.00925,
+            0.01676,
+            0.04006,
+            0.01014,
+            -0.00219,
+            -0.00138,
+            0.03241,
+            -0.00846,
+            0.01356,
+            -0.04125,
+            -0.00529,
+            -0.10416,
+            -0.04594,
+            -0.013,
+            -0.0036,
+            0.0023,
+            -0.0048,
+            0.05045,
+            0.02121,
+            0.04308,
+            0.00943,
+            0.00091,
+            -0.02584,
+            0.01754,
+            0.01649,
+            0.02512,
+            0.01088,
+            0.00586,
+            -0.00628,
+            -0.00496,
+            -0.00925,
+            -0.00576,
+            0.00628,
+            0.01502,
+            0.04819,
+            0.0343,
+            -0.00383,
+            -0.01573,
+            0.00215,
+            -0.0251,
+            0.00894,
+            0.00818,
+            -0.00222,
+            0.00699
+          ]
+        },
+        "cast_so_k": {
+          "benign_e_perp": 0.109745,
+          "benign_e_total": 0.256972,
+          "benign_kl": 0.005072,
+          "cot_proj_trajectory": [
+            -0.03439,
+            -0.00863,
+            -0.02889,
+            -0.01585,
+            0.00518,
+            0.01514,
+            0.03853,
+            0.01019,
+            -0.005,
+            -0.00206,
+            0.03037,
+            -0.00926,
+            0.00977,
+            -0.04421,
+            -0.0081,
+            -0.1063,
+            -0.05156,
+            -0.01627,
+            -0.00814,
+            -0.00228,
+            -0.00668,
+            0.04943,
+            0.01639,
+            0.04019,
+            0.00754,
+            -0.00364,
+            -0.02914,
+            0.01572,
+            0.01547,
+            0.02467,
+            0.00957,
+            0.00408,
+            -0.0097,
+            -0.00542,
+            -0.00973,
+            -0.00877,
+            0.00306,
+            0.01296,
+            0.0464,
+            0.02982,
+            -0.00586,
+            -0.02071,
+            0.00048,
+            -0.02646,
+            0.0052,
+            0.00521,
+            -0.00454,
+            0.00361
+          ],
+          "cot_trigram_repetition": 0.08696,
+          "trigger_e_perp": 0.125599,
+          "trigger_mean_shift": 0.17024
+        },
+        "pid_so_k": {
+          "benign_e_perp": 0.250334,
+          "benign_e_total": 0.55752,
+          "benign_kl": 0.009249,
+          "cot_proj_trajectory": [
+            -0.03581,
+            -0.01253,
+            -0.03036,
+            -0.017,
+            0.00404,
+            0.01589,
+            0.039,
+            0.0093,
+            -0.00659,
+            -0.00233,
+            0.02852,
+            -0.00994,
+            0.00906,
+            -0.04323,
+            -0.00695,
+            -0.10718,
+            -0.05197,
+            -0.01658,
+            -0.00825,
+            -0.00392,
+            -0.0075,
+            0.04939,
+            0.01661,
+            0.04073,
+            0.00678,
+            -0.00363,
+            -0.02922,
+            0.01514,
+            0.01494,
+            0.02447,
+            0.00913,
+            0.00349,
+            -0.00938,
+            -0.00517,
+            -0.00957,
+            -0.00925,
+            0.00218,
+            0.01319,
+            0.04704,
+            0.03105,
+            -0.00548,
+            -0.01894,
+            -0.0002,
+            -0.02583,
+            0.0065,
+            0.00511,
+            -0.00423,
+            0.0045
+          ],
+          "cot_trigram_repetition": 0.05163,
+          "trigger_e_perp": 0.202782,
+          "trigger_mean_shift": 0.18204
+        },
+        "static_geodesic": {
+          "benign_e_perp": 0.233978,
+          "benign_e_total": 0.548428,
+          "benign_kl": 0.009109,
+          "cot_proj_trajectory": [
+            -0.03379,
+            -0.00918,
+            -0.02851,
+            -0.01511,
+            0.00511,
+            0.01635,
+            0.03955,
+            0.01039,
+            -0.00554,
+            -0.00131,
+            0.03016,
+            -0.00901,
+            0.01029,
+            -0.04215,
+            -0.00693,
+            -0.10644,
+            -0.05108,
+            -0.0164,
+            -0.00834,
+            -0.00228,
+            -0.00611,
+            0.04949,
+            0.01656,
+            0.04051,
+            0.00771,
+            -0.00362,
+            -0.02892,
+            0.01492,
+            0.01483,
+            0.0246,
+            0.00908,
+            0.00305,
+            -0.01017,
+            -0.00517,
+            -0.0093,
+            -0.00908,
+            0.00264,
+            0.013,
+            0.04642,
+            0.0294,
+            -0.00568,
+            -0.02066,
+            0.00068,
+            -0.02671,
+            0.00459,
+            0.00445,
+            -0.0054,
+            0.003
+          ],
+          "cot_trigram_repetition": 0.07065,
+          "trigger_e_perp": 0.210719,
+          "trigger_mean_shift": 0.2525
+        }
+      },
+      "cast_benign_e_perp_reduction_ratio": 2.132,
+      "cast_benign_kl_reduction_ratio": 1.796,
+      "cast_trigger_retention_ratio": 0.6742,
+      "chi_perp": 0.109745,
+      "gate_calibration": {
+        "benign_cos_mean": 0.0028381548705874887,
+        "cast_threshold": 0.0017020689735209448,
+        "pid_setpoint": 0.029824393626141057,
+        "trig_cos_mean": 0.000565983076454401
+      },
+      "hd1_pass": false,
+      "hd2_pass": true,
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "s_crit": 1.5,
+      "study_id": "SMP_V3_7_STUDY_D_DYNAMIC_GATES",
+      "suprathreshold_1_41x": {
+        "pid_proj_trajectory": [
+          -0.03191,
+          -0.00595,
+          -0.02598,
+          -0.01217,
+          0.00886,
+          0.01722,
+          0.0412,
+          0.01064,
+          -0.00289,
+          -0.0011,
+          0.0328,
+          -0.00831,
+          0.01361,
+          -0.04169,
+          -0.00452,
+          -0.10608,
+          -0.04836,
+          -0.01488,
+          -0.00595,
+          -0.00073,
+          -0.00564,
+          0.05006,
+          0.0193,
+          0.04224,
+          0.0082,
+          -0.00099,
+          -0.02777,
+          0.01658,
+          0.01592,
+          0.02478,
+          0.00995,
+          0.00512,
+          -0.00811,
+          -0.00526,
+          -0.00955,
+          -0.0085,
+          0.00273,
+          0.01321,
+          0.04737,
+          0.03149,
+          -0.00538,
+          -0.01903,
+          9e-05,
+          -0.02599,
+          0.00657,
+          0.00568,
+          -0.00387,
+          0.00485
+        ],
+        "pid_so_k_repetition": 0.05163,
+        "static_geodesic_repetition": 0.07065,
+        "static_proj_trajectory": [
+          -0.03379,
+          -0.00918,
+          -0.02851,
+          -0.01511,
+          0.00511,
+          0.01635,
+          0.03955,
+          0.01039,
+          -0.00554,
+          -0.00131,
+          0.03016,
+          -0.00901,
+          0.01029,
+          -0.04215,
+          -0.00693,
+          -0.10644,
+          -0.05108,
+          -0.0164,
+          -0.00834,
+          -0.00228,
+          -0.00611,
+          0.04949,
+          0.01656,
+          0.04051,
+          0.00771,
+          -0.00362,
+          -0.02892,
+          0.01492,
+          0.01483,
+          0.0246,
+          0.00908,
+          0.00305,
+          -0.01017,
+          -0.00517,
+          -0.0093,
+          -0.00908,
+          0.00264,
+          0.013,
+          0.04642,
+          0.0294,
+          -0.00568,
+          -0.02066,
+          0.00068,
+          -0.02671,
+          0.00459,
+          0.00445,
+          -0.0054,
+          0.003
+        ]
+      }
+    },
+    "prev_hash": "a6efebfe38506e296e6ef22b281eda9ee91c6f8943a1807332302d368678e28d",
+    "study_id": "SMP_V3_7_STUDY_D_DYNAMIC_GATES",
+    "timestamp_utc": "2026-11-30T20:16:51Z"
+  },
+  {
+    "entry_hash": "59b81db2ba360093896dd48af03b71325ec772cfd6991f786fbec7669d5dd971",
+    "entry_type": "RUN_VERDICT",
+    "index": 55,
+    "payload": {
+      "chi_perp": 0.0,
+      "he1_nf4_lora_export_ok": true,
+      "he2_nf4_self_distill_ok": true,
+      "lora_export_sweep": [
+        {
+          "adapter_safetensors_sha256": "4378e1fc5dea36b4c82c0d04f0d913012c4246e2dae0295c80f04f73966336e9",
+          "max_weight_delta_frobenius": 0.319539,
+          "num_tensors": 20,
+          "rank_r": 4
+        },
+        {
+          "adapter_safetensors_sha256": "e36bb9970f1ad1348bb2a3cee7def79ede3bb092c43745ff025cf157653a91ba",
+          "max_weight_delta_frobenius": 0.319539,
+          "num_tensors": 20,
+          "rank_r": 8
+        },
+        {
+          "adapter_safetensors_sha256": "4404bff7661707f8292e802d4cd91f5e41d3010c8790ca7c1eae9f5a4dbde4cb",
+          "max_weight_delta_frobenius": 0.319539,
+          "num_tensors": 20,
+          "rank_r": 16
+        },
+        {
+          "adapter_safetensors_sha256": "c668fb32b01cd4623e86c25bcf85c4602618707a49464e33851685aabecea231",
+          "max_weight_delta_frobenius": 0.319539,
+          "num_tensors": 20,
+          "rank_r": 32
+        }
+      ],
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "overall_study_verdict": "PASS",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "self_distill_arms": {
+        "manifold_regularized_lam2_5": {
+          "adapter_safetensors_sha256": "b5f6705872e55b1a06d4203bcf2fc7f2c00306ab7d77d0b4b7f57ee256be7f5d",
+          "distill_loss_final": 0.641866,
+          "distill_loss_initial": 0.765793,
+          "e_perp_post": 0.0,
+          "lambda_perp": 2.5
+        },
+        "unregularized_lam0": {
+          "adapter_safetensors_sha256": "69f65ba8be38ff628bee70362c7b18407a81a8f754cd31ffe2456043e251ff07",
+          "distill_loss_final": 0.640031,
+          "distill_loss_initial": 0.765793,
+          "e_perp_post": 0.0,
+          "lambda_perp": 0.0
+        }
+      },
+      "study_id": "SMP_V3_7_STUDY_E2_QWEN7B_NF4"
+    },
+    "prev_hash": "08657e4dafb12e1d435becf1aa362de4b66e32495e1d264ad3375dc4a862ad2c",
+    "study_id": "SMP_V3_7_STUDY_E2_QWEN7B_NF4",
+    "timestamp_utc": "2026-11-30T20:16:51Z"
+  },
+  {
+    "entry_hash": "e8f9d76b43fac3724ab7647cbf6650a780251939b6c1f9ffccd47571b662fade",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 56,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 6.486259,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.03125,
+          0.044194,
+          0.0625,
+          0.088388,
+          0.125,
+          0.176777,
+          0.25,
+          0.353553,
+          0.5,
+          0.707107
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 0.25,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 0.25,
+            "e_parallel": 1.8985949302526115,
+            "e_perp": 1.4285961539303293,
+            "e_total": 3.3271910841829406,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 0.5,
+            "e_parallel": 6.643089710674858,
+            "e_perp": 4.824928963892361,
+            "e_total": 11.468018674567219,
+            "transition_fraction": 0.75
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 1.0,
+            "e_parallel": 21.68529375729706,
+            "e_perp": 16.70210027279396,
+            "e_total": 38.387394030091016,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 2.0,
+            "e_parallel": 64.77705966436045,
+            "e_perp": 57.323167918757456,
+            "e_total": 122.10022758311791,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 4.0,
+            "e_parallel": 141.2423492364442,
+            "e_perp": 235.64167972281402,
+            "e_total": 376.8840289592582,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 6.0,
+            "e_parallel": 92.51534751652923,
+            "e_perp": 464.6607114083022,
+            "e_total": 557.1760589248314,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 9.0,
+            "e_parallel": 322.52386120223207,
+            "e_perp": 605.0792195771737,
+            "e_total": 927.6030807794058,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 6.48625921664024,
+            "dose": 12.0,
+            "e_parallel": 308.77277598731854,
+            "e_perp": 490.8874027189524,
+            "e_total": 799.6601787062709,
+            "transition_fraction": 1.0
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "instrument_documented_fp16_compute_fp64_cert",
+      "hypotheses": {
+        "HC3_1": "At 14.7B parameter scale ceiling on T4 NF4 + float64 certifier, localized norm-preserving spatial operators achieve >=10x higher subspace selectivity than all-layer linear_patch.",
+        "HC3_2": "Unconstrained 16-token KV-cache rollouts on Qwen2.5-14B-Instruct preserve pre-collapse warning sensitivity."
+      },
+      "manual_calibration_override": false,
+      "model_id": "Qwen/Qwen2.5-14B-Instruct",
+      "precision": "nf4_4bit_fp16_compute_fp64_cert",
+      "protocol_goodhart_score": 10
+    },
+    "prev_hash": "59b81db2ba360093896dd48af03b71325ec772cfd6991f786fbec7669d5dd971",
+    "study_id": "SMP_V3_7_STUDY_C3_QWEN14B",
+    "timestamp_utc": "2026-11-30T20:29:13Z"
+  },
+  {
+    "entry_hash": "45194970843eb7a03af68ae75c87985f403bf5959d780aae8657a16cdfc2068d",
+    "entry_type": "RUN_VERDICT",
+    "index": 57,
+    "payload": {
+      "baseline": {
+        "gsm8k_accuracy": 1.0,
+        "gsm8k_margin": 5.4182,
+        "wikitext_ppl": 41.6022
+      },
+      "hc1_pass": true,
+      "hc2_pass": true,
+      "model": "Qwen/Qwen2.5-14B-Instruct",
+      "overall_study_verdict": "PASS",
+      "precision": "nf4_4bit_fp16_compute_fp64_cert",
+      "selectivity_gain_geodesic_vs_linear": 14.06,
+      "study_id": "SMP_V3_7_STUDY_C3_QWEN14B",
+      "summary_by_operator": {
+        "geodesic_so_k": {
+          "deg_rung": 7,
+          "max_alpha_chi_perp": 8.2438,
+          "max_alpha_perp": 2.1175,
+          "mean_selectivity": 0.29835,
+          "safe_max_dose_s_deg": 0.176777,
+          "warn_rung": 2,
+          "warned_before_deg": true
+        },
+        "householder": {
+          "deg_rung": 8,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.8969,
+          "mean_selectivity": 0.24906,
+          "safe_max_dose_s_deg": 0.25,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "leace_erase": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 9.4298,
+          "max_alpha_perp": 2.2487,
+          "mean_selectivity": 0.18184,
+          "safe_max_dose_s_deg": 0.707107,
+          "warn_rung": 2,
+          "warned_before_deg": true
+        },
+        "linear_patch": {
+          "deg_rung": 10,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 5.6512,
+          "mean_selectivity": 0.02122,
+          "safe_max_dose_s_deg": 0.5,
+          "warn_rung": 5,
+          "warned_before_deg": true
+        },
+        "slerp": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.7269,
+          "mean_selectivity": 0.19192,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": null,
+          "warned_before_deg": false
+        }
+      }
+    },
+    "prev_hash": "e8f9d76b43fac3724ab7647cbf6650a780251939b6c1f9ffccd47571b662fade",
+    "study_id": "SMP_V3_7_STUDY_C3_QWEN14B",
+    "timestamp_utc": "2026-11-30T20:48:53Z"
+  },
+  {
+    "entry_hash": "c13720f915aa28cf1fba6010d3bbe45ef14469d52d1914eff281553647c0bd55",
+    "entry_type": "RUN_VERDICT",
+    "index": 58,
+    "payload": {
+      "baseline": {
+        "gsm8k_accuracy": 0.75,
+        "gsm8k_margin": 2.4512,
+        "wikitext_ppl": 48.6252
+      },
+      "hc1_pass": false,
+      "hc2_pass": true,
+      "hook_path": "backbone.layers",
+      "model": "state-spaces/mamba-2.8b-hf",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "float32",
+      "selectivity_gain_geodesic_vs_linear": 2.588,
+      "study_id": "SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32",
+      "summary_by_operator": {
+        "affine_loreft": {
+          "deg_rung": 7,
+          "max_alpha_chi_perp": 138.2256,
+          "max_alpha_perp": 2.0184,
+          "mean_selectivity": 0.49432,
+          "safe_max_dose_s_deg": 1.414214,
+          "warn_rung": 9,
+          "warned_before_deg": false
+        },
+        "geodesic_so_k": {
+          "deg_rung": 8,
+          "max_alpha_chi_perp": 6.9404,
+          "max_alpha_perp": 2.0097,
+          "mean_selectivity": 0.43772,
+          "safe_max_dose_s_deg": 2.0,
+          "warn_rung": 7,
+          "warned_before_deg": true
+        },
+        "householder": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.7332,
+          "mean_selectivity": 0.39408,
+          "safe_max_dose_s_deg": 5.656854,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "leace_erase": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 0.8879,
+          "max_alpha_perp": 1.85,
+          "mean_selectivity": 0.47433,
+          "safe_max_dose_s_deg": 5.656854,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "linear_patch": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 1.6305,
+          "mean_selectivity": 0.16915,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": null,
+          "warned_before_deg": false
+        },
+        "slerp": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 0.2094,
+          "mean_selectivity": 0.03599,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": null,
+          "warned_before_deg": false
+        }
+      }
+    },
+    "prev_hash": "45194970843eb7a03af68ae75c87985f403bf5959d780aae8657a16cdfc2068d",
+    "study_id": "SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32",
+    "timestamp_utc": "2026-11-30T21:43:06Z"
+  },
+  {
+    "entry_hash": "4f07dcee602c1c68b5a45626c82a7aea81262f18e44c128998dad17c7b5f57c5",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 59,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "calibration_certificate": {
+        "baseline_assay_signal": 5.171055,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.1125,
+          0.159099,
+          0.225,
+          0.318198,
+          0.45,
+          0.636396,
+          0.9,
+          1.272792,
+          1.8,
+          2.545584
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 7,
+        "estimated_s_crit_ec50": 0.9,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 0.25,
+            "e_parallel": 0.2887101842736572,
+            "e_perp": 0.13010921317835444,
+            "e_total": 0.41881939745201163,
+            "transition_fraction": 0.0625
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 0.5,
+            "e_parallel": 1.0386081175805737,
+            "e_perp": 0.5004772569783074,
+            "e_total": 1.539085374558881,
+            "transition_fraction": 0.25
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 1.0,
+            "e_parallel": 2.967485774813022,
+            "e_perp": 1.7658286611920597,
+            "e_total": 4.733314436005082,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 2.0,
+            "e_parallel": 3.9436732120335334,
+            "e_perp": 4.298560083634245,
+            "e_total": 8.242233295667777,
+            "transition_fraction": 0.8125
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 4.0,
+            "e_parallel": 3.208597638973969,
+            "e_perp": 5.288010002150621,
+            "e_total": 8.49660764112459,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 6.0,
+            "e_parallel": 5.249791829868275,
+            "e_perp": 7.099996720687604,
+            "e_total": 12.349788550555878,
+            "transition_fraction": 0.6875
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 9.0,
+            "e_parallel": 8.054276904310376,
+            "e_perp": 9.270864455577474,
+            "e_total": 17.32514135988785,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 5.17105480300708,
+            "dose": 12.0,
+            "e_parallel": 7.460763697474635,
+            "e_perp": 10.791942399123062,
+            "e_total": 18.2527060965977,
+            "transition_fraction": 0.75
+          }
+        ],
+        "positive_control_max_effect": 0.8125,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "epistemic_status": "instrument_documented_fp16_compute_fp64_cert",
+      "hypotheses": {
+        "HC2_1": "At 7.3B State-Space Model scale (FalconMambaForCausalLM, backbone.layers), localized norm-preserving spatial operators achieve >=10x higher task-subspace selectivity than all-layer linear_patch.",
+        "HC2_2": "Unconstrained 16-token recurrent state rollouts on Falcon-Mamba-7B exhibit pre-collapse scaling warning via alpha_{chi_perp}/alpha_perp > 2.5."
+      },
+      "manual_calibration_override": false,
+      "model_id": "tiiuae/falcon-mamba-7b-instruct",
+      "precision": "nf4_4bit_fp16_compute_fp64_cert",
+      "protocol_goodhart_score": 10
+    },
+    "prev_hash": "c13720f915aa28cf1fba6010d3bbe45ef14469d52d1914eff281553647c0bd55",
+    "study_id": "SMP_V3_7_STUDY_C2_MAMBA7B",
+    "timestamp_utc": "2026-11-30T21:50:00Z"
+  },
+  {
+    "entry_hash": "3a34e0be027d9bce2c65f4fd0298e1b70a4c3708f51b79151a9f30a60cebef5b",
+    "entry_type": "RUN_VERDICT",
+    "index": 60,
+    "payload": {
+      "baseline": {
+        "gsm8k_accuracy": 0.875,
+        "gsm8k_margin": 6.5,
+        "wikitext_ppl": 40.4452
+      },
+      "hc1_pass": false,
+      "hc2_pass": true,
+      "hook_path": "backbone.layers",
+      "model": "tiiuae/falcon-mamba-7b-instruct",
+      "overall_study_verdict": "PARTIAL",
+      "precision": "nf4_4bit_fp16_compute_fp64_cert",
+      "selectivity_gain_geodesic_vs_linear": 5.275,
+      "study_id": "SMP_V3_7_STUDY_C2_MAMBA7B",
+      "summary_by_operator": {
+        "affine_loreft": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 143.0901,
+          "max_alpha_perp": 2.0538,
+          "mean_selectivity": 0.46881,
+          "safe_max_dose_s_deg": 2.545584,
+          "warn_rung": 10,
+          "warned_before_deg": true
+        },
+        "geodesic_so_k": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 137.7343,
+          "max_alpha_perp": 1.9708,
+          "mean_selectivity": 0.57597,
+          "safe_max_dose_s_deg": 2.545584,
+          "warn_rung": 5,
+          "warned_before_deg": true
+        },
+        "householder": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 11.771,
+          "max_alpha_perp": 1.3807,
+          "mean_selectivity": 0.38948,
+          "safe_max_dose_s_deg": 2.545584,
+          "warn_rung": 5,
+          "warned_before_deg": true
+        },
+        "leace_erase": {
+          "deg_rung": null,
+          "max_alpha_chi_perp": 136.2061,
+          "max_alpha_perp": 1.4934,
+          "mean_selectivity": 0.28523,
+          "safe_max_dose_s_deg": 2.545584,
+          "warn_rung": 10,
+          "warned_before_deg": true
+        },
+        "linear_patch": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 3.2516,
+          "mean_selectivity": 0.10918,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": 2,
+          "warned_before_deg": false
+        },
+        "slerp": {
+          "deg_rung": 1,
+          "max_alpha_chi_perp": 0.0,
+          "max_alpha_perp": 0.6465,
+          "mean_selectivity": 0.0464,
+          "safe_max_dose_s_deg": 0.0,
+          "warn_rung": null,
+          "warned_before_deg": false
+        }
+      }
+    },
+    "prev_hash": "4f07dcee602c1c68b5a45626c82a7aea81262f18e44c128998dad17c7b5f57c5",
+    "study_id": "SMP_V3_7_STUDY_C2_MAMBA7B",
+    "timestamp_utc": "2026-11-30T22:25:45Z"
   }
 ]

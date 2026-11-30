@@ -48,8 +48,25 @@ Starbody decouples **high-precision calibration metrology** (`float64` QR/SVD/ex
 
 1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ strictly inside orthonormal $U_\parallel \in \mathbb{R}^{d \times k}$ (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}` in `float64`) without materializing $d \times d$ matrices.
 2. **Scale-Invariant Floor & Energy-Normalized Guard ([connect.py](starbody/connect.py), [cartridge.py](starbody/cartridge.py)):** Computes relative RMS quantization floor $s_{\min}$ independent of hidden-state magnitude, and normalizes runtime orthogonal residuals against per-layer `baseline_energy_by_layer` and canary dispersion so decode steps never suffer false attenuation while off-manifold OOD drift triggers bounded 50% dose decay.
-3. **Zero-`pickle` Supply Chain & Atomic Registry ([registry.py](starbody/registry.py)):** Every `.starbody` archive binds `tensors.safetensors`, `receipt.json`, `manifest.json`, optional `signature.ed25519`, and hash-chained `ledger_smp_v1.json` head `#37` (`dfcd5c0cc6a56e17d96da51f9722c3c8768cfa4d05bb67bf17ebb05b1aa8bdb8`) via SHA-256 and deterministic ZIP timestamps.
+3. **Zero-`pickle` Supply Chain & Atomic Registry ([registry.py](starbody/registry.py)):** Every `.starbody` archive binds `tensors.safetensors`, `receipt.json`, `manifest.json`, optional `signature.ed25519`, and hash-chained `ledger_smp_v1.json` head `#60` (`3a34e0be027d9bce2c65f4fd0298e1b70a4c3708f51b79151a9f30a60cebef5b`) via SHA-256 and deterministic ZIP timestamps.
 4. **Pure-Emergent Multi-Agent Syncytium ([adapters.py](starbody/adapters.py)):** `AgentProxyAdapter` evaluates multi-agent turn logs via `InteractomeLaplacianTracker` for Fiedler algebraic connectivity ($\lambda_2$), fracture risk (`NOMINAL` / `TREMOR_WARNING` / `FRACTURE_IMMINENT`), and emergent reversal cost $v_{50}(\tau)$.
+
+---
+
+## Pre-Registered Empirical Validation (3B–14B Transformers & Mamba SSMs, SMP v3.7)
+
+Executed headlessly on Google Colab Pro (Tesla T4, `float64` metrological accumulation) across 8 pre-registered studies in `ledger_smp_v1.json`:
+
+| Study ID | Backbone | Precision | `s_crit` | Linear Patch Sel. | Geodesic `SO(k)` Sel. | `SO(k)` / Linear Gain | Pre-Deg Warning (`α > 2.5`) | Verdict |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `SMP_V3_7_STUDY_C0_QWEN3B_FP32` | `Qwen/Qwen2.5-3B-Instruct` | `float32` | `0.45` | `0.01816` (`deg=9`) | `0.10532` (`deg=5`, `loreft=0.79099`) | `5.800×` (`loreft 43.6×`) | Yes (`warn=6 < deg=9`) | `PARTIAL` |
+| `SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32` | `state-spaces/mamba-2.8b-hf` | `float32` | `2.00` | `0.16915` (`deg=1`) | `0.43772` (`deg=8`, `loreft=0.49432`) | `2.588×` | Yes (`warn=7 < deg=8`) | `PARTIAL` |
+| `SMP_V3_7_STUDY_C1_QWEN7B` | `Qwen/Qwen2.5-7B-Instruct` | `NF4 + FP32` | `0.25` | `0.01616` (`deg=10`) | **`0.53616`** (`deg=4`) | **`33.178×`** | Mixed (`householder`: `3 < 5`) | **`PASS`** |
+| `SMP_V3_7_STUDY_C2_MAMBA7B` | `tiiuae/falcon-mamba-7b-instruct` | `NF4 + FP16` | `0.90` | `0.10918` (`deg=1`) | **`0.57597`** (`deg=None`) | `5.275×` | Yes (`warn=5`, `deg=None`) | `PARTIAL` |
+| `SMP_V3_7_STUDY_C3_QWEN14B` | `Qwen/Qwen2.5-14B-Instruct` | `NF4 + FP16` | `0.25` | `0.02122` (`deg=10`) | `0.29835` (`deg=7`) | **`14.060×`** | Yes (`warn=2 < deg=7`, 5-rung lead) | **`PASS`** |
+
+- **Study D (`SMP_V3_7_STUDY_D_DYNAMIC_GATES`, Qwen2.5-7B NF4, `PARTIAL`):** Signed `.starbody` `CASTGate` cut benign STEM/code KL `1.796×` (`0.009109 -> 0.005072`) and `E_⊥` drift `2.132×` (`0.233978 -> 0.109745`) at `67.42%` trigger retention; closed-loop `HomeostaticPIDGate + PhaseSchedule` cut 48-token CoT 3-gram repetition collapse from `0.07065` to `0.05163` (`hd2_pass: true`).
+- **Studies E1 & E2 (`Qwen2.5-3B` FP32 `PARTIAL` / `Qwen2.5-7B` NF4 `PASS`):** `weight_fold` matched hooked KL (`0.004472`); 4-bit `bitsandbytes` dequantization (`_extract_linear_weight_f64`) exported `20` PEFT `adapter_model.safetensors` weights across `r ∈ {4,8,16,32}` (`max ||ΔW||_F = 0.319539`) and converged unmerged `self_distill` on 7B NF4 (`e_perp_post = 0.0`); downstream AdamW steps raised consolidation exit cost $v_{50}(N)$ by **`39.261×`** (`0.0352 -> 0.7957 -> 1.3820`).
 
 ---
 

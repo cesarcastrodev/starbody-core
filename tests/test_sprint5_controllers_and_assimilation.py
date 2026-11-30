@@ -359,6 +359,23 @@ def test_endogenous_assimilation_weight_fold_lora_export_and_self_distill(tmp_pa
     vault.ledger_path = ledger_p
     assert vault.verify_ledger_chain() is True
 
+    # 4. Unmerged self_distill preserves base weights while measuring live adapter e_perp_post > 0
+    unmerged_pre_w0 = model.model.layers[0].mlp.down_proj.weight.detach().clone()
+    rep_sd_unmerged = starbody.assimilate(
+        model,
+        cast_cart,
+        mode="self_distill",
+        dose_s=0.25,
+        distill_prompts=[probe, canaries[0]],
+        steps=4,
+        lr=1e-2,
+        merge_weights=False,
+    )
+    assert torch.equal(model.model.layers[0].mlp.down_proj.weight, unmerged_pre_w0)
+    assert rep_sd_unmerged.metrics["e_perp_eval_mode"] == "unmerged_adapter_hook"
+    assert rep_sd_unmerged.metrics["e_perp_post"] > 0.0
+    assert len(model.model.layers[0].mlp.down_proj._forward_hooks) == 0
+
 
 def test_cli_assimilate_and_studio_v37_endpoints_and_html_sync(tmp_path: Path) -> None:
     enforce_precision_and_seed(20261117)

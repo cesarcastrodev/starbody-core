@@ -57,16 +57,17 @@ Starbody decouples **high-precision calibration metrology** (`float64` QR/SVD/ex
 
 Executed headlessly on Google Colab Pro (Tesla T4, `float64` metrological accumulation) across 8 pre-registered studies in `ledger_smp_v1.json`:
 
-| Study ID | Backbone | Precision | `s_crit` | Linear Patch Sel. | Geodesic `SO(k)` Sel. | `SO(k)` / Linear Gain | Pre-Deg Warning (`α > 2.5`) | Verdict |
+| Study ID | Backbone | Precision | `s_crit` | Linear Patch Sel. (Safe `\|Δ\|`) | Geodesic `SO(k)` Sel. (Safe `\|Δ\|`) | `SO(k)` / Linear Gain | Pre-Deg Early Warning | Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `SMP_V3_7_STUDY_C0_QWEN3B_FP32` | `Qwen/Qwen2.5-3B-Instruct` | `float32` | `0.45` | `0.01816` (`deg=9`) | `0.10532` (`deg=5`, `loreft=0.79099`) | `5.800×` (`loreft 43.6×`) | Yes (`warn=6 < deg=9`) | `PARTIAL` |
-| `SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32` | `state-spaces/mamba-2.8b-hf` | `float32` | `2.00` | `0.16915` (`deg=1`) | `0.43772` (`deg=8`, `loreft=0.49432`) | `2.588×` | Yes (`warn=7 < deg=8`) | `PARTIAL` |
-| `SMP_V3_7_STUDY_C1_QWEN7B` | `Qwen/Qwen2.5-7B-Instruct` | `NF4 + FP32` | `0.25` | `0.01616` (`deg=10`) | **`0.53616`** (`deg=4`) | **`33.178×`** | Mixed (`householder`: `3 < 5`) | **`PASS`** |
-| `SMP_V3_7_STUDY_C2_MAMBA7B` | `tiiuae/falcon-mamba-7b-instruct` | `NF4 + FP16` | `0.90` | `0.10918` (`deg=1`) | **`0.57597`** (`deg=None`) | `5.275×` | Yes (`warn=5`, `deg=None`) | `PARTIAL` |
-| `SMP_V3_7_STUDY_C3_QWEN14B` | `Qwen/Qwen2.5-14B-Instruct` | `NF4 + FP16` | `0.25` | `0.02122` (`deg=10`) | `0.29835` (`deg=7`) | **`14.060×`** | Yes (`warn=2 < deg=7`, 5-rung lead) | **`PASS`** |
+| `SMP_V3_7_STUDY_C0_QWEN3B_FP32` | `Qwen/Qwen2.5-3B-Instruct` | `float32` | `0.45` | `0.01816` (`0.721`, `deg=9`) | `0.10532` (`0.135`, `loreft=0.79099`, `0.232`, `deg=None`) | `5.800×` (`loreft 43.6×`) | Yes (`warn=6 < deg=9`) | `PARTIAL` |
+| `SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32` | `state-spaces/mamba-2.8b-hf` | `float32` | `2.00` | `0.16915` (**`0.000`**, `deg=1`) | `0.43772` (**`0.460`**, `deg=8`) | `2.588×` | Yes (`warn=7 < deg=8`) | `PARTIAL` |
+| `SMP_V3_7_STUDY_C1_QWEN7B` | `Qwen/Qwen2.5-7B-Instruct` | `NF4 + FP32` | `0.25` | `0.01616` (`0.324`, `deg=10`) | **`0.53616`** (`0.095`, `loreft=0.47988`, `0.154`, `deg=None`) | **`33.178×`** | Mixed (`householder`: `3 < 5`) | **`PASS`** |
+| `SMP_V3_7_STUDY_C2_MAMBA7B` | `tiiuae/falcon-mamba-7b-instruct` | `NF4 + FP16` | `0.90` | `0.10918` (**`0.000`**, `deg=1`) | **`0.57597`** (**`0.439`**, `deg=None`) | `5.275×` | Yes (`warn=5`, `deg=None`) | `PARTIAL` |
+| `SMP_V3_7_STUDY_C3_QWEN14B` | `Qwen/Qwen2.5-14B-Instruct` | `NF4 + FP16` | `0.25` | `0.02122` (`0.277`, `deg=10`) | `0.29835` (`0.191`, `deg=7`) | **`14.060×`** | Yes (`warn=2 < deg=7`, 5-rung lead) | **`PASS`** |
 
-- **Study D (`SMP_V3_7_STUDY_D_DYNAMIC_GATES`, Qwen2.5-7B NF4, `PARTIAL`):** Signed `.starbody` `CASTGate` cut benign STEM/code KL `1.796×` (`0.009109 -> 0.005072`) and `E_⊥` drift `2.132×` (`0.233978 -> 0.109745`) at `67.42%` trigger retention; closed-loop `HomeostaticPIDGate + PhaseSchedule` cut 48-token CoT 3-gram repetition collapse from `0.07065` to `0.05163` (`hd2_pass: true`).
-- **Studies E1 & E2 (`Qwen2.5-3B` FP32 `PARTIAL` / `Qwen2.5-7B` NF4 `PASS`):** `weight_fold` matched hooked KL (`0.004472`); 4-bit `bitsandbytes` dequantization (`_extract_linear_weight_f64`) exported `20` PEFT `adapter_model.safetensors` weights across `r ∈ {4,8,16,32}` (`max ||ΔW||_F = 0.319539`) and converged unmerged `self_distill` on 7B NF4 (`e_perp_post = 0.0`); downstream AdamW steps raised consolidation exit cost $v_{50}(N)$ by **`39.261×`** (`0.0352 -> 0.7957 -> 1.3820`).
+- **Transformer vs. Mamba Pareto Split:** On Transformers, Pre-LN `RMSNorm` shields additive `linear_patch` norm growth (`safe |Δ|=0.324–0.721`) while `affine_loreft` leads static non-degrading Pareto efficiency (`deg=None`, `0.791` sel. at 3B). On Mamba SSMs (`backbone.layers`), additive `linear_patch` perturbs input-dependent discretization steps and collapses at rung 1 (`safe |Δ|=0.000`), whereas norm-preserving `geodesic_so_k` dominates (`safe |Δ|=0.439–0.460`, `deg=None` at 7B).
+- **Study D (`SMP_V3_7_STUDY_D_DYNAMIC_GATES`, Qwen2.5-7B NF4, `PARTIAL`):** `CASTGate` cut benign KL `1.796×` and `E_⊥` drift `2.132×` at `67.42%` retention (motivating SAE/probe triggers via `starbody.from_sae()` over 1D dense cosine); `HomeostaticPIDGate + PhaseSchedule` damped CoT perturbation `2.0×` (`0.00256 -> 0.00128`) and cut 48-token repetition `26.9%` (`0.07065 -> 0.05163`, `hd2_pass: true`).
+- **Studies E1 & E2 (`Qwen2.5-3B` FP32 `PARTIAL` / `Qwen2.5-7B` NF4 `PASS`):** Tier-1 weight folding stayed below `< 1.5e-5` canary KL; 4-bit `bitsandbytes` dequantization (`_extract_linear_weight_f64`) exported `20` PEFT tensors across `r ∈ {4,8,16,32}` with expected intrinsic rank-4 invariance (`max ||ΔW||_F = 0.319539`) and converged unmerged `self_distill` at `lr=3e-4`; downstream AdamW steps raised consolidation exit cost $v_{50}(N)$ by **`39.261×`** (`0.0352 -> 1.3820`).
 
 ---
 

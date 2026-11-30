@@ -260,7 +260,7 @@ def assimilate(
     null_space_rank: int = 4,
     distill_prompts: Optional[Sequence[Any]] = None,
     steps: int = 12,
-    lr: float = 5e-3,
+    lr: float = 3e-4,
     lambda_perp: float = 0.5,
     merge_weights: bool = True,
     ledger_path: Optional[Union[str, Path]] = None,
@@ -553,9 +553,10 @@ def assimilate(
         hook_prefix = adapter.hook_path_prefix()
         peft_targets_sd: set[str] = set()
         with torch.no_grad():
+            did_merge = bool(merge_weights and not is_quant)
             for (l_idx, sub_name), lin_mod in linear_targets.items():
                 pa, pb = lora_pairs[(l_idx, sub_name)]
-                if merge_weights and not is_quant:
+                if did_merge:
                     delta_w = (pb.detach() @ pa.detach()).to(device=lin_mod.weight.device, dtype=lin_mod.weight.dtype)
                     lin_mod.weight.add_(delta_w)
                 peft_targets_sd.add(sub_name.split(".")[-1])
@@ -563,9 +564,18 @@ def assimilate(
                 lora_tensors_sd[f"{key_base}.lora_A.weight"] = pa.detach().cpu().to(torch.float32).contiguous()
                 lora_tensors_sd[f"{key_base}.lora_B.weight"] = pb.detach().cpu().to(torch.float32).contiguous()
 
-            # Measure post-assimilation E_perp drift vs teacher on item 0
+            # Measure post-assimilation E_perp drift vs teacher on item 0 (attach read-only LoRA hooks if unmerged/4-bit)
             probe_l = target_indices[-1]
-            post_acts = adapter.capture_activations([items[0]], [probe_l])[probe_l].cpu()
+            eval_handles: List[Any] = []
+            try:
+                if not did_merge:
+                    for key, lin_mod in linear_targets.items():
+                        pa_d, pb_d = lora_pairs[key]
+                        eval_handles.append(lin_mod.register_forward_hook(_make_lora_hook(pa_d.detach(), pb_d.detach())))
+                post_acts = adapter.capture_activations([items[0]], [probe_l])[probe_l].cpu()
+            finally:
+                for eh in eval_handles:
+                    eh.remove()
             diff_p = to_float64_safe(post_acts[:, -1, :] - base_acts_by_item[0][probe_l][:, -1, :], torch.device("cpu"))
             u_64 = to_float64_safe(u_cpu_32[probe_l], torch.device("cpu"))
             dp = diff_p - (diff_p @ u_64) @ u_64.T
@@ -594,6 +604,7 @@ def assimilate(
         metrics["distill_loss_initial"] = round(float(loss_initial or 0.0), 6)
         metrics["distill_loss_final"] = round(float(loss_final or 0.0), 6)
         metrics["e_perp_post"] = round(e_perp_post, 6)
+        metrics["e_perp_eval_mode"] = "merged_weights" if did_merge else "unmerged_adapter_hook"
 
     target_mod_names = sorted({sub for (_, sub) in linear_targets.keys()})
     receipt_payload = {

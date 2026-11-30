@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -24,8 +25,10 @@ import torch.nn.functional as F
 from smp_core import (
     TwinFreePharmacologicalCertifier,
     enforce_precision_and_seed,
+    float64_device,
+    to_float64_safe,
 )
-from starbody.adapters import HuggingFaceAdapter
+from starbody.adapters import HuggingFaceAdapter, is_quantized_or_dispatched
 from starbody.cartridge import compile_cartridge
 from starbody.interventions import (
     GeodesicSOKKnob,
@@ -80,51 +83,178 @@ def _peak_vram_mb(dev=None) -> float:
     return 0.0
 
 
+def select_default_device() -> torch.device:
+    """Auto-selects `cuda:0`, Apple Silicon `mps`, or `cpu`."""
+    if torch.cuda.is_available():
+        return torch.device("cuda:0")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def resolve_hf_hub_cache_dir() -> Path:
+    """Resolves the HuggingFace Hub cache honoring `HF_HUB_CACHE`, `HUGGINGFACE_HUB_CACHE`, and `HF_HOME`."""
+    for env_var in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
+        raw = os.environ.get(env_var, "").strip()
+        if raw:
+            return Path(raw).expanduser()
+    hf_home = os.environ.get("HF_HOME", "").strip()
+    if hf_home:
+        return Path(hf_home).expanduser() / "hub"
+    return Path.home() / ".cache" / "huggingface" / "hub"
+
+
+def detect_default_vram_budget_mb(
+    safety_fraction: float = 0.75,
+    fallback_mb: float = 3072.0,
+    multi_gpu: bool = False,
+) -> float:
+    """
+    Auto-detects available CUDA VRAM budget (`0.75 * total_memory` -> 3072 MB on 4 GB GPUs,
+    scales automatically on 16–80 GB workstation/datacenter GPUs) or honors `STARBODY_MAX_VRAM_MB`.
+    """
+    env_cap = os.environ.get("STARBODY_MAX_VRAM_MB", "").strip()
+    if env_cap:
+        try:
+            val = float(env_cap)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    if torch.cuda.is_available():
+        try:
+            if multi_gpu:
+                total_bytes = sum(
+                    torch.cuda.get_device_properties(i).total_memory
+                    for i in range(max(1, torch.cuda.device_count()))
+                )
+            else:
+                total_bytes = torch.cuda.get_device_properties(0).total_memory
+            mb = (float(total_bytes) / (1024 ** 2)) * float(safety_fraction)
+            if mb > 0:
+                return round(mb, 1)
+        except Exception:
+            pass
+    return float(fallback_mb)
+
+
+def resolve_runtime_dtype(
+    dtype_spec: Optional[Union[str, torch.dtype]],
+    device: torch.device,
+) -> Optional[torch.dtype]:
+    """Resolves model runtime dtype (`float32`, `bfloat16`, `float16`, `auto`, or `preserve`)."""
+    if dtype_spec is None:
+        return None
+    if isinstance(dtype_spec, torch.dtype):
+        return dtype_spec
+    key = str(dtype_spec).lower().strip()
+    if key in ("preserve", "keep", "native"):
+        return None
+    if key == "auto":
+        if device.type == "cuda":
+            bf16_ok = hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported()
+            return torch.bfloat16 if bf16_ok else torch.float16
+        if device.type == "mps":
+            return torch.float16
+        return torch.float32
+    return _parse_serving_dtype(key)
+
+
 def _hf_cache_dir_for(model_id: str) -> Path:
     safe_key = model_id.replace("/", "--")
-    return Path.home() / ".cache" / "huggingface" / "hub" / f"models--{safe_key}"
+    return resolve_hf_hub_cache_dir() / f"models--{safe_key}"
+
+
+def _bytes_per_param_for_dtype(dtype: Union[str, torch.dtype]) -> float:
+    if isinstance(dtype, torch.dtype):
+        if dtype == torch.float32:
+            return 4.0
+        if dtype in (torch.bfloat16, torch.float16):
+            return 2.0
+        if dtype == torch.int8:
+            return 1.1
+        return 4.0
+    key = str(dtype).lower().strip()
+    if key in ("4bit", "int4", "nf4", "fp4", "awq", "gptq"):
+        return 0.55
+    if key in ("8bit", "int8"):
+        return 1.1
+    if key in ("bfloat16", "bf16", "float16", "fp16", "half"):
+        return 2.0
+    return 4.0
 
 
 def estimate_fp32_vram_mb(
     model_id_or_path: str,
     local_files_only: bool = False,
-    budget_mb: float = 3072.0,
+    budget_mb: Optional[float] = None,
+    dtype: Union[str, torch.dtype] = "float32",
+    multi_gpu: bool = False,
 ) -> Dict[str, Any]:
     """
-    Estimates peak strict IEEE-754 float32 VRAM footprint from model config before loading weights,
-    flagging models that would exceed the RTX 3050 3.0 GB (3072 MB) budget.
+    Estimates peak VRAM footprint from model config before loading weights, honoring
+    auto-detected GPU memory (or explicit `budget_mb`), `HF_HOME`, and target precision.
     """
-    from transformers import AutoConfig
-
     local_p = Path(model_id_or_path)
     cache_dir = _hf_cache_dir_for(model_id_or_path)
     is_cached = local_p.exists() or (cache_dir.exists() and any((cache_dir / "snapshots").glob("*")))
 
-    cfg = AutoConfig.from_pretrained(model_id_or_path, local_files_only=local_files_only or local_p.exists())
-    vocab_size = int(getattr(cfg, "vocab_size", 32000) or 32000)
-    hidden_size = int(getattr(cfg, "hidden_size", None) or getattr(cfg, "n_embd", None) or getattr(cfg, "d_model", 768))
-    num_layers = int(getattr(cfg, "num_hidden_layers", None) or getattr(cfg, "n_layer", 12))
-    inter_size = int(getattr(cfg, "intermediate_size", None) or getattr(cfg, "n_inner", None) or (4 * hidden_size))
-    tied = bool(getattr(cfg, "tie_word_embeddings", True))
+    try:
+        from transformers import AutoConfig
+
+        cfg_kwargs: Dict[str, Any] = {"local_files_only": local_files_only or local_p.exists()}
+        if not local_p.exists():
+            cfg_kwargs["cache_dir"] = str(resolve_hf_hub_cache_dir())
+        cfg = AutoConfig.from_pretrained(model_id_or_path, **cfg_kwargs)
+    except ImportError:
+        from types import SimpleNamespace
+
+        cfg_file: Optional[Path] = None
+        if local_p.is_file() and local_p.suffix == ".json":
+            cfg_file = local_p
+        elif local_p.is_dir() and (local_p / "config.json").is_file():
+            cfg_file = local_p / "config.json"
+        elif cache_dir.exists():
+            snaps = sorted((cache_dir / "snapshots").glob("*/config.json"))
+            if snaps:
+                cfg_file = snaps[0]
+        if cfg_file is None or not cfg_file.exists():
+            raise FileNotFoundError(
+                f"Cannot inspect '{model_id_or_path}' without `transformers` installed and no local config.json found."
+            )
+        cfg = json.loads(cfg_file.read_text(encoding="utf-8"), object_hook=lambda d: SimpleNamespace(**d))
+    txt_cfg = getattr(cfg, "text_config", None) or getattr(cfg, "language_config", None) or cfg
+    vocab_size = int(getattr(txt_cfg, "vocab_size", getattr(cfg, "vocab_size", 32000)) or 32000)
+    hidden_size = int(getattr(txt_cfg, "hidden_size", None) or getattr(txt_cfg, "n_embd", None) or getattr(txt_cfg, "d_model", 768))
+    num_layers = int(getattr(txt_cfg, "num_hidden_layers", None) or getattr(txt_cfg, "n_layer", 12))
+    inter_size = int(getattr(txt_cfg, "intermediate_size", None) or getattr(txt_cfg, "n_inner", None) or (4 * hidden_size))
+    tied = bool(getattr(txt_cfg, "tie_word_embeddings", True))
 
     est_params = vocab_size * hidden_size * (1 if tied else 2) + num_layers * (
         4 * (hidden_size ** 2) + 3 * hidden_size * inter_size
     )
+    eff_budget = float(budget_mb) if budget_mb is not None else detect_default_vram_budget_mb(multi_gpu=multi_gpu)
     est_fp32_mb = round((est_params * 4.0 / (1024 ** 2)) * 1.25, 1)
+    est_model_mb = round((est_params * _bytes_per_param_for_dtype(dtype) / (1024 ** 2)) * 1.25, 1)
+    fits = est_model_mb <= eff_budget
     return {
         "model_id": model_id_or_path,
         "hidden_size": hidden_size,
         "num_layers": num_layers,
         "est_params_m": round(est_params / 1e6, 2),
         "est_fp32_mb": est_fp32_mb,
-        "fits_rtx3050_budget": est_fp32_mb <= float(budget_mb),
+        "est_model_mb": est_model_mb,
+        "budget_mb": round(eff_budget, 1),
+        "fits_vram_budget": fits,
+        "fits_rtx3050_budget": fits,
         "local_cached": bool(is_cached),
     }
 
 
-def list_cached_hf_models(budget_mb: float = 3072.0) -> List[Dict[str, Any]]:
-    """Lists locally cached HuggingFace causal LM repositories with FP32 VRAM pre-checks."""
-    hub_dir = Path.home() / ".cache" / "huggingface" / "hub"
+def list_cached_hf_models(budget_mb: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Lists locally cached HuggingFace causal LM repositories with VRAM pre-checks."""
+    hub_dir = resolve_hf_hub_cache_dir()
+    eff_budget = float(budget_mb) if budget_mb is not None else detect_default_vram_budget_mb()
     results: List[Dict[str, Any]] = []
     if not hub_dir.exists():
         return results
@@ -138,12 +268,15 @@ def list_cached_hf_models(budget_mb: float = 3072.0) -> List[Dict[str, Any]]:
         parts = entry.name[len("models--"):].split("--", 1)
         model_id = "/".join(parts)
         try:
-            results.append(estimate_fp32_vram_mb(model_id, local_files_only=True, budget_mb=budget_mb))
+            results.append(estimate_fp32_vram_mb(model_id, local_files_only=True, budget_mb=eff_budget))
         except Exception:
             results.append({
                 "model_id": model_id,
                 "est_params_m": None,
                 "est_fp32_mb": None,
+                "est_model_mb": None,
+                "budget_mb": round(eff_budget, 1),
+                "fits_vram_budget": True,
                 "fits_rtx3050_budget": True,
                 "local_cached": True,
             })
@@ -231,12 +364,13 @@ class StarbodyConnection:
         serving_diffs: List[float] = []
         serving_rel_rms_list: List[float] = []
 
+        f64_dev = float64_device(self.adapter.device)
         for l_idx in self.layer_indices:
-            u_64 = self.u_parallel_by_layer[l_idx].to(torch.float64)
-            a_64 = self.a_skew_by_layer[l_idx].to(torch.float64)
-            c_64 = acts_a[l_idx][:, -1, :].to(torch.float64)  # [batch, d_model]
+            u_64 = to_float64_safe(self.u_parallel_by_layer[l_idx], f64_dev)
+            a_64 = to_float64_safe(self.a_skew_by_layer[l_idx], f64_dev)
+            c_64 = to_float64_safe(acts_a[l_idx][:, -1, :], f64_dev)  # [batch, d_model]
             ref_64 = c_64.mean(dim=0)  # [d_model]
-            self.baseline_mean_by_layer[l_idx] = ref_64.to(torch.float32)
+            self.baseline_mean_by_layer[l_idx] = ref_64.to(device=self.adapter.device, dtype=torch.float32)
             base_en = float(torch.mean(torch.sum(c_64 ** 2, dim=-1)).clamp(min=1e-12).item())
             self.baseline_energy_by_layer[l_idx] = base_en
             d_can = c_64 - ref_64.unsqueeze(0)
@@ -247,16 +381,19 @@ class StarbodyConnection:
             rel_can = ep_can / denom_can
             self.baseline_rel_spread_by_layer[l_idx] = float(torch.max(rel_can).item()) if rel_can.numel() > 0 else 0.0
 
-            ident_64 = torch.eye(self.rank_k, dtype=torch.float64, device=u_64.device)
+            ident_64 = torch.eye(self.rank_k, dtype=torch.float64, device=f64_dev)
             ortho_errs.append(float(torch.linalg.norm(u_64.T @ u_64 - ident_64).item()))
             skew_errs.append(float(torch.linalg.norm(a_64 + a_64.T).item()))
 
-            diff_f32 = (acts_a[l_idx] - acts_b[l_idx]).to(torch.float64)
+            diff_f32 = to_float64_safe(acts_a[l_idx] - acts_b[l_idx], f64_dev)
             sham_diffs.append(float(torch.mean(torch.sum(diff_f32 ** 2, dim=-1)).item()))
 
-            cast_acts = acts_a[l_idx].to(self.serving_dtype).to(torch.float32)
-            diff_srv = (acts_a[l_idx] - cast_acts).to(torch.float64)
-            x_64 = acts_a[l_idx].to(torch.float64)
+            try:
+                cast_acts = acts_a[l_idx].to(self.serving_dtype).to(torch.float32)
+            except Exception:
+                cast_acts = acts_a[l_idx].cpu().to(self.serving_dtype).to(torch.float32)
+            diff_srv = to_float64_safe(acts_a[l_idx].to(cast_acts.device) - cast_acts, f64_dev)
+            x_64 = to_float64_safe(acts_a[l_idx], f64_dev)
             sig_energy = float(torch.mean(torch.sum(x_64 ** 2, dim=-1)).clamp(min=1e-12).item())
             srv_mse = float(torch.mean(torch.sum(diff_srv ** 2, dim=-1)).item())
             serving_diffs.append(srv_mse)
@@ -383,7 +520,7 @@ class StarbodyConnection:
             )
 
             # Canary preservation measured from orthogonal collateral invariance in float64
-            base_act_norm = float(torch.linalg.norm(base_acts[:, -1, :].to(torch.float64)).clamp(min=1.0).item())
+            base_act_norm = float(torch.linalg.norm(to_float64_safe(base_acts[:, -1, :])).clamp(min=1.0).item())
             orth_leak = math.sqrt(max(float(e_perp), 0.0))
             retention_pct = max(0.0, min(100.0, 100.0 * (1.0 - min(1.0, orth_leak / base_act_norm))))
 
@@ -456,6 +593,8 @@ class StarbodyConnection:
         def _sync() -> None:
             if self.adapter.device.type == "cuda" and torch.cuda.is_available():
                 torch.cuda.synchronize(self.adapter.device)
+            elif self.adapter.device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "synchronize"):
+                torch.mps.synchronize()
 
         base_acts = self.adapter.capture_activations([prompt], [probe_layer])[probe_layer]
         _sync()
@@ -463,7 +602,7 @@ class StarbodyConnection:
         base_raw = self.adapter.forward_item(prompt)
         _sync()
         fwd_base_sec = max(1e-6, time.perf_counter() - t_fwd0)
-        base_tensor = _extract_primary_tensor(base_raw).detach().to(torch.float32)
+        base_tensor = _extract_primary_tensor(base_raw).detach().to(device=self.adapter.device, dtype=torch.float32)
 
         with knob.attach(self.adapter, dose_s=target_dose):
             steered_acts = self.adapter.capture_activations([prompt], [probe_layer])[probe_layer]
@@ -472,7 +611,7 @@ class StarbodyConnection:
             steered_raw = self.adapter.forward_item(prompt)
             _sync()
             fwd_steered_sec = max(1e-6, time.perf_counter() - t_fwd1)
-            steered_tensor = _extract_primary_tensor(steered_raw).detach().to(torch.float32)
+            steered_tensor = _extract_primary_tensor(steered_raw).detach().to(device=self.adapter.device, dtype=torch.float32)
 
         e_tot, e_par, e_perp = cert.decompose_state_shift(steered_acts[:, -1, :] - base_acts[:, -1, :])
 
@@ -773,10 +912,15 @@ def connect(
     device: Optional[torch.device] = None,
     model_name: Optional[str] = None,
     local_files_only: bool = False,
+    model_dtype: Optional[Union[str, torch.dtype]] = "float32",
+    device_map: Optional[Union[str, Dict[str, Any]]] = None,
+    load_in_4bit: bool = False,
+    load_in_8bit: bool = False,
 ) -> StarbodyConnection:
     """
     3-line entrypoint connecting any PyTorch/HuggingFace model to Starbody Studio.
-    Enforces strict IEEE-754 float32 (`TF32=False`), `low_cpu_mem_usage=True`, and `requires_grad_(False)`.
+    Supports strict FP32 metrology, native bf16/fp16 backbones, `device_map="auto"` sharding,
+    4-bit/8-bit quantized models, CUDA, Apple Silicon MPS, and CPU.
     """
     enforce_precision_and_seed(20261117)
     resolved_name = model_name or "custom-model"
@@ -784,27 +928,53 @@ def connect(
     if isinstance(model, str):
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        target_dev = device or (torch.device("cuda:0") if torch.cuda.is_available() else torch.device("cpu"))
+        target_dev = device or select_default_device()
         resolved_name = model_name or model
         is_local = bool(local_files_only or Path(model).exists())
+        hub_cache_kw: Dict[str, Any] = {} if Path(model).exists() else {"cache_dir": str(resolve_hf_hub_cache_dir())}
         if tokenizer is None:
-            tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=is_local)
+            tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=is_local, **hub_cache_kw)
         if getattr(tokenizer, "pad_token_id", None) is None and getattr(tokenizer, "eos_token", None) is not None:
             tokenizer.pad_token = tokenizer.eos_token
-        loaded = AutoModelForCausalLM.from_pretrained(
-            model,
-            torch_dtype=torch.float32,
-            low_cpu_mem_usage=True,
-            local_files_only=is_local,
-        )
-        loaded.to(target_dev)
+
+        load_kwargs: Dict[str, Any] = {
+            "low_cpu_mem_usage": True,
+            "local_files_only": is_local,
+            **hub_cache_kw,
+        }
+        if load_in_4bit or load_in_8bit:
+            from transformers import BitsAndBytesConfig
+
+            load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=bool(load_in_4bit),
+                load_in_8bit=bool(load_in_8bit),
+            )
+            load_kwargs["device_map"] = device_map if device_map is not None else "auto"
+        else:
+            resolved_dt = resolve_runtime_dtype(model_dtype, target_dev)
+            if resolved_dt is not None:
+                load_kwargs["torch_dtype"] = resolved_dt
+            if device_map is not None:
+                load_kwargs["device_map"] = device_map
+
+        loaded = AutoModelForCausalLM.from_pretrained(model, **load_kwargs)
+        if device_map is None and not (load_in_4bit or load_in_8bit):
+            loaded.to(target_dev)
+        else:
+            target_dev = device or HuggingFaceAdapter._infer_device(loaded)
         nn_model = loaded
     else:
         nn_model = model
         resolved_name = model_name or getattr(getattr(model, "config", None), "_name_or_path", None) or type(model).__name__
         existing_dev = HuggingFaceAdapter._infer_device(nn_model)
         target_dev = device or existing_dev
-        nn_model.to(dtype=torch.float32, device=target_dev)
+        is_quant, is_disp = is_quantized_or_dispatched(nn_model)
+        if not is_quant and not is_disp and device_map is None:
+            resolved_dt = resolve_runtime_dtype(model_dtype, target_dev)
+            if resolved_dt is not None:
+                nn_model.to(dtype=resolved_dt, device=target_dev)
+            elif device is not None:
+                nn_model.to(device=target_dev)
 
     nn_model.eval()
     nn_model.requires_grad_(False)

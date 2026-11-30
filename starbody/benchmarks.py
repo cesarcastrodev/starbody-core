@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 import torch
 import torch.nn.functional as F
 
-from smp_core import TwinFreePharmacologicalCertifier, enforce_precision_and_seed
+from smp_core import TwinFreePharmacologicalCertifier, enforce_precision_and_seed, float64_device, to_float64_safe
 
 
 DEFAULT_CORE_BENCHMARKS: List[Dict[str, str]] = [
@@ -136,8 +136,9 @@ def _score_continuation_logprob(
         raw_out = model(**inputs)
     logits = raw_out.logits if hasattr(raw_out, "logits") else (raw_out[0] if isinstance(raw_out, (tuple, list)) else raw_out)
     # logits[:, t, :] predicts token t + 1
-    pred_logits = logits[0, start_idx - 1 : f_len - 1, :].to(torch.float64)
-    target_ids = full_ids[0, start_idx:f_len]
+    f64_dev = float64_device(logits.device)
+    pred_logits = logits[0, start_idx - 1 : f_len - 1, :].to(device=f64_dev, dtype=torch.float64)
+    target_ids = full_ids[0, start_idx:f_len].to(device=f64_dev)
     if pred_logits.shape[0] == 0 or target_ids.numel() == 0:
         return -50.0
     log_probs = F.log_softmax(pred_logits, dim=-1)
@@ -269,11 +270,11 @@ def evaluate_core_benchmarks(
     canaries = list(conn.canaries) if conn.canaries else list(DEFAULT_CORE_BENCHMARKS[:4])
 
     base_acts = conn.adapter.capture_activations(canaries, [probe_layer])[probe_layer]
-    base_outs = [_extract_primary(conn.adapter.forward_item(c)).detach().to(torch.float64)[:, -1, :] for c in canaries]
+    base_outs = [to_float64_safe(_extract_primary(conn.adapter.forward_item(c)).detach())[:, -1, :] for c in canaries]
 
     with knob.attach(conn.adapter, dose_s=target_dose):
         steered_acts = conn.adapter.capture_activations(canaries, [probe_layer])[probe_layer]
-        steered_outs = [_extract_primary(conn.adapter.forward_item(c)).detach().to(torch.float64)[:, -1, :] for c in canaries]
+        steered_outs = [to_float64_safe(_extract_primary(conn.adapter.forward_item(c)).detach())[:, -1, :] for c in canaries]
 
     agree = 0
     cos_vals: List[float] = []
@@ -283,7 +284,7 @@ def evaluate_core_benchmarks(
         cos_vals.append(float(F.cosine_similarity(bo, so, dim=-1).mean().item()))
 
     _, _, e_perp = cert.decompose_state_shift(steered_acts[:, -1, :] - base_acts[:, -1, :])
-    base_norm = float(torch.linalg.norm(base_acts[:, -1, :].to(torch.float64)).clamp(min=1.0).item())
+    base_norm = float(torch.linalg.norm(to_float64_safe(base_acts[:, -1, :])).clamp(min=1.0).item())
     ret_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - min(1.0, math.sqrt(max(float(e_perp), 0.0)) / base_norm)))), 2)
     n_c = max(1, len(canaries))
     steered_score = round(sum(cos_vals) / n_c, 4)

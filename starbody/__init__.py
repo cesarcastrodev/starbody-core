@@ -13,6 +13,7 @@ from starbody.adapters import (
     AgentProxyAdapter,
     BaseModelAdapter,
     HuggingFaceAdapter,
+    is_quantized_or_dispatched,
 )
 from starbody.benchmarks import (
     DEFAULT_CORE_BENCHMARKS,
@@ -43,8 +44,11 @@ from starbody.compose import (
 from starbody.connect import (
     StarbodyConnection,
     connect,
+    detect_default_vram_budget_mb,
     estimate_fp32_vram_mb,
     list_cached_hf_models,
+    resolve_hf_hub_cache_dir,
+    select_default_device,
 )
 from starbody.interventions import (
     AttachedController,
@@ -104,6 +108,7 @@ __all__ = [
     "compose_cartridges",
     "connect",
     "create_serving_app",
+    "detect_default_vram_budget_mb",
     "diff_cartridges",
     "ensure_default_signing_key",
     "estimate_fp32_vram_mb",
@@ -112,9 +117,12 @@ __all__ = [
     "generate_ed25519_keypair",
     "import_external_benchmark_receipt",
     "inspect_cartridge",
+    "is_quantized_or_dispatched",
     "list_cached_hf_models",
     "load_ed25519_private_key",
     "load_ed25519_public_key",
+    "resolve_hf_hub_cache_dir",
     "run_lm_eval_benchmark",
+    "select_default_device",
     "verify_cartridge",
 ]

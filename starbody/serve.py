@@ -12,12 +12,14 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 import hashlib
+import hmac
 import json
 import math
+import os
 from pathlib import Path
 import threading
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 import uuid
 
 import torch
@@ -28,8 +30,8 @@ try:
 except ImportError:  # pragma: no cover
     Request = Any  # type: ignore[misc,assignment]
 
-from smp_core import enforce_precision_and_seed
-from starbody.adapters import HuggingFaceAdapter
+from smp_core import enforce_precision_and_seed, float64_device, to_float64_safe
+from starbody.adapters import HuggingFaceAdapter, is_quantized_or_dispatched
 from starbody.cartridge import (
     GuardRuntimeState,
     StarbodyIntegrityError,
@@ -38,7 +40,13 @@ from starbody.cartridge import (
     build_normalized_guard_fn,
     verify_cartridge,
 )
-from starbody.connect import estimate_fp32_vram_mb
+from starbody.connect import (
+    detect_default_vram_budget_mb,
+    estimate_fp32_vram_mb,
+    resolve_hf_hub_cache_dir,
+    resolve_runtime_dtype,
+    select_default_device,
+)
 from starbody.interventions import AttachedController, GeodesicSOKKnob
 
 
@@ -73,7 +81,7 @@ def _format_chat_prompt(messages: Sequence[Mapping[str, Any]], tokenizer: Option
 
 
 class StarbodyServingRuntime:
-    """Shared strict-FP32 model host supporting hot-loaded cartridges and batched multi-tenancy."""
+    """Shared multi-precision/multi-device model host supporting hot-loaded cartridges and batched multi-tenancy."""
 
     def __init__(
         self,
@@ -82,38 +90,90 @@ class StarbodyServingRuntime:
         device: Optional[torch.device] = None,
         model_name: Optional[str] = None,
         local_files_only: bool = False,
-        max_vram_mb: float = 3072.0,
+        max_vram_mb: Optional[float] = None,
+        dtype: Optional[Union[str, torch.dtype]] = "float32",
+        device_map: Optional[Union[str, Dict[str, Any]]] = None,
+        load_in_4bit: bool = False,
+        load_in_8bit: bool = False,
+        api_key: Optional[str] = None,
     ) -> None:
         enforce_precision_and_seed(20261117)
+        self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
+        est_dtype: Union[str, torch.dtype] = "4bit" if load_in_4bit else ("8bit" if load_in_8bit else (dtype or "float32"))
+
         if isinstance(model, str):
             is_local = bool(local_files_only or Path(model).exists())
-            est = estimate_fp32_vram_mb(model, local_files_only=is_local, budget_mb=max_vram_mb)
-            if not est["fits_rtx3050_budget"]:
+            eff_budget = float(max_vram_mb) if max_vram_mb is not None else detect_default_vram_budget_mb(
+                multi_gpu=(device_map == "auto")
+            )
+            est = estimate_fp32_vram_mb(
+                model,
+                local_files_only=is_local,
+                budget_mb=eff_budget,
+                dtype=est_dtype,
+                multi_gpu=(device_map == "auto"),
+            )
+            if not est["fits_vram_budget"]:
                 raise ValueError(
-                    f"Model '{model}' estimated at {est['est_fp32_mb']} MB in strict FP32, "
-                    f"exceeding RTX 3050 budget ({max_vram_mb:.0f} MB)."
+                    f"Model '{model}' estimated at {est['est_model_mb']} MB ({est_dtype}), "
+                    f"exceeding RTX 3050 budget ({eff_budget:.0f} MB)."
                 )
             from transformers import AutoModelForCausalLM, AutoTokenizer
 
-            target_dev = device or (torch.device("cuda:0") if torch.cuda.is_available() else torch.device("cpu"))
+            target_dev = device or select_default_device()
+            hub_cache_kw: Dict[str, Any] = {} if Path(model).exists() else {"cache_dir": str(resolve_hf_hub_cache_dir())}
             if tokenizer is None:
-                tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=is_local)
+                tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=is_local, **hub_cache_kw)
             if getattr(tokenizer, "pad_token_id", None) is None and getattr(tokenizer, "eos_token", None) is not None:
                 tokenizer.pad_token = tokenizer.eos_token
-            loaded = AutoModelForCausalLM.from_pretrained(
-                model,
-                torch_dtype=torch.float32,
-                low_cpu_mem_usage=True,
-                local_files_only=is_local,
-            )
-            loaded.to(target_dev)
+
+            load_kwargs: Dict[str, Any] = {
+                "low_cpu_mem_usage": True,
+                "local_files_only": is_local,
+                **hub_cache_kw,
+            }
+            if load_in_4bit or load_in_8bit:
+                from transformers import BitsAndBytesConfig
+
+                load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                    load_in_4bit=bool(load_in_4bit),
+                    load_in_8bit=bool(load_in_8bit),
+                )
+                load_kwargs["device_map"] = device_map if device_map is not None else "auto"
+                self.runtime_dtype = "quantized"
+            else:
+                resolved_dt = resolve_runtime_dtype(dtype, target_dev)
+                if resolved_dt is not None:
+                    load_kwargs["torch_dtype"] = resolved_dt
+                    self.runtime_dtype = str(resolved_dt).replace("torch.", "")
+                else:
+                    self.runtime_dtype = "preserve"
+                if device_map is not None:
+                    load_kwargs["device_map"] = device_map
+
+            loaded = AutoModelForCausalLM.from_pretrained(model, **load_kwargs)
+            if device_map is None and not (load_in_4bit or load_in_8bit):
+                loaded.to(target_dev)
+            else:
+                target_dev = device or HuggingFaceAdapter._infer_device(loaded)
             nn_model = loaded
             resolved_name = model_name or model
         else:
             nn_model = model
             existing_dev = HuggingFaceAdapter._infer_device(nn_model)
             target_dev = device or existing_dev
-            nn_model.to(dtype=torch.float32, device=target_dev)
+            is_quant, is_disp = is_quantized_or_dispatched(nn_model)
+            if is_quant or is_disp or device_map is not None:
+                self.runtime_dtype = "quantized" if is_quant else self._infer_model_dtype_label(nn_model)
+            else:
+                resolved_dt = resolve_runtime_dtype(dtype, target_dev)
+                if resolved_dt is not None:
+                    nn_model.to(dtype=resolved_dt, device=target_dev)
+                    self.runtime_dtype = str(resolved_dt).replace("torch.", "")
+                else:
+                    if device is not None:
+                        nn_model.to(device=target_dev)
+                    self.runtime_dtype = self._infer_model_dtype_label(nn_model)
             resolved_name = model_name or getattr(getattr(model, "config", None), "_name_or_path", None) or type(model).__name__
 
         nn_model.eval()
@@ -136,6 +196,13 @@ class StarbodyServingRuntime:
             "last_effective_threshold": 0.0,
         }
         self._lock = asyncio.Lock()
+
+    @staticmethod
+    def _infer_model_dtype_label(model: nn.Module) -> str:
+        for p in model.parameters():
+            if p.is_floating_point():
+                return str(p.dtype).replace("torch.", "")
+        return "float32"
 
     def load_cartridge(
         self,
@@ -361,7 +428,7 @@ class StarbodyServingRuntime:
         u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(ver.tensors)
         u_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32) for idx, t in u_raw.items()}
         a_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32) for idx, t in a_raw.items()}
-        baselines_64 = {idx: t.to(device=self.adapter.device, dtype=torch.float64) for idx, t in base_raw.items()}
+        baselines_64 = {idx: to_float64_safe(t, target_dev=self.adapter.device) for idx, t in base_raw.items()}
 
         guard_fn = None
         guard_state: Optional[GuardRuntimeState] = None
@@ -380,6 +447,8 @@ class StarbodyServingRuntime:
     def _sync(self) -> None:
         if self.adapter.device.type == "cuda" and torch.cuda.is_available():
             torch.cuda.synchronize(self.adapter.device)
+        elif self.adapter.device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "synchronize"):
+            torch.mps.synchronize()
 
     @torch.no_grad()
     def generate_single(
@@ -439,7 +508,7 @@ class StarbodyServingRuntime:
                 in_len = int(t_out.shape[1]) if t_out.ndim >= 2 else 1
                 comp_toks = 1
                 top_vals = t_out[0, -1].topk(min(4, t_out.shape[-1]))
-                l2 = float(torch.linalg.norm(t_out.to(torch.float64)).item())
+                l2 = float(torch.linalg.norm(to_float64_safe(t_out)).item())
                 text = f"starbody[{cname or 'base'} s={dose_val:.3f}] top={top_vals.indices.tolist()} L2={l2:.4f}"
         finally:
             if ctx is not None:
@@ -462,6 +531,126 @@ class StarbodyServingRuntime:
                 "position_mode": pos_mode,
             },
         }
+
+    def stream_single(
+        self,
+        prompt_text: str,
+        max_tokens: int = 48,
+        temperature: float = 0.0,
+        steering: Optional[Dict[str, Any]] = None,
+    ) -> Iterator[Dict[str, Any]]:
+        """
+        True token-by-token streaming generator using `transformers.TextIteratorStreamer` when a
+        HuggingFace tokenizer + `.generate()` is attached, guaranteeing forward-hook cleanup in `finally`.
+        """
+        spec = steering or {"cartridge": None, "dose_s": 0.0, "position_mode": "all", "guard": True}
+        cname = spec.get("cartridge")
+        dose_val = float(spec.get("dose_s", 0.0))
+        pos_mode = str(spec.get("position_mode", "all"))
+        tok = self.adapter.tokenizer
+
+        if tok is not None and hasattr(self.model, "generate"):
+            try:
+                from transformers import TextIteratorStreamer
+            except ImportError:
+                TextIteratorStreamer = None  # type: ignore[misc,assignment]
+        else:
+            TextIteratorStreamer = None  # type: ignore[misc,assignment]
+
+        if TextIteratorStreamer is None:
+            out = self.generate_single(prompt_text, max_tokens=max_tokens, temperature=temperature, steering=spec)
+            t_start = time.perf_counter()
+            words = out["text"].split(" ") if out["text"] else [""]
+            for idx, w in enumerate(words):
+                yield {"type": "token", "text": w if idx == 0 else (" " + w)}
+            out["ttft_ms"] = round((time.perf_counter() - t_start) * 1000.0, 2)
+            yield {"type": "done", "result": out}
+            return
+
+        enc = self.adapter._encode_string_prompt(prompt_text)
+        if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token_id", None) is not None:
+            tok.pad_token_id = tok.eos_token_id
+        in_len = int(enc["input_ids"].shape[1]) if isinstance(enc, dict) else 1
+        gen_kwargs: Dict[str, Any] = {
+            "max_new_tokens": max(1, min(256, int(max_tokens))),
+            "do_sample": bool(temperature > 0.0),
+        }
+        if temperature > 0.0:
+            gen_kwargs["temperature"] = float(temperature)
+        if getattr(tok, "pad_token_id", None) is not None:
+            gen_kwargs["pad_token_id"] = int(tok.pad_token_id)
+
+        streamer = TextIteratorStreamer(tok, skip_prompt=True, skip_special_tokens=True, timeout=60.0)
+        gen_kwargs["streamer"] = streamer
+
+        guard_state: Optional[GuardRuntimeState] = None
+        knob: Optional[GeodesicSOKKnob] = None
+        if cname and abs(dose_val) > 1e-12:
+            knob, guard_state = self._build_cartridge_knob(
+                self.cartridges[cname],
+                chosen_dose=dose_val,
+                guard=bool(spec.get("guard", True)),
+                position_mode=pos_mode,
+            )
+
+        err_box: List[BaseException] = []
+        comp_holder: List[int] = [0]
+        t0 = time.perf_counter()
+        ttft_ms: Optional[float] = None
+
+        def _worker() -> None:
+            ctx = knob.attach(self.adapter, dose_s=dose_val, position_mode=pos_mode) if knob is not None else None
+            try:
+                if ctx is not None:
+                    ctx.__enter__()
+                with torch.no_grad():
+                    out_ids = self.model.generate(**enc, **gen_kwargs)
+                self._sync()
+                comp_holder[0] = max(1, int(out_ids.shape[1]) - in_len)
+            except BaseException as exc:  # pragma: no cover
+                err_box.append(exc)
+            finally:
+                if ctx is not None:
+                    ctx.__exit__(None, None, None)
+
+        worker_thread = threading.Thread(target=_worker, daemon=True)
+        worker_thread.start()
+        pieces: List[str] = []
+        try:
+            for piece in streamer:
+                if piece:
+                    if ttft_ms is None:
+                        ttft_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    pieces.append(piece)
+                    yield {"type": "token", "text": piece}
+        finally:
+            worker_thread.join(timeout=60.0)
+
+        if err_box:
+            raise err_box[0]
+
+        elapsed = max(1e-6, time.perf_counter() - t0)
+        full_text = "".join(pieces).strip()
+        comp_toks = max(1, comp_holder[0] or max(1, len(pieces)))
+        result = {
+            "text": full_text,
+            "prompt_tokens": in_len,
+            "completion_tokens": comp_toks,
+            "latency_ms": round(elapsed * 1000.0, 2),
+            "ttft_ms": ttft_ms if ttft_ms is not None else round(elapsed * 1000.0, 2),
+            "ms_per_tok": round((elapsed * 1000.0) / comp_toks, 3),
+            "vram_peak_mb": _peak_vram_mb(self.adapter.device),
+            "steering": {
+                "cartridge": cname,
+                "dose_s": dose_val,
+                "effective_dose_s": guard_state.active_dose_s if guard_state is not None else dose_val,
+                "attenuation_count": guard_state.attenuation_count if guard_state is not None else 0,
+                "last_e_perp": guard_state.last_e_perp if guard_state is not None else 0.0,
+                "effective_threshold": guard_state.effective_threshold if guard_state is not None else 0.0,
+                "position_mode": pos_mode,
+            },
+        }
+        yield {"type": "done", "result": result}
 
     @torch.no_grad()
     def batch_generate_multitenant(
@@ -539,7 +728,7 @@ class StarbodyServingRuntime:
             self._sync()
             elapsed = max(1e-6, time.perf_counter() - t0)
             for idx, prompt in enumerate(prompts):
-                delta_l2 = float(torch.linalg.norm((steered_out[idx] - base_out[idx]).to(torch.float64)).item())
+                delta_l2 = float(torch.linalg.norm(to_float64_safe(steered_out[idx] - base_out[idx])).item())
                 top_idx = steered_out[idx, -1].topk(min(4, steered_out.shape[-1])).indices.tolist()
                 results.append({
                     "row_index": idx,
@@ -560,12 +749,38 @@ class StarbodyServingRuntime:
         }
 
 
-def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
+def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] = None) -> Any:
     """Creates a FastAPI OpenAI-compatible + Starbody multi-tenant HTTP server."""
     from fastapi import Body, FastAPI, HTTPException, Query, Request
     from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
-    srv_app = FastAPI(title="Starbody OpenAI-Compatible Steering Proxy (SMP v3.3)")
+    srv_app = FastAPI(title="Starbody OpenAI-Compatible Steering Proxy (SMP v3.6)")
+    effective_api_key = api_key if api_key is not None else (runtime.api_key or os.environ.get("STARBODY_API_KEY") or None)
+
+    if effective_api_key:
+        @srv_app.middleware("http")
+        async def _bearer_auth_middleware(request: Request, call_next: Any) -> Any:
+            if request.url.path == "/health":
+                return await call_next(request)
+            auth_header = request.headers.get("authorization", "")
+            token = ""
+            if auth_header.lower().startswith("bearer "):
+                token = auth_header[7:].strip()
+            elif request.headers.get("x-api-key"):
+                token = request.headers.get("x-api-key", "").strip()
+            if not token or not hmac.compare_digest(token, str(effective_api_key)):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "error": {
+                            "message": "Invalid or missing API key.",
+                            "type": "authentication_error",
+                            "code": "invalid_api_key",
+                        }
+                    },
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            return await call_next(request)
 
     @srv_app.get("/health")
     def health() -> JSONResponse:
@@ -573,6 +788,8 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
             "status": "ok",
             "model": runtime.model_name,
             "device": str(runtime.adapter.device),
+            "dtype": runtime.runtime_dtype,
+            "auth_enabled": bool(effective_api_key),
             "d_model": runtime.adapter.d_model,
             "hook_path": runtime.adapter.hook_path_prefix(),
             "cartridges": sorted(runtime.cartridges.keys()),
@@ -695,6 +912,60 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
         temperature = float(body.get("temperature", 0.0))
         model_label = str(body.get("model") or runtime.model_name)
 
+        comp_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
+        created_ts = int(time.time())
+
+        if bool(body.get("stream", False)):
+            async def _sse() -> Any:
+                stream_sentinel = object()
+                final_out: Optional[Dict[str, Any]] = None
+                async with runtime._lock:
+                    it = runtime.stream_single(prompt_text, max_tokens, temperature, steering)
+                    try:
+                        while True:
+                            ev = await asyncio.to_thread(next, it, stream_sentinel)
+                            if ev is stream_sentinel:
+                                break
+                            if ev.get("type") == "token":
+                                chunk = {
+                                    "id": comp_id,
+                                    "object": "chat.completion.chunk",
+                                    "created": created_ts,
+                                    "model": model_label,
+                                    "choices": [{"index": 0, "delta": {"content": ev["text"]}, "finish_reason": None}],
+                                }
+                                yield f"data: {json.dumps(chunk)}\n\n"
+                            elif ev.get("type") == "done":
+                                final_out = ev["result"]
+                    finally:
+                        it.close()
+
+                if final_out is not None:
+                    runtime.record_request_telemetry(
+                        endpoint="/v1/chat/completions",
+                        prompt_text=prompt_text,
+                        steering=final_out["steering"],
+                        tokens_generated=final_out["completion_tokens"],
+                        ms_per_tok=final_out["ms_per_tok"],
+                        request_id=comp_id,
+                    )
+                    final_chunk = {
+                        "id": comp_id,
+                        "object": "chat.completion.chunk",
+                        "created": created_ts,
+                        "model": model_label,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                        "starbody": {
+                            **final_out["steering"],
+                            "ttft_ms": final_out.get("ttft_ms"),
+                            "ms_per_tok": final_out["ms_per_tok"],
+                        },
+                    }
+                    yield f"data: {json.dumps(final_chunk)}\n\n"
+                yield "data: [DONE]\n\n"
+
+            return StreamingResponse(_sse(), media_type="text/event-stream")
+
         async with runtime._lock:
             out = await asyncio.to_thread(
                 runtime.generate_single,
@@ -704,8 +975,6 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
                 steering,
             )
 
-        comp_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
-        created_ts = int(time.time())
         runtime.record_request_telemetry(
             endpoint="/v1/chat/completions",
             prompt_text=prompt_text,
@@ -714,32 +983,6 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
             ms_per_tok=out["ms_per_tok"],
             request_id=comp_id,
         )
-        if bool(body.get("stream", False)):
-            words = out["text"].split(" ") if out["text"] else [""]
-
-            async def _sse() -> Any:
-                for idx, tok_piece in enumerate(words):
-                    chunk_text = tok_piece if idx == 0 else (" " + tok_piece)
-                    chunk = {
-                        "id": comp_id,
-                        "object": "chat.completion.chunk",
-                        "created": created_ts,
-                        "model": model_label,
-                        "choices": [{"index": 0, "delta": {"content": chunk_text}, "finish_reason": None}],
-                    }
-                    yield f"data: {json.dumps(chunk)}\n\n"
-                final_chunk = {
-                    "id": comp_id,
-                    "object": "chat.completion.chunk",
-                    "created": created_ts,
-                    "model": model_label,
-                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
-                    "starbody": out["steering"],
-                }
-                yield f"data: {json.dumps(final_chunk)}\n\n"
-                yield "data: [DONE]\n\n"
-
-            return StreamingResponse(_sse(), media_type="text/event-stream")
 
         return JSONResponse({
             "id": comp_id,
@@ -764,7 +1007,7 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
         })
 
     @srv_app.post("/v1/completions")
-    async def text_completions(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
+    async def text_completions(request: Request, body: Dict[str, Any] = Body(...)) -> Any:
         prompt = body.get("prompt")
         if not isinstance(prompt, str) or not prompt:
             raise HTTPException(status_code=400, detail="Field `prompt` must be a non-empty string.")
@@ -772,6 +1015,59 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
         max_tokens = int(body.get("max_tokens", 48))
         temperature = float(body.get("temperature", 0.0))
         model_label = str(body.get("model") or runtime.model_name)
+        cmpl_id = f"cmpl-{uuid.uuid4().hex[:12]}"
+        created_ts = int(time.time())
+
+        if bool(body.get("stream", False)):
+            async def _sse_cmpl() -> Any:
+                stream_sentinel = object()
+                final_out: Optional[Dict[str, Any]] = None
+                async with runtime._lock:
+                    it = runtime.stream_single(prompt, max_tokens, temperature, steering)
+                    try:
+                        while True:
+                            ev = await asyncio.to_thread(next, it, stream_sentinel)
+                            if ev is stream_sentinel:
+                                break
+                            if ev.get("type") == "token":
+                                chunk = {
+                                    "id": cmpl_id,
+                                    "object": "text_completion",
+                                    "created": created_ts,
+                                    "model": model_label,
+                                    "choices": [{"index": 0, "text": ev["text"], "finish_reason": None}],
+                                }
+                                yield f"data: {json.dumps(chunk)}\n\n"
+                            elif ev.get("type") == "done":
+                                final_out = ev["result"]
+                    finally:
+                        it.close()
+
+                if final_out is not None:
+                    runtime.record_request_telemetry(
+                        endpoint="/v1/completions",
+                        prompt_text=prompt,
+                        steering=final_out["steering"],
+                        tokens_generated=final_out["completion_tokens"],
+                        ms_per_tok=final_out["ms_per_tok"],
+                        request_id=cmpl_id,
+                    )
+                    final_chunk = {
+                        "id": cmpl_id,
+                        "object": "text_completion",
+                        "created": created_ts,
+                        "model": model_label,
+                        "choices": [{"index": 0, "text": "", "finish_reason": "stop"}],
+                        "starbody": {
+                            **final_out["steering"],
+                            "ttft_ms": final_out.get("ttft_ms"),
+                            "ms_per_tok": final_out["ms_per_tok"],
+                        },
+                    }
+                    yield f"data: {json.dumps(final_chunk)}\n\n"
+                yield "data: [DONE]\n\n"
+
+            return StreamingResponse(_sse_cmpl(), media_type="text/event-stream")
 
         async with runtime._lock:
             out = await asyncio.to_thread(
@@ -782,7 +1078,6 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
                 steering,
             )
 
-        cmpl_id = f"cmpl-{uuid.uuid4().hex[:12]}"
         runtime.record_request_telemetry(
             endpoint="/v1/completions",
             prompt_text=prompt,
@@ -794,7 +1089,7 @@ def create_serving_app(runtime: StarbodyServingRuntime) -> Any:
         return JSONResponse({
             "id": cmpl_id,
             "object": "text_completion",
-            "created": int(time.time()),
+            "created": created_ts,
             "model": model_label,
             "choices": [{"index": 0, "text": out["text"], "finish_reason": "stop"}],
             "usage": {

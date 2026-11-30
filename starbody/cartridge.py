@@ -29,6 +29,7 @@ from safetensors.torch import load as safetensors_load
 from safetensors.torch import save as safetensors_save
 import torch
 
+from smp_core import float64_device, to_float64_safe
 from starbody.adapters import HuggingFaceAdapter
 from starbody.interventions import AttachedController, GeodesicSOKKnob
 
@@ -447,17 +448,21 @@ def build_normalized_guard_fn(
     def _guard_fn(l_idx: int, x: torch.Tensor, u_mat: torch.Tensor, ctrl: AttachedController) -> None:
         if not isinstance(ctrl.active_dose_s, (int, float)):
             return
-        x_raw = x.detach().to(torch.float64)
-        x_64 = x_raw[:, -1, :] if x_raw.ndim == 3 else x_raw  # [batch, d_model]
+        f64_dev = float64_device(x.device)
+        x_last = x.detach()[:, -1, :] if x.ndim == 3 else x.detach()
+        x_64 = x_last.to(device=f64_dev, dtype=torch.float64)  # [batch, d_model]
         ref_64 = baselines_64.get(l_idx)
         if ref_64 is None:
             baselines_64[l_idx] = x_64.mean(dim=0)
             guard_state.last_e_perp = 0.0
             guard_state.last_raw_e_perp = 0.0
             return
+        if ref_64.device != f64_dev or ref_64.dtype != torch.float64:
+            ref_64 = ref_64.to(device=f64_dev, dtype=torch.float64)
+            baselines_64[l_idx] = ref_64
 
         delta_64 = x_64 - ref_64.unsqueeze(0)  # [batch, d_model]
-        u_64 = u_mat.detach().to(torch.float64)
+        u_64 = u_mat.detach().to(device=f64_dev, dtype=torch.float64)
         proj_par = (delta_64 @ u_64) @ u_64.T
         delta_perp = delta_64 - proj_par
         raw_e_perp = float(torch.mean(torch.sum(delta_perp ** 2, dim=-1)).clamp(min=0.0).item())
@@ -543,7 +548,7 @@ def apply_cartridge(
     u_by_layer = {idx: t.to(device=adapter.device, dtype=torch.float32) for idx, t in u_raw.items()}
     a_by_layer = {idx: t.to(device=adapter.device, dtype=torch.float32) for idx, t in a_raw.items()}
     baselines_64: Dict[int, torch.Tensor] = {
-        idx: t.to(device=adapter.device, dtype=torch.float64) for idx, t in base_raw.items()
+        idx: to_float64_safe(t, target_dev=adapter.device) for idx, t in base_raw.items()
     }
 
     ceiling = float(verified.manifest.get("s_cert_ceiling", 10.0))

@@ -1,48 +1,55 @@
-# starbody-core — Synergetic Manifold Pharmacology (SMP v3.5)
+# starbody-core — Synergetic Manifold Pharmacology (SMP v3.6)
 
-Pure-emergent geometric metrology, 3-line developer onboarding (`starbody/`), universal model adapters & intervention knobs, multi-cartridge subspace composition, content-addressed `.starbody` registry & Grassmannian diffs, standardized benchmark receipts, OpenAI-compatible serving proxy with Prometheus `/metrics` & atomic hot-swap/rollback, and pure-emergent multi-agent syncytium telemetry.
+> **Norm-preserving `SO(k)` activation steering, pre-bifurcation metrology, Grassmannian multi-vector composition, and cryptographically signed `.starbody` cartridges for transformer, VLM, and SSM backbones.**
 
----
+`starbody-core` bridges mechanistic interpretability and production inference engineering: instead of brittle additive steering vectors that inflate residual-stream norms or expensive LoRA/SFT retraining runs, Starbody measures pre-bifurcation manifold safety ($E_\parallel, E_\perp, \chi_\perp, v_{50}$), calibrates precision floors ($s_{\min}$ vs. $s_{\text{cert}}$), and compiles **zero-`pickle` Ed25519-signed `.starbody` steering cartridges** deployable behind an OpenAI-compatible multi-tenant proxy with real token-by-token SSE streaming and runtime orthogonal drift guards.
 
-## Protocol & Capabilities Overview (SMP v3.5 Sprint 3)
-
-- **3-Line Developer Onboarding (`starbody.connect`):**
-  ```python
-  import starbody
-
-  conn = starbody.connect(model, intervention="geodesic_so_k", target_pairs=pairs, canaries=canaries)
-  cal = conn.calibrate()               # Phase-I gates + baseline_energy/rel_spread guard calibration
-  bench = conn.run_benchmarks()        # Standardized baseline vs. steered receipt (starbody_core_v1 / lm-eval)
-  conn.compile("my_steer.starbody")    # Compiles safetensors + SHA-256 + Ed25519 signed cartridge
-  ```
-- **Content-Addressed Registry, Inspector & Grassmannian Diff (`starbody/registry.py`):**
-  - `StarbodyRegistry`: atomic `blobs/<manifest_sha256>.starbody` storage + `os.replace` `index.json`, resolving `name:tag`, `name` (`latest`), or SHA-256 prefix, `verify_all()`, and hash-chained `REGISTRY_ROLLBACK` ledger sealing (`rollback()`).
-  - `inspect_cartridge()` & `diff_cartridges()`: `float64` principal canonical angles (`degrees`), Grassmannian chordal distance, exact generator Frobenius drift, policy deltas, and benchmark deltas without allocating `d_model x d_model` matrices.
-- **Serving Proxy Observability, Hot-Swap & Rollback (`starbody/serve.py`):**
-  - `StarbodyServingRuntime` and `create_serving_app()` provide `GET /metrics` (Prometheus OpenMetrics text), `GET /v1/starbody/audit_log` (PII-safe `prompt_sha256_prefix`), atomic `POST /v1/starbody/cartridges/swap` (`swap_cartridge`), `POST /v1/starbody/cartridges/rollback`, `DELETE /v1/starbody/cartridges/{name}`, `/v1/chat/completions` (JSON + SSE), and `/v1/starbody/batch_completions`.
-- **Pure-Emergent Multi-Agent Syncytium (`AgentProxyAdapter` in `starbody/adapters.py`):**
-  - Evaluates multi-agent turn logs (`List[Dict[str, str]]`) through `InteractomeLaplacianTracker` to compute live Fiedler connectivity (`lambda_2`), `lambda2_ratio`, fracture risk (`NOMINAL`, `TREMOR_WARNING`, `FRACTURE_IMMINENT`), and exact emergent reversal barrier `consensus_v50_tau` via bounded bisection over `apply_counter_intervention_after_delay`.
-- **Scale-Invariant Relative `s_min`, Energy-Normalized Guard & Multi-Cartridge Composition:**
-  - Normalized runtime guard (`build_normalized_guard_fn`) scales residuals by calibrated per-layer `baseline_energy_by_layer` and canary spread, preventing false decode-step attenuation while clipping true off-manifold drift cleanly.
-  - `starbody.compose()` (`compose_cartridges`) orthonormalizes union subspaces via thin SVD + reduced QR and projects weighted Lie-algebra generators in `float64`.
+```mermaid
+flowchart LR
+  A["1. Connect Model (FP32 / BF16 / 4-bit / device_map)"] --> B["2. Calibrate (s_min vs s_cert & Guard Floors)"]
+  B --> C["3. Dose & Bifurcation Sweep (E_par, E_perp, chi_perp)"]
+  C --> D["4. Compile Signed Archive (.starbody safetensors + SHA-256 + Ed25519)"]
+  D --> E["5. Compose & Diff (O(d*K^2) Grassmannian Orthogonalization)"]
+  E --> F["6. Multi-Tenant Serving (/v1/chat/completions + /metrics + Hot-Swap)"]
+```
 
 ---
 
-## Hardware & Precision Invariants (RTX 3050 4 GB Local Standard)
+## Why Frontier AI Labs Use Starbody vs. Legacy Steering & Tuning
 
-All modules enforce strict determinism and numerical fidelity via `enforce_precision_and_seed()`:
-
-- **Strict IEEE-754 `float32` Tensor Execution:** `torch.backends.cuda.matmul.allow_tf32 = False`, `torch.backends.cudnn.allow_tf32 = False`, and `torch.set_float32_matmul_precision("highest")`.
-- **High-Precision Accumulators:** QR decomposition, SVD, exposure sums ($E_\parallel, E_\perp$), orthogonal invariance metrics, Grassmannian diffs, normalized guard ratios, and lock-in susceptibility quadrature run in `float64` with `1e-12` epsilon clamping.
-- **4 GB VRAM Guard:** Real HF models run in strict `float32` (`low_cpu_mem_usage=True`, `requires_grad_(False)`) with pre-flight VRAM budgeting (`<= 3072 MB` cap on NVIDIA GeForce RTX 3050 Laptop GPU).
+| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v3.6`)** |
+| :--- | :--- | :--- | :--- | :--- |
+| **Residual-Stream Norm Preservation** | No (additive drift explodes RMSNorm) | N/A (weight update) | Partial | **Exact `SO(k)` Lie rotation (`< 1e-5` L2 drift)** |
+| **Bifurcation / Goodhart Early Warning** | No | No (post-hoc evals) | No | **Twin-free quadrature lock-in ($\chi_\perp, \alpha_\perp > 2.5$)** |
+| **Multi-Concept Interference Check** | Ad-hoc addition | Weight-merging heuristics | Feature collisions | **Exact $O(d K^2)$ Grassmannian angles + Lie projection** |
+| **Per-Request Multi-Tenancy** | Rarely batched | Adapter hot-load / LoRAX | Static hook | **Zero-copy shared backbone (`[batch]` per-row `dose_s`)** |
+| **Runtime Off-Manifold Safety Guard** | None | None | Clamping only | **Energy-normalized `E_perp` guard w/ 50% dose decay** |
+| **Artifact Supply-Chain Security** | `pickle` / `.pt` | Safetensors | Custom weights | **Zero-`pickle` `safetensors` + SHA-256 + Ed25519 + Ledger** |
 
 ---
 
-## Verified Cryptographic Ledger Head (`ledger_smp_v1.json`)
+## Universal Hardware, Precision & Architecture Support (`v3.6`)
 
-- **Entries Verified:** `#1` through `#37` (`CHAIN_OK = True`)
-- **Latest Head Entry:** `#37` (`SMP_V3_2_CI_GATE_HOPFIELD`)
-- **Head SHA-256 Digest:** `dfcd5c0cc6a56e17d96da51f9722c3c8768cfa4d05bb67bf17ebb05b1aa8bdb8`
+Starbody decouples **high-precision calibration metrology** (`float64` QR/SVD/exposure accumulators) from **production inference hardware**, scaling from laptops to multi-GPU clusters:
+
+| Environment / Backbone | Status | Notes |
+| :--- | :--- | :--- |
+| **Data-Center NVIDIA (`A100` / `H100`, `40–80 GB`)** | Supported | Native `dtype="bfloat16"` / `"float16"` / `"auto"` serving + auto-detected VRAM budget |
+| **Multi-GPU Pipeline Sharding (`device_map="auto"`)** | Supported | Preserves `hf_device_map`; `GeodesicSOKKnob` stages caches per `(layer_idx, device, dtype)` |
+| **Quantized Backbones (`4-bit` / `8-bit` `bitsandbytes`, AWQ, GPTQ)** | Supported | Detects quantized modules & preserves packed weights without forced `float32` casts |
+| **Consumer / Workstation NVIDIA GPUs (`4–24 GB`)** | Tier-1 Verified | Tested live on `RTX 3050` (`4 GB`) in both strict `float32` (`allow_tf32=False`) and `bfloat16` |
+| **Apple Silicon (`mps` — M1/M2/M3/M4)** | Supported | Auto-selects `mps` and transparently stages `float64` linear algebra & `matrix_exp` on CPU |
+| **CPU-Only / Air-Gapped Linux & Windows CI** | Tier-1 Verified | Zero external calls; respects `HF_HUB_CACHE`, `HF_HOME`, and `STARBODY_MAX_VRAM_MB` |
+| **Supported Model Topologies** | Broad Auto-Detection | Llama, Qwen2, Mistral, Gemma, Phi, SmolLM2 (`model.model.layers`), Pythia (`gpt_neox.layers`), GPT-2 (`transformer.h`), OPT/BART (`model.decoder.layers`), MPT/DBRX (`transformer.blocks`), **`peft.PeftModel`** (`get_base_model()`), **Multimodal VLMs** (`language_model.model.layers`), **Mamba / RWKV** (`backbone.layers`, `rwkv.blocks`) |
+
+---
+
+## Mathematical & Cryptographic Guarantees
+
+1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ strictly inside orthonormal $U_\parallel \in \mathbb{R}^{d \times k}$ (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}` in `float64`) without materializing $d \times d$ matrices.
+2. **Scale-Invariant Floor & Energy-Normalized Guard ([connect.py](starbody/connect.py), [cartridge.py](starbody/cartridge.py)):** Computes relative RMS quantization floor $s_{\min}$ independent of hidden-state magnitude, and normalizes runtime orthogonal residuals against per-layer `baseline_energy_by_layer` and canary dispersion so decode steps never suffer false attenuation while off-manifold OOD drift triggers bounded 50% dose decay.
+3. **Zero-`pickle` Supply Chain & Atomic Registry ([registry.py](starbody/registry.py)):** Every `.starbody` archive binds `tensors.safetensors`, `receipt.json`, `manifest.json`, optional `signature.ed25519`, and hash-chained `ledger_smp_v1.json` head `#37` (`dfcd5c0cc6a56e17d96da51f9722c3c8768cfa4d05bb67bf17ebb05b1aa8bdb8`) via SHA-256 and deterministic ZIP timestamps.
+4. **Pure-Emergent Multi-Agent Syncytium ([adapters.py](starbody/adapters.py)):** `AgentProxyAdapter` evaluates multi-agent turn logs via `InteractomeLaplacianTracker` for Fiedler algebraic connectivity ($\lambda_2$), fracture risk (`NOMINAL` / `TREMOR_WARNING` / `FRACTURE_IMMINENT`), and emergent reversal cost $v_{50}(\tau)$.
 
 ---
 
@@ -52,26 +59,64 @@ All modules enforce strict determinism and numerical fidelity via `enforce_preci
 # 1. Install CPU or CUDA PyTorch + editable package
 pip install -e ".[dev]"
 
-# 2. Run the Pre-Sealing Instrument Audit
+# 2. Run the Pre-Sealing Instrument Audit & Test Suite
 python smp_core.py
+pytest -v
+```
 
-# 3. Inspect, diff & manage registry cartridges
+### 3-Line Python SDK
+
+```python
+import starbody
+
+conn = starbody.connect("HuggingFaceTB/SmolLM2-135M", model_dtype="bfloat16", device_map="auto")
+cal = conn.calibrate()               # Phase-I gates + normalized guard energy floors
+bench = conn.run_benchmarks()        # Baseline vs. steered receipt (starbody_core_v1 / lm-eval)
+conn.compile("my_steer.starbody")    # Compiles safetensors + SHA-256 + Ed25519 signed cartridge
+```
+
+### Registry, Composition, Proxy Serving & Docker
+
+```bash
+# Inspect, Grassmannian-diff, compose & publish cartridges
 python starbody_cli.py inspect my_steer.starbody
 python starbody_cli.py diff a.starbody b.starbody
-python starbody_cli.py registry publish --cartridge my_steer.starbody --name policy --tag v1
+python starbody_cli.py compose --cartridges a.starbody b.starbody --output composed.starbody
+python starbody_cli.py registry publish --cartridge composed.starbody --name policy --tag v1
 python starbody_cli.py registry verify
 
-# 4. Compose, benchmark & serve OpenAI-compatible multi-tenant steering proxy
-python starbody_cli.py compose --cartridges a.starbody b.starbody --output composed.starbody
-python starbody_cli.py eval --model sandbox --suite starbody_core_v1 --dose 0.10
-python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --cartridge joint=composed.starbody --port 8080 --local-only
+# Serve OpenAI-compatible multi-tenant proxy with true SSE streaming, Bearer auth & Prometheus /metrics
+python starbody_cli.py serve \
+  --model HuggingFaceTB/SmolLM2-135M \
+  --dtype bfloat16 \
+  --cartridge policy=composed.starbody \
+  --api-key "$STARBODY_API_KEY" \
+  --host 0.0.0.0 --port 8080
 
-# 5. Run automated tests
-pytest -v
+# Or build & run via non-root Dockerfile
+docker build -t starbody-core:3.6.0 .
+docker run --rm -p 8080:8080 -e STARBODY_API_KEY="secret" starbody-core:3.6.0
+```
+
+---
+
+## Security & Citation
+
+- **Security Model:** See [SECURITY.md](SECURITY.md) for archive verification guarantees, Ed25519 signature enforcement, Bearer auth, and PII-safe hashed audit logging.
+- **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
+
+```bibtex
+@software{castro2026starbody,
+  author = {Castro, C{\'e}sar},
+  title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Signed Steering Cartridges},
+  year = {2026},
+  version = {3.6.0},
+  url = {https://github.com/cesarcastrodev/starbody-core}
+}
 ```
 
 ---
 
 ## License
 
-Released under the **MIT License** (see `LICENSE`).
+Released under the **MIT License** (see [LICENSE](LICENSE)).

@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tupl
 import torch
 import torch.nn as nn
 
+from smp_core import float64_device, to_float64_safe
 from starbody.adapters import BaseModelAdapter
 
 
@@ -122,19 +123,20 @@ class GeodesicSOKKnob(InterventionKnob):
                 u_cache[key] = self.u_parallel_by_layer[l_idx].detach().to(device=dev, dtype=out_dtype).contiguous()
             return u_cache[key]
 
-        def _get_a64(l_idx: int, dev: torch.device) -> torch.Tensor:
-            key = (l_idx, dev)
+        def _get_a64(l_idx: int, f64_dev: torch.device) -> torch.Tensor:
+            key = (l_idx, f64_dev)
             if key not in a64_cache:
-                a64_cache[key] = self.a_skew_by_layer[l_idx].detach().to(device=dev, dtype=torch.float64).contiguous()
+                a64_cache[key] = self.a_skew_by_layer[l_idx].detach().to(device=f64_dev, dtype=torch.float64).contiguous()
             return a64_cache[key]
 
         def _get_scalar_rotation(l_idx: int, s_val: float, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
             eff_s = float(s_val) * layer_scale
             key = (l_idx, eff_s, dev, out_dtype)
             if key not in rot_cache:
-                a_64 = _get_a64(l_idx, dev)  # [rank_k, rank_k]
+                f64_dev = float64_device(dev)
+                a_64 = _get_a64(l_idx, f64_dev)  # [rank_k, rank_k] on f64-safe device
                 rot_64 = torch.matrix_exp(eff_s * a_64)  # [rank_k, rank_k]
-                rot_cache[key] = rot_64.to(dtype=out_dtype).contiguous()
+                rot_cache[key] = rot_64.to(device=dev, dtype=out_dtype).contiguous()
             return rot_cache[key]
 
         def _rotate_slice(
@@ -153,25 +155,27 @@ class GeodesicSOKKnob(InterventionKnob):
                 rot_coeffs = coeffs @ rot.T  # [batch, ..., rank_k]
                 return x_slice + (rot_coeffs - coeffs) @ u_mat.T
 
-            doses_64 = torch.as_tensor(cur_s, device=x_slice.device, dtype=torch.float64).reshape(-1)  # [batch]
+            f64_dev = float64_device(x_slice.device)
+            doses_64 = torch.as_tensor(cur_s, device=f64_dev, dtype=torch.float64).reshape(-1)  # [batch]
             if doses_64.shape[0] != x_slice.shape[0]:
                 raise ValueError(
                     f"Per-row dose length {doses_64.shape[0]} does not match batch size {x_slice.shape[0]}"
                 )
-            active_rows = torch.abs(doses_64) > 1e-12
-            if not bool(torch.any(active_rows).item()):
+            active_rows_64 = torch.abs(doses_64) > 1e-12
+            if not bool(torch.any(active_rows_64).item()):
                 return x_slice
 
-            a_64 = _get_a64(l_idx, x_slice.device)  # [rank_k, rank_k]
+            a_64 = _get_a64(l_idx, f64_dev)  # [rank_k, rank_k] on f64_dev
             rot_64 = torch.matrix_exp((doses_64 * layer_scale).view(-1, 1, 1) * a_64.unsqueeze(0))  # [batch, rank_k, rank_k]
-            rot_b = rot_64.to(dtype=x_slice.dtype)  # [batch, rank_k, rank_k]
+            rot_b = rot_64.to(device=x_slice.device, dtype=x_slice.dtype)  # [batch, rank_k, rank_k]
+            active_rows = active_rows_64.to(device=x_slice.device, dtype=x_slice.dtype)
             coeffs = x_slice @ u_mat  # [batch, seq_slice, rank_k] or [batch, rank_k]
             if x_slice.ndim == 2:
                 rot_coeffs = torch.bmm(coeffs.unsqueeze(1), rot_b.transpose(1, 2)).squeeze(1)
-                row_mask = active_rows.to(dtype=x_slice.dtype).view(-1, 1)
+                row_mask = active_rows.view(-1, 1)
             else:
                 rot_coeffs = torch.bmm(coeffs, rot_b.transpose(1, 2))
-                row_mask = active_rows.to(dtype=x_slice.dtype).view(-1, 1, 1)
+                row_mask = active_rows.view(-1, 1, 1)
             delta_orth = ((rot_coeffs - coeffs) @ u_mat.T) * row_mask
             return x_slice + delta_orth
 
@@ -217,9 +221,9 @@ class LinearPatchKnob(InterventionKnob):
     def __init__(self, direction_by_layer: Dict[int, torch.Tensor]) -> None:
         self.direction_by_layer: Dict[int, torch.Tensor] = {}
         for l_idx, vec in direction_by_layer.items():
-            v64 = vec.detach().to(torch.float64).reshape(-1)
+            v64 = to_float64_safe(vec.detach()).reshape(-1)
             norm = torch.norm(v64).clamp(min=1e-12)
-            self.direction_by_layer[l_idx] = (v64 / norm).to(torch.float32)  # [d_model]
+            self.direction_by_layer[l_idx] = (v64 / norm).to(device=vec.device, dtype=torch.float32)  # [d_model]
 
     @contextlib.contextmanager
     def attach(

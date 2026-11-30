@@ -33,6 +33,22 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+_FORCE_CPU_FLOAT64_FALLBACK: bool = False
+
+
+def float64_device(dev: torch.device) -> torch.device:
+    """Routes float64 accumulators to CPU on devices without native fp64 support (e.g., Apple MPS)."""
+    if _FORCE_CPU_FLOAT64_FALLBACK or dev.type == "mps":
+        return torch.device("cpu")
+    return dev
+
+
+def to_float64_safe(t: torch.Tensor, target_dev: Optional[torch.device] = None) -> torch.Tensor:
+    """Converts tensor to float64 on a device guaranteed to support float64 arithmetic."""
+    dest = float64_device(target_dev if target_dev is not None else t.device)
+    return t.to(device=dest, dtype=torch.float64)
+
+
 def enforce_precision_and_seed(seed: int = 20261117) -> None:
     """Hard-locks strict IEEE-754 float32 and disables TF32 rounding floors."""
     torch.backends.cuda.matmul.allow_tf32 = False
@@ -42,6 +58,9 @@ def enforce_precision_and_seed(seed: int = 20261117) -> None:
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        if hasattr(torch, "mps") and hasattr(torch.mps, "manual_seed"):
+            torch.mps.manual_seed(seed)
 
 
 @dataclass
@@ -69,9 +88,10 @@ class TwinFreePharmacologicalCertifier:
     ) -> None:
         assert tangent_basis.ndim == 2, f"Expected [D, k], got {tangent_basis.shape}"
         d_dim, k_dim = tangent_basis.shape
-        basis_64 = tangent_basis.to(torch.float64)
+        f64_dev = float64_device(tangent_basis.device)
+        basis_64 = tangent_basis.to(device=f64_dev, dtype=torch.float64)
         ident_err = torch.norm(
-            basis_64.T @ basis_64 - torch.eye(k_dim, dtype=torch.float64, device=basis_64.device)
+            basis_64.T @ basis_64 - torch.eye(k_dim, dtype=torch.float64, device=f64_dev)
         )
         assert ident_err < 1e-4, f"Tangent basis not orthonormal: err={ident_err.item()}"
         self.basis_64 = basis_64  # [D, k]
@@ -84,7 +104,7 @@ class TwinFreePharmacologicalCertifier:
         delta_x: torch.Tensor,  # [..., D] state shift relative to pre-pulse baseline
     ) -> Tuple[float, float, float]:
         """Projects delta_x into tangent (intended) and orthogonal (harm) subspaces in float64."""
-        dx_64 = delta_x.to(torch.float64).reshape(-1, self.basis_64.shape[0])  # [N, D]
+        dx_64 = delta_x.to(device=self.basis_64.device, dtype=torch.float64).reshape(-1, self.basis_64.shape[0])  # [N, D]
         proj_coeff = dx_64 @ self.basis_64  # [N, k]
         dx_parallel = proj_coeff @ self.basis_64.T  # [N, D]
         dx_perp = dx_64 - dx_parallel  # [N, D]
@@ -106,7 +126,7 @@ class TwinFreePharmacologicalCertifier:
         """
         assert trajectory.ndim >= 2, f"Expected [T_d, ..., D], got {trajectory.shape}"
         t_steps = trajectory.shape[0]
-        traj_64 = trajectory.to(torch.float64).reshape(t_steps, -1, self.basis_64.shape[0])  # [T_d, N, D]
+        traj_64 = trajectory.to(device=self.basis_64.device, dtype=torch.float64).reshape(t_steps, -1, self.basis_64.shape[0])  # [T_d, N, D]
 
         # Remove temporal mean per spatial site to reject static baseline without a twin
         traj_centered = traj_64 - torch.mean(traj_64, dim=0, keepdim=True)  # [T_d, N, D]
@@ -115,7 +135,7 @@ class TwinFreePharmacologicalCertifier:
         proj_parallel = (traj_centered @ self.basis_64) @ self.basis_64.T  # [T_d, N, D]
         traj_perp = traj_centered - proj_parallel  # [T_d, N, D]
 
-        t_idx = torch.arange(t_steps, dtype=torch.float64, device=trajectory.device)
+        t_idx = torch.arange(t_steps, dtype=torch.float64, device=self.basis_64.device)
         scale = 2.0 / (t_steps * max(dither_amplitude, 1e-12))
 
         ref_sin = torch.sin(omega_d * t_idx).view(t_steps, 1, 1)  # [T_d, 1, 1]

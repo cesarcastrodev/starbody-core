@@ -29,6 +29,7 @@ from smp_core import (
     PilotCalibrationGate,
     TwinFreePharmacologicalCertifier,
     enforce_precision_and_seed,
+    float64_device,
 )
 
 
@@ -38,6 +39,15 @@ class StarbodyBifurcationWarning(RuntimeError):
 
 def _resolve_target_layer(model: nn.Module, layer_idx: int) -> nn.Module:
     """Resolves transformer blocks or ordered child modules for hook attachment."""
+    try:
+        from starbody.adapters import HuggingFaceAdapter
+
+        layers, _ = HuggingFaceAdapter._introspect_decoder_layers(model)
+        if layers:
+            return layers[layer_idx]
+    except Exception:
+        pass
+
     block_seq: Optional[Sequence[nn.Module]] = None
     if hasattr(model, "gpt_neox") and hasattr(model.gpt_neox, "layers"):
         block_seq = model.gpt_neox.layers
@@ -136,14 +146,15 @@ def extract_tangent_basis_auto(
     assert rank_k <= d_model, f"rank_k ({rank_k}) exceeds d_model ({d_model})."
 
     # Compute float64 SVD and complete orthonormal QR basis to guarantee exact rank_k columns
-    delta_64 = delta_mat.to(torch.float64)  # [N_pairs, d_model]
+    f64_dev = float64_device(model_device)
+    delta_64 = delta_mat.to(device=f64_dev, dtype=torch.float64)  # [N_pairs, d_model]
     _, _, vh_64 = torch.linalg.svd(delta_64, full_matrices=False)  # [min(N, D), d_model]
     n_avail = min(rank_k, int(vh_64.shape[0]))
     seed_cols_64 = vh_64[:n_avail].T  # [d_model, n_avail]
 
     if n_avail < rank_k:
         gen = torch.Generator(device="cpu").manual_seed(seed)
-        pad_cols = torch.randn(d_model, rank_k - n_avail, generator=gen, dtype=torch.float64).to(model_device)
+        pad_cols = torch.randn(d_model, rank_k - n_avail, generator=gen, dtype=torch.float64).to(f64_dev)
         seed_cols_64 = torch.cat([seed_cols_64, pad_cols], dim=1)  # [d_model, rank_k]
 
     q_64, r_64 = torch.linalg.qr(seed_cols_64, mode="reduced")  # [d_model, rank_k]
@@ -151,11 +162,11 @@ def extract_tangent_basis_auto(
     q_64 = q_64 * signs.unsqueeze(0)
 
     ident_err = float(
-        torch.norm(q_64.T @ q_64 - torch.eye(rank_k, dtype=torch.float64, device=model_device)).item()
+        torch.norm(q_64.T @ q_64 - torch.eye(rank_k, dtype=torch.float64, device=f64_dev)).item()
     )
     assert ident_err < 1e-5, f"Tangent basis orthogonality violation: ||U^T U - I_k|| = {ident_err:.3e}"
 
-    return q_64.to(torch.float32).contiguous()  # [d_model, rank_k]
+    return q_64.to(device=model_device, dtype=torch.float32).contiguous()  # [d_model, rank_k]
 
 
 class _NonBlockingTelemetrySink:

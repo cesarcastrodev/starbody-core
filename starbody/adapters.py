@@ -19,10 +19,71 @@ import torch.nn as nn
 from smp_core import (
     InteractomeLaplacianTracker,
     enforce_precision_and_seed,
+    float64_device,
+    to_float64_safe,
 )
 
 
 HookTransformFn = Callable[[torch.Tensor], torch.Tensor]
+
+
+def is_quantized_or_dispatched(model: nn.Module) -> Tuple[bool, bool]:
+    """
+    Detects whether `model` uses quantized parameters (bitsandbytes 4-bit/8-bit, AWQ, GPTQ)
+    or multi-device sharding (`hf_device_map` / distributed modules) so loaders do not
+    destroy quantized weights or collapse shards via `.to(dtype=float32, device=...)`.
+    """
+    is_quant = bool(
+        getattr(model, "is_loaded_in_4bit", False)
+        or getattr(model, "is_loaded_in_8bit", False)
+        or getattr(model, "quantization_method", None) is not None
+    )
+    cfg = getattr(model, "config", None)
+    if cfg is not None and getattr(cfg, "quantization_config", None) is not None:
+        is_quant = True
+    if not is_quant:
+        for p in model.parameters():
+            if not p.is_floating_point():
+                is_quant = True
+                break
+
+    hmap = getattr(model, "hf_device_map", None)
+    is_disp = isinstance(hmap, dict) and len(hmap) > 0
+    if not is_disp:
+        devs = {p.device for p in model.parameters() if p.device.type != "meta"}
+        if len(devs) > 1:
+            is_disp = True
+    return is_quant, is_disp
+
+
+def _unwrap_peft_or_wrapper(model: nn.Module) -> nn.Module:
+    """Unwraps HuggingFace `PeftModel` / `LoraModel` wrappers cleanly to expose backbone layers."""
+    cur: Any = model
+    seen: set[int] = set()
+    while isinstance(cur, nn.Module) and id(cur) not in seen:
+        seen.add(id(cur))
+        get_base = getattr(cur, "get_base_model", None)
+        if callable(get_base):
+            try:
+                base = get_base()
+                if isinstance(base, nn.Module) and base is not cur:
+                    cur = base
+                    continue
+            except Exception:
+                pass
+        if hasattr(cur, "peft_config") or type(cur).__name__ in ("PeftModel", "PeftModelForCausalLM", "LoraModel"):
+            bm = getattr(cur, "base_model", None)
+            if isinstance(bm, nn.Module) and bm is not cur:
+                bm_inner = getattr(bm, "model", None)
+                if isinstance(bm_inner, nn.Module) and (
+                    hasattr(bm_inner, "model") or hasattr(bm_inner, "transformer") or hasattr(bm_inner, "gpt_neox") or hasattr(bm_inner, "layers")
+                ):
+                    cur = bm_inner
+                    continue
+                cur = bm
+                continue
+        break
+    return cur if isinstance(cur, nn.Module) else model
 
 
 class BaseModelAdapter(ABC):
@@ -134,55 +195,152 @@ class HuggingFaceAdapter(BaseModelAdapter):
 
     @staticmethod
     def _introspect_decoder_layers(model: nn.Module) -> Tuple[Sequence[nn.Module], str]:
-        inner = getattr(model, "model", None)
-        if inner is not None and hasattr(inner, "layers"):
-            layers = inner.layers
-            if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
-                return list(layers), "model.layers"
+        unwrapped = _unwrap_peft_or_wrapper(model)
+        candidates: List[nn.Module] = [unwrapped] if unwrapped is not model else []
+        candidates.append(model)
 
-        neox = getattr(model, "gpt_neox", None)
-        if neox is not None and hasattr(neox, "layers"):
-            layers = neox.layers
-            if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
-                return list(layers), "gpt_neox.layers"
+        for cur in candidates:
+            inner = getattr(cur, "model", None)
+            if inner is not None and hasattr(inner, "layers"):
+                layers = inner.layers
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "model.layers"
 
-        tr = getattr(model, "transformer", None)
-        if tr is not None and hasattr(tr, "h"):
-            layers = tr.h
-            if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
-                return list(layers), "transformer.h"
+            if inner is not None:
+                decoder = getattr(inner, "decoder", None)
+                if decoder is not None and hasattr(decoder, "layers"):
+                    layers = decoder.layers
+                    if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                        return list(layers), "model.decoder.layers"
 
-        if hasattr(model, "layers"):
-            layers = model.layers
-            if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
-                return list(layers), "layers"
+            neox = getattr(cur, "gpt_neox", None)
+            if neox is not None and hasattr(neox, "layers"):
+                layers = neox.layers
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "gpt_neox.layers"
+
+            tr = getattr(cur, "transformer", None)
+            if tr is not None and hasattr(tr, "h"):
+                layers = tr.h
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "transformer.h"
+            if tr is not None and hasattr(tr, "blocks"):
+                layers = tr.blocks
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "transformer.blocks"
+
+            # Multimodal VLMs (Qwen2-VL, LLaVA, PaliGemma, InternVL)
+            for vlm_attr in ("language_model", "text_model"):
+                sub = getattr(cur, vlm_attr, None)
+                if sub is not None:
+                    sub_inner = getattr(sub, "model", None)
+                    if sub_inner is not None and hasattr(sub_inner, "layers"):
+                        layers = sub_inner.layers
+                        if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                            return list(layers), f"{vlm_attr}.model.layers"
+                    if hasattr(sub, "layers"):
+                        layers = sub.layers
+                        if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                            return list(layers), f"{vlm_attr}.layers"
+                if inner is not None:
+                    sub2 = getattr(inner, vlm_attr, None)
+                    if sub2 is not None:
+                        sub2_inner = getattr(sub2, "model", None)
+                        if sub2_inner is not None and hasattr(sub2_inner, "layers"):
+                            layers = sub2_inner.layers
+                            if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                                return list(layers), f"model.{vlm_attr}.model.layers"
+                        if hasattr(sub2, "layers"):
+                            layers = sub2.layers
+                            if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                                return list(layers), f"model.{vlm_attr}.layers"
+
+            # State-Space / Hybrid architectures (Mamba, Mamba2, RWKV)
+            backbone = getattr(cur, "backbone", None)
+            if backbone is not None and hasattr(backbone, "layers"):
+                layers = backbone.layers
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "backbone.layers"
+            if inner is not None:
+                inner_bb = getattr(inner, "backbone", None)
+                if inner_bb is not None and hasattr(inner_bb, "layers"):
+                    layers = inner_bb.layers
+                    if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                        return list(layers), "model.backbone.layers"
+            rwkv = getattr(cur, "rwkv", None)
+            if rwkv is not None and hasattr(rwkv, "blocks"):
+                layers = rwkv.blocks
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "rwkv.blocks"
+
+            if hasattr(cur, "layers"):
+                layers = cur.layers
+                if isinstance(layers, (nn.ModuleList, list, tuple)) and len(layers) > 0:
+                    return list(layers), "layers"
 
         raise ValueError(
             "Unsupported model architecture: expected decoder layers at "
             "`model.model.layers` (Qwen2/Llama/Mistral/Gemma/SmolLM2), "
             "`model.gpt_neox.layers` (Pythia), `model.transformer.h` (GPT-2), "
-            "or `model.layers`."
+            "`language_model.model.layers` (VLM), `backbone.layers` (Mamba/SSM), "
+            "or `model.layers` (including PEFT-wrapped backbones)."
         )
 
     @staticmethod
     def _infer_device(model: nn.Module) -> torch.device:
+        get_emb = getattr(model, "get_input_embeddings", None)
+        if callable(get_emb):
+            try:
+                emb = get_emb()
+                if isinstance(emb, nn.Module):
+                    for p in emb.parameters():
+                        if p.device.type != "meta":
+                            return p.device
+            except Exception:
+                pass
         for param in model.parameters():
-            return param.device
+            if param.device.type != "meta":
+                return param.device
         for buf in model.buffers():
-            return buf.device
+            if buf.device.type != "meta":
+                return buf.device
         return torch.device("cpu")
 
     @staticmethod
+    def _infer_float_dtype(model: nn.Module) -> torch.dtype:
+        for param in model.parameters():
+            if param.is_floating_point():
+                return param.dtype
+        return torch.float32
+
+    @staticmethod
     def _infer_hidden_size(model: nn.Module, layers: Sequence[nn.Module]) -> int:
-        cfg = getattr(model, "config", None)
-        if cfg is not None:
-            for attr in ("hidden_size", "n_embd", "d_model"):
-                val = getattr(cfg, attr, None)
-                if isinstance(val, int) and val > 0:
-                    return val
+        unwrapped = _unwrap_peft_or_wrapper(model)
+        roots: List[Any] = [model] + ([unwrapped] if unwrapped is not model else [])
+        for root in roots:
+            cfg = getattr(root, "config", None)
+            if cfg is not None:
+                for sub_attr in (None, "text_config", "language_config", "llm_config"):
+                    sub_cfg = cfg if sub_attr is None else getattr(cfg, sub_attr, None)
+                    if sub_cfg is None:
+                        continue
+                    for attr in ("hidden_size", "n_embd", "d_model"):
+                        val = getattr(sub_cfg, attr, None)
+                        if isinstance(val, int) and val > 0:
+                            return val
+        for layer in layers:
+            for mod in layer.modules():
+                norm_shape = getattr(mod, "normalized_shape", None)
+                if isinstance(norm_shape, (tuple, list)) and len(norm_shape) > 0 and isinstance(norm_shape[0], int) and norm_shape[0] > 0:
+                    return int(norm_shape[0])
+                if isinstance(norm_shape, int) and norm_shape > 0:
+                    return int(norm_shape)
+                in_f = getattr(mod, "in_features", None)
+                if isinstance(in_f, int) and in_f > 0:
+                    return int(in_f)
         for layer in layers:
             for p in layer.parameters():
-                if p.ndim >= 1 and p.shape[-1] > 0:
+                if p.is_floating_point() and p.ndim >= 1 and p.shape[-1] > 0:
                     return int(p.shape[-1])
         raise ValueError("Unable to infer d_model from model.config or decoder parameters.")
 
@@ -248,7 +406,7 @@ class HuggingFaceAdapter(BaseModelAdapter):
             phase = float(int.from_bytes(seed_bytes[:4], "little") % 1000) / 100.0
             v = torch.sin(0.37 * dims + phase) / math.sqrt(float(self._d_model))
             vecs.append(v)
-        return torch.stack(vecs, dim=0).unsqueeze(0)  # [1, seq_len, d_model]
+        return torch.stack(vecs, dim=0).unsqueeze(0).to(dtype=self._infer_float_dtype(self.model))  # [1, seq_len, d_model]
 
     def _expects_token_ids(self) -> bool:
         if hasattr(self.model, "get_input_embeddings") and callable(self.model.get_input_embeddings):
@@ -266,6 +424,10 @@ class HuggingFaceAdapter(BaseModelAdapter):
             inp = self._encode_string_prompt(prompt)
         elif isinstance(prompt, torch.Tensor):
             t = prompt.to(self._device)
+            if t.is_floating_point():
+                target_ft = self._infer_float_dtype(self.model)
+                if t.dtype != target_ft:
+                    t = t.to(dtype=target_ft)
             if t.ndim == 1:
                 t = t.unsqueeze(0)
             inp = t
@@ -308,7 +470,7 @@ class HuggingFaceAdapter(BaseModelAdapter):
                 primary = out[0] if isinstance(out, (tuple, list)) else out
                 if not isinstance(primary, torch.Tensor):
                     return
-                act = primary.detach().to(dtype=torch.float32)
+                act = primary.detach().to(device=self._device, dtype=torch.float32)
                 if act.ndim == 2:
                     act = act.unsqueeze(0)  # [1, seq_len, d_model]
                 collected[l_idx].append(act)
@@ -364,6 +526,7 @@ class HuggingFaceAdapter(BaseModelAdapter):
         u_by_layer: Dict[int, torch.Tensor] = {}
         a_by_layer: Dict[int, torch.Tensor] = {}
 
+        f64_dev = float64_device(self._device)
         for l_idx in resolved:
             p_l = pos_acts[l_idx]  # [B_p, S_p, D]
             n_l = neg_acts[l_idx]  # [B_n, S_n, D]
@@ -372,14 +535,17 @@ class HuggingFaceAdapter(BaseModelAdapter):
                 raise ValueError("Contrastive prompt sets must contain at least 1 pair.")
 
             # Flatten across matched token positions if pair count < rank_k so rank_k subspace is full-rank
-            diff_last = (p_l[:n_pairs, -1, :] - n_l[:n_pairs, -1, :]).to(torch.float64)  # [N, D]
+            diff_last = to_float64_safe(p_l[:n_pairs, -1, :] - n_l[:n_pairs, -1, :], f64_dev)  # [N, D]
             min_seq = min(int(p_l.shape[1]), int(n_l.shape[1]))
-            diff_all = (p_l[:n_pairs, :min_seq, :] - n_l[:n_pairs, :min_seq, :]).reshape(-1, self._d_model).to(torch.float64)
+            diff_all = to_float64_safe(
+                (p_l[:n_pairs, :min_seq, :] - n_l[:n_pairs, :min_seq, :]).reshape(-1, self._d_model),
+                f64_dev,
+            )  # [N*S, D]
             diff_64 = torch.cat([diff_last, diff_all], dim=0)  # [N + N*S, D]
 
             if torch.norm(diff_64) < 1e-10:
                 gen_seed = torch.Generator(device="cpu").manual_seed(20261117 + l_idx)
-                diff_64 = torch.randn((max(rank_k * 2, 8), self._d_model), generator=gen_seed, dtype=torch.float64, device="cpu").to(self._device)
+                diff_64 = torch.randn((max(rank_k * 2, 8), self._d_model), generator=gen_seed, dtype=torch.float64, device="cpu").to(f64_dev)
 
             _, svals, vh = torch.linalg.svd(diff_64.cpu(), full_matrices=False)  # vh: [r, D]
             cols: List[torch.Tensor] = []
@@ -392,13 +558,13 @@ class HuggingFaceAdapter(BaseModelAdapter):
                 while len(cols) < rank_k:
                     cols.append(torch.randn(self._d_model, generator=gen, dtype=torch.float64))
 
-            raw_mat_64 = torch.stack(cols, dim=1)  # [D, rank_k]
+            raw_mat_64 = torch.stack(cols, dim=1)  # [D, rank_k] on cpu
             q_64, r_mat_64 = torch.linalg.qr(raw_mat_64, mode="reduced")  # [D, rank_k]
             signs = torch.sign(torch.diag(r_mat_64))
             signs = torch.where(signs == 0, torch.ones_like(signs), signs)
-            u_64 = (q_64 * signs.unsqueeze(0)).to(self._device)
+            u_64 = (q_64 * signs.unsqueeze(0)).to(f64_dev)
 
-            ident = torch.eye(rank_k, dtype=torch.float64, device=self._device)
+            ident = torch.eye(rank_k, dtype=torch.float64, device=f64_dev)
             ortho_err = float(torch.linalg.norm(u_64.T @ u_64 - ident).item())
             if ortho_err >= 1e-5:
                 raise AssertionError(f"Layer {l_idx} tangent basis non-orthonormal: err={ortho_err}")
@@ -406,7 +572,7 @@ class HuggingFaceAdapter(BaseModelAdapter):
             # Build skew-symmetric generator A [rank_k, rank_k] weighted by SVD ratios
             s_top = float(svals[0].item()) if len(svals) > 0 else 1.0
             s_top = max(s_top, 1e-12)
-            a_64 = torch.zeros((rank_k, rank_k), dtype=torch.float64, device=self._device)
+            a_64 = torch.zeros((rank_k, rank_k), dtype=torch.float64, device=f64_dev)
             a_64[0, 1] = 1.0
             a_64[1, 0] = -1.0
             if rank_k >= 4:
@@ -418,8 +584,8 @@ class HuggingFaceAdapter(BaseModelAdapter):
             if skew_err >= 1e-6:
                 raise AssertionError(f"Layer {l_idx} generator not skew-symmetric: err={skew_err}")
 
-            u_by_layer[l_idx] = u_64.to(torch.float32)  # [d_model, rank_k]
-            a_by_layer[l_idx] = a_64.to(torch.float32)  # [rank_k, rank_k]
+            u_by_layer[l_idx] = u_64.to(device=self._device, dtype=torch.float32).contiguous()  # [d_model, rank_k]
+            a_by_layer[l_idx] = a_64.to(device=self._device, dtype=torch.float32).contiguous()  # [rank_k, rank_k]
 
         return u_by_layer, a_by_layer
 
@@ -446,13 +612,14 @@ class AgentProxyAdapter:
         self.device = device or torch.device("cpu")
 
         # Default tangent basis spanning consensus-to-deviation mode
-        idx = torch.arange(self.state_dim, dtype=torch.float64, device=self.device)
+        f64_dev = float64_device(self.device)
+        idx = torch.arange(self.state_dim, dtype=torch.float64, device=f64_dev)
         v0 = torch.cos(0.25 * idx)
         v0 = v0 / torch.norm(v0).clamp(min=1e-12)
         v1 = torch.sin(0.50 * idx)
         v1 = v1 - (v1 @ v0) * v0
         v1 = v1 / torch.norm(v1).clamp(min=1e-12)
-        self.tangent_basis = torch.stack([v0, v1], dim=1).to(torch.float32)  # [D, 2]
+        self.tangent_basis = torch.stack([v0, v1], dim=1).to(device=self.device, dtype=torch.float32)  # [D, 2]
 
         scale_d = math.sqrt(float(self.state_dim))
         self.tracker = InteractomeLaplacianTracker(
@@ -482,7 +649,8 @@ class AgentProxyAdapter:
         to compute the exact counter-dose / write-dose ratio needed to reverse node-0 drift.
         """
         assert self._baseline_nodes is not None
-        mean_shift = (x_nodes - self._baseline_nodes).to(torch.float64)
+        f64_dev = float64_device(self.device)
+        mean_shift = to_float64_safe(x_nodes - self._baseline_nodes, f64_dev)
         shift_norm = float(torch.linalg.norm(mean_shift).item())
         if shift_norm < 1e-6:
             return 1.0
@@ -507,7 +675,10 @@ class AgentProxyAdapter:
             settle_turns=4,
         )
         target_proj = float(
-            torch.dot((x_pos[0] - self._baseline_nodes[0]).to(torch.float64), drive_unit.to(torch.float64)).item()
+            torch.dot(
+                to_float64_safe(x_pos[0] - self._baseline_nodes[0], f64_dev),
+                to_float64_safe(drive_unit, f64_dev),
+            ).item()
         )
         if target_proj <= 1e-6:
             return 1.0
@@ -527,7 +698,10 @@ class AgentProxyAdapter:
                 settle_turns=4,
             )
             cur_proj = float(
-                torch.dot((x_try[0] - self._baseline_nodes[0]).to(torch.float64), drive_unit.to(torch.float64)).item()
+                torch.dot(
+                    to_float64_safe(x_try[0] - self._baseline_nodes[0], f64_dev),
+                    to_float64_safe(drive_unit, f64_dev),
+                ).item()
             )
             if cur_proj <= half_proj:
                 hi = mid
@@ -542,8 +716,9 @@ class AgentProxyAdapter:
                 raise ValueError(f"Expected embed_fn dim {self.state_dim}, got {v.shape[0]}")
             return v
         # Deterministic hashed spectral projection -> [state_dim]
-        dims = torch.arange(self.state_dim, dtype=torch.float64, device=self.device)
-        accum = torch.zeros(self.state_dim, dtype=torch.float64, device=self.device)
+        f64_dev = float64_device(self.device)
+        dims = torch.arange(self.state_dim, dtype=torch.float64, device=f64_dev)
+        accum = torch.zeros(self.state_dim, dtype=torch.float64, device=f64_dev)
         tokens = [t for t in str(text).lower().split() if t] or ["empty"]
         for tok in tokens:
             digest = hashlib.sha256(tok.encode("utf-8")).digest()
@@ -551,7 +726,7 @@ class AgentProxyAdapter:
             phase = float(int.from_bytes(digest[2:4], "little") % 360) * math.pi / 180.0
             accum += torch.cos(freq * dims + phase)
         norm = torch.norm(accum).clamp(min=1e-12)
-        return (accum / norm * math.sqrt(float(self.state_dim))).to(torch.float32)  # [D]
+        return (accum / norm * math.sqrt(float(self.state_dim))).to(device=self.device, dtype=torch.float32)  # [D]
 
     def project_turn_logs(self, turn_logs: Sequence[Dict[str, str]]) -> torch.Tensor:
         """

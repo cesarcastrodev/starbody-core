@@ -43,12 +43,13 @@ ROOT_LEDGER_MIRROR = Path("./ledger_smp_v1.json")
 
 
 def _get_device() -> torch.device:
-    if torch.cuda.is_available():
-        dev = torch.device("cuda:0")
+    from starbody.connect import select_default_device
+
+    dev = select_default_device()
+    if dev.type == "cuda":
         torch.cuda.init()
         torch.cuda.reset_peak_memory_stats(dev)
-        return dev
-    return torch.device("cpu")
+    return dev
 
 
 def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
@@ -150,14 +151,14 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
     m3 = torch.where(((idx // 8) % 2) == 0, 1.0, -1.0)
     bank = torch.stack([m0, m1, m2, m3], dim=0)  # [4, 64]
 
-    chord = (m1 - m0).to(torch.float64)
+    chord = (m1 - m0).cpu().to(torch.float64)
     chord /= torch.norm(chord).clamp(min=1e-12)
-    m0_n = m0.to(torch.float64)
+    m0_n = m0.cpu().to(torch.float64)
     m0_n /= torch.norm(m0_n).clamp(min=1e-12)
     q_orth, r_orth = torch.linalg.qr(torch.cat([chord.unsqueeze(1), m0_n.unsqueeze(1)], dim=1))
     if r_orth[0, 0] < 0:
         q_orth[:, 0] = -q_orth[:, 0]
-    u_basis = q_orth[:, :2].to(torch.float32)  # [64, 2]
+    u_basis = q_orth[:, :2].to(device=device, dtype=torch.float32)  # [64, 2]
 
     tracker = InteractomeLaplacianTracker(
         num_nodes=4, state_dim=d_dim, tangent_basis=u_basis,
@@ -370,14 +371,14 @@ def cmd_demo_stream(args: argparse.Namespace) -> int:
     m3 = torch.where(((idx // 8) % 2) == 0, 1.0, -1.0)
     bank = torch.stack([m0, m1, m2, m3], dim=0)  # [4, 64]
 
-    chord = (m1 - m0).to(torch.float64)
+    chord = (m1 - m0).cpu().to(torch.float64)
     chord /= torch.norm(chord).clamp(min=1e-12)
-    m0_n = m0.to(torch.float64)
+    m0_n = m0.cpu().to(torch.float64)
     m0_n /= torch.norm(m0_n).clamp(min=1e-12)
     q_orth, r_orth = torch.linalg.qr(torch.cat([chord.unsqueeze(1), m0_n.unsqueeze(1)], dim=1))
     if r_orth[0, 0] < 0:
         q_orth[:, 0] = -q_orth[:, 0]
-    u_basis = q_orth[:, :2].to(torch.float32)
+    u_basis = q_orth[:, :2].to(device=device, dtype=torch.float32)
 
     tracker = InteractomeLaplacianTracker(
         num_nodes=4, state_dim=d_dim, tangent_basis=u_basis,
@@ -501,11 +502,28 @@ def cmd_studio(args: argparse.Namespace) -> int:
 
     try:
         if args.model:
-            print(f"[Starbody Studio] Connecting '{args.model}' ({args.intervention}) to {ws_url}...")
+            if args.max_vram_mb is not None:
+                from starbody.connect import estimate_fp32_vram_mb
+
+                est = estimate_fp32_vram_mb(
+                    args.model,
+                    local_files_only=bool(args.local_only),
+                    budget_mb=float(args.max_vram_mb),
+                    dtype=args.dtype,
+                    multi_gpu=(args.device_map == "auto"),
+                )
+                if not est["fits_vram_budget"]:
+                    raise ValueError(
+                        f"Model '{args.model}' estimated at {est['est_model_mb']} MB ({args.dtype}), "
+                        f"exceeding RTX 3050 budget ({float(args.max_vram_mb):.0f} MB)."
+                    )
+            print(f"[Starbody Studio] Connecting '{args.model}' ({args.intervention}, dtype={args.dtype}) to {ws_url}...")
             conn = starbody.connect(
                 args.model,
                 intervention=args.intervention,
                 local_files_only=bool(args.local_only),
+                model_dtype=args.dtype,
+                device_map=args.device_map,
             )
             conn.serve_studio(studio_url=ws_url)
         else:
@@ -583,10 +601,27 @@ def cmd_eval(args: argparse.Namespace) -> int:
         )
     else:
         model_arg: Any = _build_cli_sandbox_model() if str(args.model).lower() == "sandbox" else args.model
+        if args.max_vram_mb is not None and isinstance(model_arg, str):
+            from starbody.connect import estimate_fp32_vram_mb
+
+            est = estimate_fp32_vram_mb(
+                model_arg,
+                local_files_only=bool(args.local_only),
+                budget_mb=float(args.max_vram_mb),
+                dtype=args.dtype,
+                multi_gpu=(args.device_map == "auto"),
+            )
+            if not est["fits_vram_budget"]:
+                raise ValueError(
+                    f"Model '{model_arg}' estimated at {est['est_model_mb']} MB ({args.dtype}), "
+                    f"exceeding RTX 3050 budget ({float(args.max_vram_mb):.0f} MB)."
+                )
         conn = starbody.connect(
             model_arg,
             local_files_only=bool(args.local_only),
             model_name="LocalSandboxLM-FP32" if str(args.model).lower() == "sandbox" else None,
+            model_dtype=args.dtype,
+            device_map=args.device_map,
         )
         conn.calibrate()
         if args.cartridge:
@@ -622,6 +657,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
         model_arg,
         local_files_only=bool(args.local_only),
         model_name="LocalSandboxLM-FP32" if str(args.model).lower() == "sandbox" else None,
+        max_vram_mb=args.max_vram_mb,
+        dtype=args.dtype,
+        device_map=args.device_map,
+        load_in_4bit=bool(args.load_in_4bit),
+        load_in_8bit=bool(args.load_in_8bit),
+        api_key=args.api_key,
     )
     for spec in (args.cartridges or []):
         if "=" in spec:
@@ -722,6 +763,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_studio.add_argument("--port", type=int, default=8000)
     p_studio.add_argument("--no-browser", action="store_true")
     p_studio.add_argument("--local-only", action="store_true", help="Only load locally cached HuggingFace models")
+    p_studio.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
+    p_studio.add_argument("--device-map", type=str, default=None, help="Optional Accelerate device_map (e.g. 'auto')")
+    p_studio.add_argument("--max-vram-mb", type=float, default=None, help="Override auto-detected GPU VRAM budget (MB)")
 
     p_compose = sub.add_parser("compose", help="Orthogonalize & compose >=2 verified `.starbody` cartridges")
     p_compose.add_argument("--cartridges", nargs="+", required=True, help="Paths to input .starbody cartridges")
@@ -741,6 +785,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--baseline-report", type=str, default=None)
     p_eval.add_argument("--output", type=str, default=None)
     p_eval.add_argument("--local-only", action="store_true")
+    p_eval.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
+    p_eval.add_argument("--device-map", type=str, default=None, help="Optional Accelerate device_map (e.g. 'auto')")
+    p_eval.add_argument("--max-vram-mb", type=float, default=None, help="Override auto-detected GPU VRAM budget (MB)")
 
     p_serve = sub.add_parser("serve", help="Start OpenAI-compatible multi-tenant `.starbody` steering proxy")
     p_serve.add_argument("--model", type=str, default="sandbox")
@@ -750,6 +797,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", type=str, default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8080)
     p_serve.add_argument("--local-only", action="store_true")
+    p_serve.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
+    p_serve.add_argument("--device-map", type=str, default=None, help="Optional Accelerate device_map (e.g. 'auto')")
+    p_serve.add_argument("--max-vram-mb", type=float, default=None, help="Override auto-detected GPU VRAM budget (MB)")
+    p_serve.add_argument("--load-in-4bit", action="store_true", help="Quantize backbone via bitsandbytes 4-bit")
+    p_serve.add_argument("--load-in-8bit", action="store_true", help="Quantize backbone via bitsandbytes 8-bit")
+    p_serve.add_argument("--api-key", type=str, default=None, help="Optional Bearer token protecting /v1/* and /metrics")
 
     p_insp = sub.add_parser("inspect", help="Inspect and fail-closed verify a `.starbody` cartridge")
     p_insp.add_argument("cartridge", type=str)

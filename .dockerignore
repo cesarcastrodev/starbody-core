@@ -1,0 +1,33 @@
+# Model weights & local checkpoints
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.ckpt
+checkpoints/
+hf_cache/
+
+# Secrets, keys, cartridge binaries & runtime state
+.env
+.env.*
+*token*
+*.pem
+*.key
+*.starbody
+smp_local_vault/keys/
+smp_local_vault/uploads/
+smp_local_vault/registry/
+smp_local_vault/checkpoints/
+smp_local_vault/results/
+
+# Caches, virtualenvs & IDE artifacts
+.git/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+*.tmp

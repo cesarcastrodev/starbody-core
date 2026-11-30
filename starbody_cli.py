@@ -737,6 +737,56 @@ def cmd_registry(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_assimilate(args: argparse.Namespace) -> int:
+    import starbody
+    from starbody.connect import resolve_runtime_dtype, select_default_device
+
+    if str(args.model).lower() == "sandbox":
+        model_obj: Any = _build_cli_sandbox_model()
+        tok = None
+    else:
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        is_local = bool(args.local_only or Path(args.model).exists())
+        dev = select_default_device()
+        dt = resolve_runtime_dtype(args.dtype, dev) or torch.float32
+        tok = AutoTokenizer.from_pretrained(args.model, local_files_only=is_local)
+        model_obj = AutoModelForCausalLM.from_pretrained(
+            args.model,
+            torch_dtype=dt,
+            low_cpu_mem_usage=True,
+            local_files_only=is_local,
+        ).to(dev)
+        _ = tok
+
+    canaries = list(args.null_space) if args.null_space else None
+    rep = starbody.assimilate(
+        model=model_obj,
+        cartridge_path=args.cartridge,
+        mode=args.mode,
+        dose_s=args.dose,
+        output_dir=args.output_dir,
+        null_space_canaries=canaries,
+        steps=int(args.steps),
+        ledger_path=args.ledger,
+    )
+    print(json.dumps({
+        "status": "assimilated",
+        "mode": rep.mode,
+        "dose_s": rep.dose_s,
+        "cartridge_manifest_sha256": rep.cartridge_manifest_sha256,
+        "modified_layers": rep.modified_layers,
+        "target_modules": rep.target_modules,
+        "output_dir": str(rep.output_dir.resolve()) if rep.output_dir else None,
+        "adapter_safetensors_sha256": rep.adapter_safetensors_sha256,
+        "receipt_path": str(rep.receipt_path.resolve()) if rep.receipt_path else None,
+        "ledger_head_sha256": rep.ledger_head_sha256,
+        "null_space_protected": rep.null_space_protected,
+        "metrics": rep.metrics,
+    }, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Starbody Studio SMP v3.3 CLI & One-Command Workbench")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -823,6 +873,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_reg.add_argument("--require-signature", action="store_true")
     p_reg.add_argument("--ledger", type=str, default=None)
 
+    p_assim = sub.add_parser("assimilate", help="Endogenously fold or distill a `.starbody` cartridge into model weights or PEFT LoRA")
+    p_assim.add_argument("--model", type=str, default="sandbox")
+    p_assim.add_argument("--cartridge", type=str, required=True)
+    p_assim.add_argument("--mode", choices=["weight_fold", "lora_export", "self_distill"], default="weight_fold")
+    p_assim.add_argument("--output-dir", type=str, default=None)
+    p_assim.add_argument("--dose", type=float, default=None)
+    p_assim.add_argument("--steps", type=int, default=12)
+    p_assim.add_argument("--null-space", nargs="+", default=None, help="Canary prompts for null-space covariance protection")
+    p_assim.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
+    p_assim.add_argument("--local-only", action="store_true")
+    p_assim.add_argument("--ledger", type=str, default=None)
+
     return parser
 
 
@@ -849,6 +911,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_diff(args)
     if args.command == "registry":
         return cmd_registry(args)
+    if args.command == "assimilate":
+        return cmd_assimilate(args)
     return 1
 
 

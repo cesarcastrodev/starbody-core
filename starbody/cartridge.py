@@ -567,12 +567,25 @@ def apply_cartridge(
         except Exception:
             pass
 
-    knob = GeodesicSOKKnob(
-        u_parallel_by_layer=u_by_layer,
-        a_skew_by_layer=a_by_layer,
-        guard_fn=guard_fn,
-        normalize_by_layers=bool(verified.manifest.get("normalize_by_layers", False)),
-    )
+    spec_dict = verified.manifest.get("controller_spec")
+    if isinstance(spec_dict, dict):
+        from starbody.controllers import ControllerPipelineKnob, ControllerSpec
+
+        spec = ControllerSpec.from_dict(spec_dict)
+        knob: Any = ControllerPipelineKnob(
+            u_parallel_by_layer=u_by_layer,
+            a_skew_by_layer=a_by_layer,
+            spec=spec,
+            aux_tensors=verified.tensors,
+            guard_fn=guard_fn,
+        )
+    else:
+        knob = GeodesicSOKKnob(
+            u_parallel_by_layer=u_by_layer,
+            a_skew_by_layer=a_by_layer,
+            guard_fn=guard_fn,
+            normalize_by_layers=bool(verified.manifest.get("normalize_by_layers", False)),
+        )
     cm = knob.attach(adapter, dose_s=chosen_dose)
     ctrl = cm.__enter__()
     handle = AttachedCartridgeHandle(model=model, verified=verified, ctx_manager=cm, ctrl=ctrl, guard_state=guard_state)

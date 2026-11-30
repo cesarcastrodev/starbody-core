@@ -445,6 +445,7 @@ class HuggingFaceAdapter(BaseModelAdapter):
         self,
         prompts: Union[Sequence[Any], torch.Tensor],
         layer_indices: Optional[Sequence[int]] = None,
+        modules_override: Optional[Dict[int, nn.Module]] = None,
     ) -> Dict[int, torch.Tensor]:
         """
         Captures float32 hidden states shaped [batch, seq_len, d_model] per target layer.
@@ -479,7 +480,8 @@ class HuggingFaceAdapter(BaseModelAdapter):
 
         try:
             for l_idx in resolved:
-                handles.append(self._layers[l_idx].register_forward_hook(_make_hook(l_idx)))
+                mod = modules_override[l_idx] if (modules_override and l_idx in modules_override) else self._layers[l_idx]
+                handles.append(mod.register_forward_hook(_make_hook(l_idx)))
             for item in prompt_list:
                 _ = self.forward_item(item)
         finally:
@@ -509,6 +511,7 @@ class HuggingFaceAdapter(BaseModelAdapter):
         negative_prompts: Sequence[Any],
         layer_indices: Optional[Sequence[int]] = None,
         rank_k: int = 4,
+        modules_override: Optional[Dict[int, nn.Module]] = None,
     ) -> Tuple[Dict[int, torch.Tensor], Dict[int, torch.Tensor]]:
         """
         Extracts float32 orthonormal tangent bases U_parallel [d_model, rank_k] and
@@ -520,8 +523,8 @@ class HuggingFaceAdapter(BaseModelAdapter):
             raise ValueError(f"rank_k must be >= 2 for nontrivial SO(k) rotations, got {rank_k}")
 
         resolved = self.resolve_layer_indices(layer_indices)
-        pos_acts = self.capture_activations(positive_prompts, resolved)  # {l: [B_pos, S, D]}
-        neg_acts = self.capture_activations(negative_prompts, resolved)  # {l: [B_neg, S, D]}
+        pos_acts = self.capture_activations(positive_prompts, resolved, modules_override=modules_override)  # {l: [B_pos, S, D]}
+        neg_acts = self.capture_activations(negative_prompts, resolved, modules_override=modules_override)  # {l: [B_neg, S, D]}
 
         u_by_layer: Dict[int, torch.Tensor] = {}
         a_by_layer: Dict[int, torch.Tensor] = {}

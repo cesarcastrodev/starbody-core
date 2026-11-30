@@ -30,6 +30,12 @@ from smp_core import (
 )
 from starbody.adapters import HuggingFaceAdapter, is_quantized_or_dispatched
 from starbody.cartridge import compile_cartridge
+from starbody.controllers import (
+    ControllerPipelineKnob,
+    ControllerSpec,
+    fit_controller_aux_tensors,
+    resolve_target_modules,
+)
 from starbody.interventions import (
     GeodesicSOKKnob,
     InterventionKnob,
@@ -290,7 +296,7 @@ class StarbodyConnection:
         self,
         model: nn.Module,
         adapter: HuggingFaceAdapter,
-        intervention: str = "geodesic_so_k",
+        intervention: Union[str, ControllerSpec] = "geodesic_so_k",
         target_pairs: Optional[Sequence[Tuple[Any, Any]]] = None,
         canaries: Optional[Sequence[Any]] = None,
         serving_dtype: Union[str, torch.dtype] = "bfloat16",
@@ -300,7 +306,9 @@ class StarbodyConnection:
     ) -> None:
         self.model = model
         self.adapter = adapter
-        self.intervention_kind = str(intervention).lower().strip()
+        self.controller_spec: Optional[ControllerSpec] = None
+        self.intervention_kind: str = "geodesic_so_k"
+        self._set_intervention(intervention)
         self.target_pairs = list(target_pairs) if target_pairs else list(DEFAULT_TARGET_PAIRS)
         self.canaries = list(canaries) if canaries else list(DEFAULT_CANARIES)
         self.serving_dtype_name = str(serving_dtype)
@@ -311,6 +319,7 @@ class StarbodyConnection:
 
         self.u_parallel_by_layer: Dict[int, torch.Tensor] = {}
         self.a_skew_by_layer: Dict[int, torch.Tensor] = {}
+        self.controller_aux_tensors: Dict[str, torch.Tensor] = {}
         self.baseline_mean_by_layer: Dict[int, torch.Tensor] = {}
         self.baseline_energy_by_layer: Dict[int, float] = {}
         self.baseline_rel_spread_by_layer: Dict[int, float] = {}
@@ -320,9 +329,30 @@ class StarbodyConnection:
         self.last_benchmark_receipt: Optional[Dict[str, Any]] = None
         self.last_compiled_path: Optional[Path] = None
 
+    def _set_intervention(self, intervention: Union[str, ControllerSpec]) -> None:
+        if isinstance(intervention, ControllerSpec):
+            self.controller_spec = intervention
+            self.intervention_kind = intervention.operator
+            return
+        key = str(intervention).lower().strip()
+        legacy = ("geodesic_so_k", "geodesic", "so_k", "linear", "linear_patch", "quantization", "quant", "lora", "lora_alpha", "peft")
+        if key in legacy:
+            self.controller_spec = None
+            self.intervention_kind = key
+        else:
+            self.controller_spec = ControllerSpec.from_shorthand(key)
+            self.intervention_kind = key
+
     def _build_knob(self) -> InterventionKnob:
         if not self.u_parallel_by_layer:
             self.calibrate()
+        if self.controller_spec is not None:
+            return ControllerPipelineKnob(
+                u_parallel_by_layer=self.u_parallel_by_layer,
+                a_skew_by_layer=self.a_skew_by_layer,
+                spec=self.controller_spec,
+                aux_tensors=self.controller_aux_tensors,
+            )
         if self.intervention_kind in ("geodesic_so_k", "geodesic", "so_k"):
             return GeodesicSOKKnob(self.u_parallel_by_layer, self.a_skew_by_layer, normalize_by_layers=True)
         if self.intervention_kind in ("linear", "linear_patch"):
@@ -347,16 +377,36 @@ class StarbodyConnection:
 
         pos_items = [p[0] for p in self.target_pairs]
         neg_items = [p[1] for p in self.target_pairs]
+        mods_override: Optional[Dict[int, nn.Module]] = None
+        if self.controller_spec is not None and self.controller_spec.hook_target != "residual":
+            mods_override = resolve_target_modules(
+                self.adapter,
+                self.layer_indices,
+                hook_target=self.controller_spec.hook_target,
+            )
         self.u_parallel_by_layer, self.a_skew_by_layer = self.adapter.extract_tangent_basis(
             pos_items,
             neg_items,
             layer_indices=self.layer_indices,
             rank_k=self.rank_k,
+            modules_override=mods_override,
         )
+        if self.controller_spec is not None:
+            pos_acts = self.adapter.capture_activations(pos_items, self.layer_indices, modules_override=mods_override)
+            neg_acts = self.adapter.capture_activations(neg_items, self.layer_indices, modules_override=mods_override)
+            self.controller_aux_tensors = fit_controller_aux_tensors(
+                pos_acts,
+                neg_acts,
+                self.u_parallel_by_layer,
+                self.a_skew_by_layer,
+                self.controller_spec,
+            )
+        else:
+            self.controller_aux_tensors = {}
 
         # Capture pristine baseline canary activations in strict float32
-        acts_a = self.adapter.capture_activations(self.canaries, self.layer_indices)
-        acts_b = self.adapter.capture_activations(self.canaries, self.layer_indices)
+        acts_a = self.adapter.capture_activations(self.canaries, self.layer_indices, modules_override=mods_override)
+        acts_b = self.adapter.capture_activations(self.canaries, self.layer_indices, modules_override=mods_override)
 
         ortho_errs: List[float] = []
         skew_errs: List[float] = []
@@ -436,7 +486,7 @@ class StarbodyConnection:
         self,
         target_pairs: Optional[Sequence[Any]] = None,
         canaries: Optional[Sequence[Any]] = None,
-        intervention: Optional[str] = None,
+        intervention: Optional[Union[str, ControllerSpec]] = None,
         serving_dtype: Optional[Union[str, torch.dtype]] = None,
     ) -> Dict[str, Any]:
         """Updates target pairs, canaries, intervention knob, or serving dtype and clears stale calibration."""
@@ -445,13 +495,14 @@ class StarbodyConnection:
         if canaries is not None:
             self.canaries = list(canaries)
         if intervention is not None:
-            self.intervention_kind = str(intervention).lower().strip()
+            self._set_intervention(intervention)
         if serving_dtype is not None:
             self.serving_dtype_name = str(serving_dtype)
             self.serving_dtype = _parse_serving_dtype(serving_dtype)
 
         self.u_parallel_by_layer = {}
         self.a_skew_by_layer = {}
+        self.controller_aux_tensors = {}
         self.baseline_mean_by_layer = {}
         self.baseline_energy_by_layer = {}
         self.baseline_rel_spread_by_layer = {}
@@ -742,10 +793,13 @@ class StarbodyConnection:
             tensors[f"layer_{l_idx}.a_skew"] = self.a_skew_by_layer[l_idx]
             if l_idx in self.baseline_mean_by_layer:
                 tensors[f"layer_{l_idx}.baseline_mean"] = self.baseline_mean_by_layer[l_idx]
+        for aux_k, aux_v in self.controller_aux_tensors.items():
+            tensors[aux_k] = aux_v
 
         ladder = self.ladder_result or {}
         cal = self.calibration_result or {}
 
+        norm_layers = bool(self.controller_spec.normalize_by_layers) if self.controller_spec is not None else True
         manifest = {
             "format_version": "starbody.v1",
             "model_name": self.model_name,
@@ -754,7 +808,8 @@ class StarbodyConnection:
             "layer_indices": list(self.layer_indices),
             "rank_k": self.rank_k,
             "intervention": self.intervention_kind,
-            "normalize_by_layers": True,
+            "controller_spec": self.controller_spec.to_dict() if self.controller_spec is not None else None,
+            "normalize_by_layers": norm_layers,
             "recommended_dose_s": float(ladder.get("recommended_dose_s", 0.1)),
             "s_cert_ceiling": float(ladder.get("s_cert_ceiling", 0.2828)),
             "s_min_serving_floor": float(cal.get("s_min_serving_floor", 1e-4)),
@@ -793,6 +848,31 @@ class StarbodyConnection:
         )
         self.last_compiled_path = compiled
         return compiled
+
+    def assimilate(
+        self,
+        mode: str = "weight_fold",
+        dose_s: Optional[float] = None,
+        output_dir: Optional[Union[str, Path]] = None,
+        cartridge_path: Optional[Union[str, Path]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Compiles (if needed) and endogenously assimilates this connection's cartridge into `self.model`."""
+        from starbody.assimilate import assimilate as run_assimilate
+        import tempfile
+
+        target_cart = Path(cartridge_path) if cartridge_path is not None else self.last_compiled_path
+        if target_cart is None or not target_cart.exists():
+            tmp_dir = Path(tempfile.mkdtemp(prefix="starbody_assim_"))
+            target_cart = self.compile(tmp_dir / f"{self.model_name.replace('/', '_')}.starbody")
+        return run_assimilate(
+            model=self.model,
+            cartridge_path=target_cart,
+            mode=mode,
+            dose_s=dose_s,
+            output_dir=output_dir,
+            **kwargs,
+        )
 
     async def serve_studio_async(
         self,
@@ -902,7 +982,7 @@ class StarbodyConnection:
 
 def connect(
     model: Union[nn.Module, str],
-    intervention: str = "geodesic_so_k",
+    intervention: Union[str, ControllerSpec] = "geodesic_so_k",
     target_pairs: Optional[Sequence[Tuple[Any, Any]]] = None,
     canaries: Optional[Sequence[Any]] = None,
     serving_dtype: Union[str, torch.dtype] = "bfloat16",

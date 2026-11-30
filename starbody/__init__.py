@@ -15,6 +15,10 @@ from starbody.adapters import (
     HuggingFaceAdapter,
     is_quantized_or_dispatched,
 )
+from starbody.assimilate import (
+    AssimilationReport,
+    assimilate,
+)
 from starbody.benchmarks import (
     DEFAULT_CORE_BENCHMARKS,
     evaluate_core_benchmarks,
@@ -50,6 +54,21 @@ from starbody.connect import (
     resolve_hf_hub_cache_dir,
     select_default_device,
 )
+from starbody.controllers import (
+    AffineSteerKnob,
+    BUILTIN_OPERATORS,
+    BUILTIN_SHORTHANDS,
+    CASTGate,
+    ConceptErasureKnob,
+    ControllerPipelineKnob,
+    ControllerSpec,
+    HomeostaticPIDGate,
+    HouseholderReflectionKnob,
+    PhaseSchedule,
+    SphericalSlerpKnob,
+    list_registered_controllers,
+    register_controller,
+)
 from starbody.interventions import (
     AttachedController,
     GeodesicSOKKnob,
@@ -80,19 +99,31 @@ except ImportError:  # pragma: no cover
     extract_tangent_basis_auto = None  # type: ignore[assignment]
 
 __all__ = [
+    "AffineSteerKnob",
     "AgentProxyAdapter",
+    "AssimilationReport",
     "AttachedCartridgeHandle",
     "AttachedController",
+    "BUILTIN_OPERATORS",
+    "BUILTIN_SHORTHANDS",
     "BaseModelAdapter",
+    "CASTGate",
     "ComposedCartridgeReport",
+    "ConceptErasureKnob",
+    "ControllerPipelineKnob",
+    "ControllerSpec",
     "DEFAULT_CORE_BENCHMARKS",
     "GeodesicSOKKnob",
     "GuardRuntimeState",
+    "HomeostaticPIDGate",
+    "HouseholderReflectionKnob",
     "HuggingFaceAdapter",
     "InterventionKnob",
     "LinearPatchKnob",
     "LoRAAlphaKnob",
+    "PhaseSchedule",
     "QuantizationStepKnob",
+    "SphericalSlerpKnob",
     "StarbodyBifurcationWarning",
     "StarbodyConnection",
     "StarbodyIntegrityError",
@@ -100,6 +131,7 @@ __all__ = [
     "StarbodyServingRuntime",
     "VerifiedCartridge",
     "apply_cartridge",
+    "assimilate",
     "build_normalized_guard_fn",
     "cartridge_context",
     "certify",
@@ -119,8 +151,10 @@ __all__ = [
     "inspect_cartridge",
     "is_quantized_or_dispatched",
     "list_cached_hf_models",
+    "list_registered_controllers",
     "load_ed25519_private_key",
     "load_ed25519_public_key",
+    "register_controller",
     "resolve_hf_hub_cache_dir",
     "run_lm_eval_benchmark",
     "select_default_device",

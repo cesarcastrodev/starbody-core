@@ -1,16 +1,16 @@
-# starbody-core — Synergetic Manifold Pharmacology (SMP v3.6)
+# starbody-core — Synergetic Manifold Pharmacology (SMP v3.7)
 
-> **Norm-preserving `SO(k)` activation steering, pre-bifurcation metrology, Grassmannian multi-vector composition, and cryptographically signed `.starbody` cartridges for transformer, VLM, and SSM backbones.**
+> **Norm-preserving `SO(k)` & Householder activation steering, conditional `CAST`/PID/LEACE/LoReFT controllers, endogenous weight & LoRA assimilation (`assimilate()`), Grassmannian composition, and Ed25519-signed `.starbody` cartridges.**
 
-`starbody-core` bridges mechanistic interpretability and production inference engineering: instead of brittle additive steering vectors that inflate residual-stream norms or expensive LoRA/SFT retraining runs, Starbody measures pre-bifurcation manifold safety ($E_\parallel, E_\perp, \chi_\perp, v_{50}$), calibrates precision floors ($s_{\min}$ vs. $s_{\text{cert}}$), and compiles **zero-`pickle` Ed25519-signed `.starbody` steering cartridges** deployable behind an OpenAI-compatible multi-tenant proxy with real token-by-token SSE streaming and runtime orthogonal drift guards.
+`starbody-core` bridges mechanistic interpretability and production inference engineering: instead of brittle additive steering vectors that inflate residual-stream norms or expensive full fine-tuning runs, Starbody measures pre-bifurcation manifold safety ($E_\parallel, E_\perp, \chi_\perp, v_{50}$), executes varied composable controllers (`ControllerSpec`), compiles **zero-`pickle` Ed25519-signed `.starbody` cartridges**, and optionally **assimilates** them directly into native model weights or PEFT LoRA adapters for zero-hook `vLLM` deployment.
 
 ```mermaid
 flowchart LR
-  A["1. Connect Model (FP32 / BF16 / 4-bit / device_map)"] --> B["2. Calibrate (s_min vs s_cert & Guard Floors)"]
-  B --> C["3. Dose & Bifurcation Sweep (E_par, E_perp, chi_perp)"]
+  A["1. Connect (FP32 / BF16 / 4-bit / device_map / MPS)"] --> B["2. Choose Controller (SO(k) / CAST / PID / Householder / LEACE / Slerp / @register)"]
+  B --> C["3. Calibrate & Sweep (s_min vs s_cert, E_par, E_perp, chi_perp)"]
   C --> D["4. Compile Signed Archive (.starbody safetensors + SHA-256 + Ed25519)"]
-  D --> E["5. Compose & Diff (O(d*K^2) Grassmannian Orthogonalization)"]
-  E --> F["6. Multi-Tenant Serving (/v1/chat/completions + /metrics + Hot-Swap)"]
+  D --> E["5a. Serve Multi-Tenant Proxy (/v1/* + SSE + Guard)"]
+  D --> F["5b. Endogenous Assimilation (weight_fold / lora_export / self_distill)"]
 ```
 
 ---
@@ -64,26 +64,42 @@ python smp_core.py
 pytest -v
 ```
 
-### 3-Line Python SDK
+### 3-Line Python SDK, Custom Controllers & Endogenous Assimilation
 
 ```python
 import starbody
 
-conn = starbody.connect("HuggingFaceTB/SmolLM2-135M", model_dtype="bfloat16", device_map="auto")
-cal = conn.calibrate()               # Phase-I gates + normalized guard energy floors
-bench = conn.run_benchmarks()        # Baseline vs. steered receipt (starbody_core_v1 / lm-eval)
-conn.compile("my_steer.starbody")    # Compiles safetensors + SHA-256 + Ed25519 signed cartridge
+# 1. Conditional CAST / Householder / LEACE / Slerp / PID or custom @register_controller
+spec = starbody.ControllerSpec(
+    operator="geodesic_so_k",              # or "householder" | "leace_erase" | "affine_loreft" | "slerp"
+    cast_gate=starbody.CASTGate(threshold=0.2, sharpness=15.0),
+    hook_target="mlp_down",                # "residual" | "attn_o_proj" | "mlp_down"
+    layer_schedule="gaussian_mid_band",
+)
+conn = starbody.connect("HuggingFaceTB/SmolLM2-135M", intervention=spec, model_dtype="bfloat16")
+conn.compile("conditional.starbody")
+
+# 2. Optional zero-hook endogenous assimilation (weight_fold | lora_export | self_distill)
+report = starbody.assimilate(
+    conn.model,
+    "conditional.starbody",
+    mode="lora_export",                    # writes PEFT adapter_model.safetensors + adapter_config.json
+    output_dir="./peft_steer",
+    null_space_canaries=conn.canaries,     # preserves canary subspace via thin SVD projection
+)
 ```
 
-### Registry, Composition, Proxy Serving & Docker
+### Registry, Composition, Assimilation, Proxy Serving & Docker
 
 ```bash
 # Inspect, Grassmannian-diff, compose & publish cartridges
-python starbody_cli.py inspect my_steer.starbody
+python starbody_cli.py inspect conditional.starbody
 python starbody_cli.py diff a.starbody b.starbody
 python starbody_cli.py compose --cartridges a.starbody b.starbody --output composed.starbody
 python starbody_cli.py registry publish --cartridge composed.starbody --name policy --tag v1
-python starbody_cli.py registry verify
+
+# Assimilate directly into native weights or PEFT LoRA for vLLM
+python starbody_cli.py assimilate --model HuggingFaceTB/SmolLM2-135M --cartridge composed.starbody --mode lora_export --output-dir ./peft_steer --dtype bfloat16 --local-only
 
 # Serve OpenAI-compatible multi-tenant proxy with true SSE streaming, Bearer auth & Prometheus /metrics
 python starbody_cli.py serve \
@@ -108,9 +124,9 @@ docker run --rm -p 8080:8080 -e STARBODY_API_KEY="secret" starbody-core:3.6.0
 ```bibtex
 @software{castro2026starbody,
   author = {Castro, C{\'e}sar},
-  title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Signed Steering Cartridges},
+  title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Varied Controllers, Endogenous Assimilation, and Signed Cartridges},
   year = {2026},
-  version = {3.6.0},
+  version = {3.7.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

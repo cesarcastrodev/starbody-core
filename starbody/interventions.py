@@ -31,6 +31,8 @@ class AttachedController:
     active_dose_s: Union[float, Sequence[float], torch.Tensor]
     layer_indices: List[int]
     events: List[Dict[str, Any]] = field(default_factory=list)
+    current_phase: Optional[str] = None
+    gate_telemetry: Dict[str, Any] = field(default_factory=dict)
 
 
 _VALID_POSITION_MODES = ("all", "prefill_only", "decode_only", "last_token")

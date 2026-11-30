@@ -435,13 +435,28 @@ class StarbodyServingRuntime:
         if guard:
             guard_fn, guard_state = build_normalized_guard_fn(ver, baselines_64, chosen_dose, emit_warnings=False)
 
-        knob = GeodesicSOKKnob(
-            u_parallel_by_layer=u_map,
-            a_skew_by_layer=a_map,
-            guard_fn=guard_fn,
-            position_mode=position_mode,
-            normalize_by_layers=bool(ver.manifest.get("normalize_by_layers", False)),
-        )
+        spec_dict = ver.manifest.get("controller_spec")
+        if isinstance(spec_dict, dict):
+            from starbody.controllers import ControllerPipelineKnob, ControllerSpec
+
+            spec = ControllerSpec.from_dict(spec_dict)
+            if position_mode:
+                spec.position_mode = position_mode
+            knob: Any = ControllerPipelineKnob(
+                u_parallel_by_layer=u_map,
+                a_skew_by_layer=a_map,
+                spec=spec,
+                aux_tensors=ver.tensors,
+                guard_fn=guard_fn,
+            )
+        else:
+            knob = GeodesicSOKKnob(
+                u_parallel_by_layer=u_map,
+                a_skew_by_layer=a_map,
+                guard_fn=guard_fn,
+                position_mode=position_mode,
+                normalize_by_layers=bool(ver.manifest.get("normalize_by_layers", False)),
+            )
         return knob, guard_state
 
     def _sync(self) -> None:

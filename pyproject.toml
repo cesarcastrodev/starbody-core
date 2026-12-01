@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "starbody-core"
-version = "4.0.0"
+version = "4.0.1"
 description = "Synergetic Manifold Pharmacology (SMP v4.0): Branchless Pade [2/2] Sync-Free SO(k) Kernels, Zero-Label Procrustes Migration, Pruned JumpReLU SAE Gauge Routing (from_sae), Order-Invariant Lie Composition, Exact mlp_down Assimilation & Signed Cartridges"
 readme = "README.md"
 requires-python = ">=3.10"

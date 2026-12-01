@@ -292,6 +292,14 @@ def _extract_layer_tensors_from_dict(tensors: Dict[str, torch.Tensor]) -> Tuple[
     return u_map, a_map, base_map
 
 
+_ALLOWED_CARTRIDGE_MEMBERS = frozenset({
+    "manifest.json",
+    "receipt.json",
+    "tensors.safetensors",
+    "signature.ed25519",
+})
+
+
 def verify_cartridge(
     cartridge_path: Union[str, Path],
     public_key: Any = None,
@@ -310,7 +318,13 @@ def verify_cartridge(
 
     try:
         with zipfile.ZipFile(path, "r") as zf:
-            names = set(zf.namelist())
+            raw_names = zf.namelist()
+            if len(raw_names) != len(set(raw_names)):
+                raise StarbodyIntegrityError("Duplicate ZIP member detected in cartridge archive (shadowing attack blocked).")
+            names = set(raw_names)
+            unexpected = sorted(names - _ALLOWED_CARTRIDGE_MEMBERS)
+            if unexpected:
+                raise StarbodyIntegrityError(f"Forbidden or unexpected archive member(s) in cartridge: {unexpected}")
             for req in ("manifest.json", "receipt.json", "tensors.safetensors"):
                 if req not in names:
                     raise StarbodyIntegrityError(f"Cartridge missing required member '{req}'")

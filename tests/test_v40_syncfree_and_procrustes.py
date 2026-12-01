@@ -279,3 +279,37 @@ def test_v40_cli_migrate_and_studio_migrate_endpoint(tmp_path: Path) -> None:
     assert out_file.exists()
     out_file.unlink(missing_ok=True)
 
+
+def test_cartridge_rejects_smuggled_pickle_and_duplicate_zip_entries(tmp_path: Path) -> None:
+    import zipfile
+    import pytest
+    from starbody.cartridge import StarbodyIntegrityError, compile_cartridge, verify_cartridge
+
+    u = torch.eye(8, 2, dtype=torch.float32)
+    a = torch.tensor([[0.0, 0.25], [-0.25, 0.0]], dtype=torch.float32)
+    cpath = compile_cartridge(
+        tmp_path / "clean.starbody",
+        manifest_dict={"d_model": 8, "layer_indices": [0], "recommended_dose_s": 0.25, "s_cert_ceiling": 1.0},
+        tensors_dict={"layer_0.u_parallel": u, "layer_0.a_skew": a},
+        receipt_dict={"status": "clean"},
+    )
+    verify_cartridge(cpath)
+
+    # 1. Inject forbidden pickle payload inside valid signed/hashed archive
+    smuggled_zip = tmp_path / "smuggled.starbody"
+    with zipfile.ZipFile(cpath, "r") as zin, zipfile.ZipFile(smuggled_zip, "w") as zout:
+        for info in zin.infolist():
+            zout.writestr(info.filename, zin.read(info.filename))
+        zout.writestr("payload.pkl", b"malicious-pickle")
+    with pytest.raises(StarbodyIntegrityError, match="Forbidden or unexpected archive member"):
+        verify_cartridge(smuggled_zip)
+
+    # 2. Duplicate member shadowing attack
+    dup_zip = tmp_path / "dup.starbody"
+    with zipfile.ZipFile(cpath, "r") as zin, zipfile.ZipFile(dup_zip, "w") as zout:
+        for info in zin.infolist():
+            zout.writestr(info.filename, zin.read(info.filename))
+        zout.writestr("manifest.json", b"{}")
+    with pytest.raises(StarbodyIntegrityError, match="Duplicate ZIP member"):
+        verify_cartridge(dup_zip)
+

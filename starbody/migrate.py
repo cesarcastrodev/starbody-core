@@ -134,6 +134,8 @@ def migrate_cartridge(
     require_signature: bool = False,
     source_activations: Optional[Dict[int, torch.Tensor]] = None,
     target_activations: Optional[Dict[int, torch.Tensor]] = None,
+    nullspace_stabilize: bool = False,
+    canary_nullspace_rank: int = 8,
 ) -> MigrationReport:
     """
     Migrates an existing `.starbody` cartridge from `source_model` to `target_model` via
@@ -221,6 +223,15 @@ def migrate_cartridge(
         xc_64 = to_float64_safe(src_tok.detach(), f64_dev) - mu_x.unsqueeze(0)
         xc_rot = _transport_rows(xc_64, q_l, p_l, eye_m)
 
+        # Target benign syntax subspace (orthogonal fluency protector when nullspace_stabilize=True)
+        v_fluency: Optional[torch.Tensor] = None
+        if nullspace_stabilize and tgt_tok.shape[0] > 2:
+            yt_c = to_float64_safe(tgt_tok.detach(), f64_dev) - mu_y.unsqueeze(0)
+            _, _, vh_t = torch.linalg.svd(yt_c, full_matrices=False)
+            r_fl = min(max(1, int(canary_nullspace_rank)), int(vh_t.shape[0]), int(tgt_tok.shape[-1]) // 4)
+            if r_fl >= 1:
+                v_fluency = vh_t[:r_fl].T  # [d, r_fl]
+
         denom = max(float(torch.linalg.norm(yc_scaled).item()), 1e-12)
         res_before = float(torch.linalg.norm(xc_64 - yc_scaled).item()) / denom
         res_after = float(torch.linalg.norm(xc_rot - yc_scaled).item()) / denom
@@ -242,6 +253,11 @@ def migrate_cartridge(
             if suffix == "u_parallel":
                 u64 = to_float64_safe(t_val.detach(), f64_dev)
                 u_rot = _transport_cols(u64, q_l, p_l, eye_m)
+                if v_fluency is not None and (int(u_rot.shape[0]) - int(u_rot.shape[1]) > int(v_fluency.shape[1])):
+                    # Strip excess component lying inside dominant target benign syntax PCs
+                    u_proj = u_rot - v_fluency @ (v_fluency.T @ u_rot)
+                    if float(torch.linalg.svdvals(u_proj)[-1].item()) > 0.25:
+                        u_rot = u_proj
                 q_u, r_u = torch.linalg.qr(u_rot, mode="reduced")
                 diag_sign = torch.sign(torch.diagonal(r_u))
                 diag_sign[diag_sign == 0] = 1.0
@@ -280,23 +296,65 @@ def migrate_cartridge(
                 new_tensors[k_name] = t_val.detach().cpu().clone()
 
         if recenter_thresholds:
-            src_u = causal_prefix_unit_mean(src_acts[l_idx])[:, -1, :].cpu().to(torch.float32)
-            tgt_u = causal_prefix_unit_mean(tgt_acts[l_idx])[:, -1, :].cpu().to(torch.float32)
-            if f"{prefix}sae_w_enc" not in new_tensors:
+            src_u_seq = causal_prefix_unit_mean(src_acts[l_idx]).cpu().to(torch.float32)
+            tgt_u_seq = causal_prefix_unit_mean(tgt_acts[l_idx]).cpu().to(torch.float32)
+            src_u = src_u_seq[:, -1, :] if src_u_seq.ndim == 3 else src_u_seq
+            tgt_u = tgt_u_seq[:, -1, :] if tgt_u_seq.ndim == 3 else tgt_u_seq
+            tgt_u_all = _flatten_valid_tokens(tgt_u_seq)
+            gate_mode_m = str(((manifest.get("controller_spec") or {}).get("custom_params") or {}).get("gate_mode", "sigmoid")).lower().strip()
+
+            if f"{prefix}sae_w_enc" in new_tensors:
+                w_enc_new = new_tensors[f"{prefix}sae_w_enc"]
+                b_enc_new = new_tensors.get(f"{prefix}sae_b_enc", torch.zeros(w_enc_new.shape[1], dtype=torch.float32))
+                b_dec_new = new_tensors.get(f"{prefix}sae_b_dec")
+                j_thr_new = new_tensors.get(f"{prefix}sae_jumprelu_thr")
+                x_t_seq = tgt_acts[l_idx].cpu().to(torch.float32)
+                x_t_in = (x_t_seq - b_dec_new) if b_dec_new is not None else x_t_seq
+                pre_t = x_t_in @ w_enc_new + b_enc_new
+                if j_thr_new is not None:
+                    z_t = torch.where((pre_t > j_thr_new) & (pre_t > 0.0), pre_t, torch.zeros_like(pre_t))
+                else:
+                    z_t = torch.relu(pre_t)
+                valid_t = (torch.linalg.norm(x_t_seq, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                z_t = z_t * valid_t
+                z_max_t = z_t.max(dim=1).values if z_t.ndim == 3 else z_t
+
+                if nullspace_stabilize:
+                    pol_w_m = new_tensors.get(f"{prefix}sae_policy_weights")
+                    feat_w_m = new_tensors.get(f"{prefix}sae_feature_weights")
+                    if pol_w_m is not None and f"{prefix}gauge_thresholds" in new_tensors:
+                        sc_tgt = z_max_t @ pol_w_m.T  # [B, M]
+                        q_floor = torch.quantile(sc_tgt, 0.99, dim=0) * 1.03 + 1e-4
+                        new_tensors[f"{prefix}gauge_thresholds"] = torch.maximum(
+                            new_tensors[f"{prefix}gauge_thresholds"],
+                            q_floor.to(dtype=torch.float32),
+                        ).contiguous()
+                    elif feat_w_m is not None and f"{prefix}sensor_threshold" in new_tensors:
+                        sc_tgt = z_max_t @ feat_w_m.reshape(-1)
+                        q_floor = float(torch.quantile(sc_tgt, 0.99).item()) * 1.03 + 1e-4
+                        old_th = float(new_tensors[f"{prefix}sensor_threshold"].reshape(-1)[0].item())
+                        new_tensors[f"{prefix}sensor_threshold"] = torch.tensor([max(old_th, q_floor)], dtype=torch.float32)
+            else:
                 if f"{prefix}gauge_sensors" in new_tensors and f"{prefix}gauge_thresholds" in new_tensors:
                     s_old = ver.tensors[f"{prefix}gauge_sensors"].detach().cpu().to(torch.float32)
                     s_new = new_tensors[f"{prefix}gauge_sensors"]
                     delta_t = (tgt_u @ s_new.T).mean(dim=0) - (src_u @ s_old.T).mean(dim=0)
-                    new_tensors[f"{prefix}gauge_thresholds"] = (
-                        new_tensors[f"{prefix}gauge_thresholds"] + delta_t
-                    ).contiguous()
+                    shifted_thr = new_tensors[f"{prefix}gauge_thresholds"] + delta_t
+                    if nullspace_stabilize or gate_mode_m == "hard_deadband":
+                        sc_tgt_all = tgt_u_all @ s_new.T
+                        q_floor = torch.quantile(sc_tgt_all, 0.995, dim=0) * 1.03 + 1e-4
+                        shifted_thr = torch.maximum(shifted_thr, q_floor.to(dtype=torch.float32))
+                    new_tensors[f"{prefix}gauge_thresholds"] = shifted_thr.contiguous()
                 if f"{prefix}cond_vec" in new_tensors and f"{prefix}sensor_threshold" in new_tensors:
                     c_old = ver.tensors[f"{prefix}cond_vec"].detach().cpu().to(torch.float32)
                     c_new = new_tensors[f"{prefix}cond_vec"]
                     delta_c = (tgt_u @ c_new).mean() - (src_u @ c_old).mean()
-                    new_tensors[f"{prefix}sensor_threshold"] = (
-                        new_tensors[f"{prefix}sensor_threshold"] + delta_c
-                    ).contiguous()
+                    shifted_c = new_tensors[f"{prefix}sensor_threshold"] + delta_c
+                    if nullspace_stabilize or gate_mode_m == "hard_deadband":
+                        sc_c_all = tgt_u_all @ c_new
+                        q_floor_c = float(torch.quantile(sc_c_all, 0.995).item()) * 1.03 + 1e-4
+                        shifted_c = torch.maximum(shifted_c, torch.tensor([q_floor_c], dtype=torch.float32))
+                    new_tensors[f"{prefix}sensor_threshold"] = shifted_c.contiguous()
 
         l_key = str(l_idx)
         if l_key in b_energy:

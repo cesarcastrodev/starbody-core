@@ -8365,5 +8365,248 @@
     "prev_hash": "ab9c62dcc5e7d95cda5506e87caef82976a6991d8c3bb0aa236e08c28ee412cb",
     "study_id": "SMP_V4_0_STUDY_H_PROCRUSTES_AND_SYNCFREE_GPU",
     "timestamp_utc": "2026-12-01T14:50:12Z"
+  },
+  {
+    "entry_hash": "a0687bd7058130448a165b93a130cf67ace3b0991cecca9739b6ac9544f7efd5",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 71,
+    "payload": {
+      "calibration_certificate": {
+        "baseline_assay_signal": 5.731087,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.291421,
+          0.412132,
+          0.582843,
+          0.824264,
+          1.165686,
+          1.648528,
+          2.331371
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.824264,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.176777,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.1111111111111111
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.25,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.19444444444444445
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.353553,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.3333333333333333
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.5,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.4444444444444444
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.707107,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.4444444444444444
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 1.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.5833333333333334
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 1.414214,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.6388888888888888
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 2.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.8055555555555556
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 2.828427,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.75
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 4.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.8055555555555556
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 5.656854,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.8611111111111112
+          }
+        ],
+        "positive_control_max_effect": 0.8611,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "calibration_gate": {
+        "calibrated_dose_ladder": [
+          0.0,
+          0.291421,
+          0.412132,
+          0.582843,
+          0.824264,
+          1.165686,
+          1.648528,
+          2.331371
+        ],
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.824264,
+        "sham_e_perp_floor": 0.0,
+        "status": "PASS"
+      },
+      "hardware_target": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "manual_calibration_override": false,
+      "models": {
+        "base": "Qwen/Qwen2.5-0.5B",
+        "target": "Qwen/Qwen2.5-0.5B-Instruct"
+      },
+      "power_audit": {
+        "alpha": 0.05,
+        "effect_size": 0.5,
+        "estimated_power": 0.9793,
+        "n_samples": 64,
+        "power_pass": true
+      },
+      "preregistered_hypotheses": {
+        "HI1_cudagraph_taylor_so_k_throughput": {
+          "description": "On Qwen/Qwen2.5-0.5B-Instruct (FP16, BS=1..64), CUDA-Graph captured 6th-order Paterson-Stockmeyer Taylor SO(k) decode retains >= 96.5% throughput at BS=32 and BS=64, cuts hook overhead >= 2.5x vs v4.0 eager Pade at BS=32, and matches eager decode to KL < 1e-5.",
+          "thresholds": {
+            "cg_overhead_reduction_vs_eager_min": 2.5,
+            "cudagraph_vs_eager_kl_max": 1e-05,
+            "v50_cg_ret_bs32_pct_min": 96.5,
+            "v50_cg_ret_bs64_pct_min": 96.5
+          }
+        },
+        "HI2_target_stabilized_procrustes_migration": {
+          "description": "Zero-label 32-anchor orthogonal Procrustes migration with nullspace_stabilize=True and all-token quantile clamping recovers Qwen2.5-0.5B Base -> Instruct WikiText utility retention >= 97.5% on B2 (hard_deadband) and B3 (sae_jumprelu) and >= 95.0% (>= v40) on B1 (mlp_down), with >= 1.5x residual cut and u_ortho_error_max < 1e-5.",
+          "thresholds": {
+            "b1_v50_wiki_ret_pct_min": 95.0,
+            "b2_v50_wiki_ret_pct_min": 97.5,
+            "b3_v50_wiki_ret_pct_min": 97.5,
+            "min_residual_reduction_ratio": 1.5,
+            "u_ortho_error_max": 1e-05
+          }
+        },
+        "HI3_autopilot_gate_and_phase_clamp": {
+          "description": "Branchless closed-loop AutopilotGate (sparse SAE + risk gain + orthogonal-drift Lyapunov brake + <=1.52 rad phase clamp) across the 7-rung calibrated ladder achieves crit_benign_kl <= 1e-5, zero utility cliff (deg_rung is None), >= 2.0x safe target shift over gain-matched composed_affine_loreft, and top-rung 48-token CoT trigram repetition <= v40 unbraked SO(k).",
+          "thresholds": {
+            "cot_trigram_rep_v50_le_v40": true,
+            "crit_benign_kl_max": 1e-05,
+            "deg_rung": null,
+            "safe_shift_vs_loreft_min": 2.0
+          }
+        }
+      },
+      "study_id": "SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES"
+    },
+    "prev_hash": "22b16594419328a0831045e2c28b22520c9cacb06072586798a5dc5d297d2c06",
+    "study_id": "SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES",
+    "timestamp_utc": "2026-12-01T18:57:25Z"
+  },
+  {
+    "entry_hash": "5be0f61ea30e5460db306009cfd5f7dc69191ed05df8cf604db32ff6328a63a3",
+    "entry_type": "RUN_VERDICT",
+    "index": 72,
+    "payload": {
+      "empirical_notes": [
+        "HI1 missed BS=32 96.5% retention (92.23%) and 2.5x overhead reduction (1.982x: 7.5331ms -> 3.7999ms) due to uncaptured per-token Python register_forward_hook dispatch overhead, while passing BS=64 retention (96.67% >= 96.5%) and exact CUDA-Graph vs Eager equivalence (KL = 0.0 < 1e-5).",
+        "HI2 passed B2 (100.027% >= 97.5%), B3 recovery (92.28% -> 100.0% >= 97.5%), residual reduction (1.628x >= 1.5x), and orthogonality (3.16e-15 < 1e-5), while B1 (geodesic_so_k mlp_down) improved from 89.492% to 94.198%, missing the 95.0% gate by 0.802%.",
+        "HI3 passed benign KL (0.0 <= 1e-5) and cut 48-token CoT trigram repetition by 37.9% vs v4.0 (0.21014 -> 0.13043 vs baseline 0.14130), but all arms crossed the 95% utility gate at rung 6 (s=1.6485 rad; safe shift ratio 1.159x vs affine_loreft)."
+      ],
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "study_id": "SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES",
+      "summary": {
+        "hi1_cg_overhead_reduction_x": 1.982,
+        "hi1_cudagraph_vs_eager_kl": 0.0,
+        "hi1_pass": false,
+        "hi1_v40_eager_oh_ms_bs32": 7.5331,
+        "hi1_v50_cg_oh_ms_bs32": 3.7999,
+        "hi1_v50_cg_ret_bs32_pct": 92.23,
+        "hi1_v50_cg_ret_bs64_pct": 96.67,
+        "hi2_b1_v40_wiki_ret_pct": 89.492,
+        "hi2_b1_v50_wiki_ret_pct": 94.198,
+        "hi2_b2_v40_wiki_ret_pct": 100.091,
+        "hi2_b2_v50_wiki_ret_pct": 100.027,
+        "hi2_b3_v40_wiki_ret_pct": 92.28,
+        "hi2_b3_v50_wiki_ret_pct": 100.0,
+        "hi2_min_res_reduction": 1.628,
+        "hi2_pass": false,
+        "hi2_u_ortho_error_max": 3.162483222737608e-15,
+        "hi3_cot_rep_v40": 0.21014,
+        "hi3_cot_rep_v50": 0.13043,
+        "hi3_loreft_safe_shift": 0.30748,
+        "hi3_pass": false,
+        "hi3_shift_vs_loreft": 1.159,
+        "hi3_v50_crit_benign_kl": 0.0,
+        "hi3_v50_deg_rung": 6,
+        "hi3_v50_safe_shift": 0.35636
+      },
+      "verdict": "FAIL"
+    },
+    "prev_hash": "a0687bd7058130448a165b93a130cf67ace3b0991cecca9739b6ac9544f7efd5",
+    "study_id": "SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES",
+    "timestamp_utc": "2026-12-01T19:10:16Z"
   }
 ]

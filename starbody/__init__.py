@@ -9,11 +9,23 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
+__version__ = "5.0.0"
+
 from starbody.adapters import (
     AgentProxyAdapter,
     BaseModelAdapter,
     HuggingFaceAdapter,
     is_quantized_or_dispatched,
+)
+from starbody.autopilot import (
+    AutopilotConfig,
+    attach_autopilot_calibration,
+    trace_autopilot_generation,
+)
+from starbody.cudagraph import (
+    CudaGraphSelectiveHookRunner,
+    clamp_skew_spectral_angle,
+    taylor_so_k_exp,
 )
 from starbody.assimilate import (
     AssimilationReport,
@@ -184,5 +196,11 @@ __all__ = [
     "resolve_hf_hub_cache_dir",
     "run_lm_eval_benchmark",
     "select_default_device",
+    "taylor_so_k_exp",
+    "trace_autopilot_generation",
     "verify_cartridge",
+    "AutopilotConfig",
+    "CudaGraphSelectiveHookRunner",
+    "attach_autopilot_calibration",
+    "clamp_skew_spectral_angle",
 ]

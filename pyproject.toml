@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "starbody-core"
-version = "4.0.1"
-description = "Synergetic Manifold Pharmacology (SMP v4.0): Branchless Pade [2/2] Sync-Free SO(k) Kernels, Zero-Label Procrustes Migration, Pruned JumpReLU SAE Gauge Routing (from_sae), Order-Invariant Lie Composition, Exact mlp_down Assimilation & Signed Cartridges"
+version = "5.0.0"
+description = "Synergetic Manifold Pharmacology (SMP v5.0): CUDA-Graph Paterson-Stockmeyer Taylor SO(k) Kernels, Autonomous Manifold Autopilot (AutopilotGate), Target-Stabilized Zero-Label Procrustes Migration, Pruned JumpReLU SAE Routing (from_sae), Order-Invariant Lie Composition, Exact mlp_down Assimilation & Signed Cartridges"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

@@ -23,6 +23,7 @@ import torch.nn as nn
 
 from smp_core import float64_device, to_float64_safe
 from starbody.adapters import BaseModelAdapter, _unwrap_peft_or_wrapper
+from starbody.cudagraph import CudaGraphSelectiveHookRunner, clamp_skew_spectral_angle, taylor_so_k_exp
 from starbody.interventions import (
     _VALID_POSITION_MODES,
     AttachedController,
@@ -52,6 +53,7 @@ BUILTIN_SHORTHANDS: Tuple[str, ...] = (
     "selective_gauge_so_k",
     "hard_gauge_so_k",
     "sae_gauge_so_k",
+    "autopilot_so_k",
     "cast_so_k",
     "pid_so_k",
     "householder",
@@ -294,6 +296,19 @@ class ControllerSpec:
                 operator="selective_gauge_so_k",
                 normalize_by_layers=True,
                 custom_params={"gate_mode": "sae_jumprelu"},
+            )
+        if key in ("autopilot_so_k", "autopilot"):
+            return cls(
+                operator="selective_gauge_so_k",
+                normalize_by_layers=True,
+                custom_params={
+                    "gate_mode": "sae_jumprelu",
+                    "autopilot": True,
+                    "sync_free": True,
+                    "cudagraph_decode": True,
+                    "phase_clamp": True,
+                    "record_gate_telemetry": False,
+                },
             )
         if key in ("cast_so_k", "cast"):
             return cls(operator="geodesic_so_k", normalize_by_layers=True, cast_gate=CASTGate())
@@ -673,6 +688,7 @@ class ControllerPipelineKnob(InterventionKnob):
         prefix_state: Dict[int, Dict[str, torch.Tensor]] = {}
         sae_prefix_state: Dict[int, torch.Tensor] = {}
         shared_sae_gates: Dict[str, Any] = {}
+        cg_runner = CudaGraphSelectiveHookRunner()
 
         def _stage(tag: str, src: torch.Tensor, l_idx: int, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
             key = (tag, l_idx, dev, out_dtype)
@@ -794,12 +810,58 @@ class ControllerPipelineKnob(InterventionKnob):
                 sh_src = s_raw.reshape(1) if s_raw is not None else torch.tensor([def_sh], dtype=torch.float32)
                 ramp_src = r_raw.reshape(1) if r_raw is not None else torch.tensor([def_ramp], dtype=torch.float32)
 
-            thr_f32 = _stage("gauge_thresholds", thr_src, l_idx, x_slice.device, torch.float32).reshape(-1)
-            sh_f32 = _stage("gauge_sharpness", sh_src, l_idx, x_slice.device, torch.float32).reshape(-1)
-            ramp_f32 = _stage("gauge_ramps", ramp_src, l_idx, x_slice.device, torch.float32).reshape(-1).clamp(min=1e-6)
+            thr_f32 = _stage("gauge_thresholds_1d", thr_src.reshape(-1), l_idx, x_slice.device, torch.float32)
+            sh_f32 = _stage("gauge_sharpness_1d", sh_src.reshape(-1), l_idx, x_slice.device, torch.float32)
+            ramp_f32 = _stage("gauge_ramps_1d", ramp_src.reshape(-1).clamp(min=1e-6), l_idx, x_slice.device, torch.float32)
 
             sae_w_raw = self._aux_for_layer(l_idx, "sae_w_enc")
             gates: Optional[torch.Tensor] = None
+            b_size_cur = int(x_slice.shape[0])
+            is_scalar_base = isinstance(base_cur_s, (int, float)) or (
+                isinstance(base_cur_s, torch.Tensor) and base_cur_s.ndim == 0
+            )
+            autopilot_on = bool(self.spec.custom_params.get("autopilot", False))
+            phase_clamp_on = autopilot_on or bool(self.spec.custom_params.get("phase_clamp", False))
+            use_cudagraph = (
+                bool(self.spec.custom_params.get("cudagraph_decode", False))
+                and x_slice.is_cuda
+                and x_slice.ndim == 3
+                and int(x_slice.shape[1]) == 1
+                and not torch.is_grad_enabled()
+                and is_scalar_base
+                and cast_gate_t is None
+            )
+
+            # Stage Autopilot closed-loop tensors on device cleanly if present
+            r_vec_raw = self._aux_for_layer(l_idx, "autopilot_risk_vec")
+            b_mu_raw = self._aux_for_layer(l_idx, "autopilot_benign_mean")
+            c_bas_raw = self._aux_for_layer(l_idx, "autopilot_canary_basis")
+            c_scl_raw = self._aux_for_layer(l_idx, "autopilot_canary_scale")
+            r_vec_32 = _stage("autopilot_risk_vec", r_vec_raw, l_idx, x_slice.device, torch.float32) if (autopilot_on and r_vec_raw is not None) else None
+            b_mu_32 = _stage("autopilot_benign_mean", b_mu_raw, l_idx, x_slice.device, torch.float32) if (autopilot_on and b_mu_raw is not None) else None
+            c_bas_32 = _stage("autopilot_canary_basis", c_bas_raw, l_idx, x_slice.device, torch.float32) if (autopilot_on and c_bas_raw is not None) else None
+            c_scl_32 = _stage("autopilot_canary_scale_pos", c_scl_raw.reshape(1).clamp(min=1e-6), l_idx, x_slice.device, torch.float32) if (autopilot_on and c_scl_raw is not None) else None
+
+            ap_risk_gain = float(self.spec.custom_params.get("autopilot_risk_gain", 1.65))
+            ap_risk_sharp = float(self.spec.custom_params.get("autopilot_risk_sharpness", 4.0))
+            ap_risk_thr = float(self.spec.custom_params.get("autopilot_risk_threshold", 0.0))
+            ap_lyap_lam = float(self.spec.custom_params.get("autopilot_lyapunov_lambda", 1.5))
+            ap_lyap_bgt = float(self.spec.custom_params.get("autopilot_lyapunov_budget", 0.50))
+            ap_max_ang = float(self.spec.custom_params.get("autopilot_max_angle", 1.52))
+
+            def _apply_ap_mod(x_flat_32: torch.Tensor, coeff_mat: torch.Tensor) -> torch.Tensor:
+                out_c = coeff_mat
+                if autopilot_on and b_mu_32 is not None:
+                    dx = x_flat_32 - b_mu_32
+                    if r_vec_32 is not None:
+                        rm = 1.0 + (ap_risk_gain - 1.0) * torch.sigmoid(ap_risk_sharp * ((dx @ r_vec_32) - ap_risk_thr))
+                        out_c = out_c * rm.unsqueeze(-1)
+                    if c_bas_32 is not None and c_scl_32 is not None:
+                        er = torch.sum((dx @ c_bas_32) ** 2, dim=-1) / c_scl_32
+                        lb = torch.exp(-ap_lyap_lam * torch.relu(er - ap_lyap_bgt))
+                        out_c = out_c * lb.unsqueeze(-1)
+                return out_c
+
             if gate_mode in ("sae_jumprelu", "sae_relu") and sae_w_raw is not None:
                 w_enc_32 = _stage("sae_w_enc", sae_w_raw, l_idx, x_slice.device, torch.float32)
                 b_enc_raw = self._aux_for_layer(l_idx, "sae_b_enc")
@@ -815,7 +877,52 @@ class ControllerPipelineKnob(InterventionKnob):
                 elif feat_w_raw is not None:
                     pol_w_32 = _stage("sae_feature_weights", feat_w_raw.reshape(1, -1), l_idx, x_slice.device, torch.float32)
                 else:
-                    pol_w_32 = torch.full((n_pol, w_enc_32.shape[1]), 1.0 / max(1, int(w_enc_32.shape[1])), device=x_slice.device, dtype=torch.float32)
+                    pol_w_32 = _stage("sae_default_pol_w", torch.full((n_pol, w_enc_32.shape[1]), 1.0 / max(1, int(w_enc_32.shape[1])), dtype=torch.float32), l_idx, x_slice.device, torch.float32)
+
+                if use_cudagraph:
+                    s_base_val = float(base_cur_s.item()) if isinstance(base_cur_s, torch.Tensor) else float(base_cur_s)
+                    gens_32 = _stage("gauge_generators_f32", gens_src, l_idx, x_slice.device, torch.float32)
+                    u_mat_cg = _stage("u_parallel_cg", u_mat, l_idx, x_slice.device, x_slice.dtype)
+                    k_eff = int(u_mat_cg.shape[1])
+                    eye_k = _stage("eye_k_f32", torch.eye(k_eff, dtype=torch.float32), l_idx, x_slice.device, torch.float32)
+                    g_buf_key = ("gates_buf", b_size_cur, str(x_slice.device))
+                    if g_buf_key not in shared_sae_gates:
+                        shared_sae_gates[g_buf_key] = torch.zeros((b_size_cur, n_pol), dtype=torch.float32, device=x_slice.device)
+                    gates_static_buf = shared_sae_gates[g_buf_key]
+                    st_tmpl = torch.zeros((b_size_cur, int(w_enc_32.shape[1])), dtype=torch.float32, device=x_slice.device)
+
+                    def _cg_sae_step(x_b: torch.Tensor, d_b: torch.Tensor, s_b: Optional[torch.Tensor]) -> torch.Tensor:
+                        assert s_b is not None
+                        xf = x_b[:, 0, :].to(torch.float32)
+                        xin = (xf - b_dec_32) if b_dec_32 is not None else xf
+                        pre_s = xin @ w_enc_32 + b_enc_32
+                        if j_thr_32 is not None:
+                            z_st = torch.where((pre_s > j_thr_32) & (pre_s > 0.0), pre_s, torch.zeros_like(pre_s))
+                        else:
+                            z_st = torch.relu(pre_s)
+                        torch.maximum(s_b, z_st, out=s_b)
+                        sc = s_b @ pol_w_32.T
+                        g_cur = torch.clamp(torch.relu(sc - thr_f32) / ramp_f32, 0.0, 1.0)
+                        gates_static_buf.copy_(g_cur)
+                        coeff = _apply_ap_mod(xf, g_cur * (d_b * l_weight))
+                        om = torch.einsum("nm,mij->nij", coeff, gens_32)
+                        if phase_clamp_on:
+                            om = clamp_skew_spectral_angle(om, ap_max_ang)
+                        rot = taylor_so_k_exp(om, squarings=5, eye_k=eye_k)
+                        dr = (rot - eye_k).to(dtype=x_b.dtype)
+                        c_orig = x_b @ u_mat_cg
+                        c_lat = c_orig.reshape(-1, k_eff)
+                        dc = torch.bmm(c_lat.unsqueeze(1), dr.transpose(1, 2)).squeeze(1).reshape_as(c_orig)
+                        return x_b + (dc @ u_mat_cg.T)
+
+                    return cg_runner.run_step(
+                        l_idx,
+                        x_slice,
+                        s_base_val,
+                        _cg_sae_step,
+                        tag="sae_anchor",
+                        state_template=st_tmpl,
+                    )
 
                 x_f32 = x_slice.to(torch.float32)
                 x_in = (x_f32 - b_dec_32) if b_dec_32 is not None else x_f32
@@ -840,6 +947,8 @@ class ControllerPipelineKnob(InterventionKnob):
                     if x_slice.ndim == 3 and x_slice.shape[1] > 1:
                         z_cmax = torch.cummax(z, dim=1).values
                         sae_prefix_state[l_idx] = z_cmax[:, -1, :].detach()
+                        if x_slice.is_cuda:
+                            cg_runner.mark_prefill(l_idx, b_size_cur, "sae_anchor", sae_prefix_state[l_idx])
                     else:
                         z_cmax = z
 
@@ -847,6 +956,39 @@ class ControllerPipelineKnob(InterventionKnob):
                 gates = torch.clamp(torch.relu(scores - thr_f32) / ramp_f32, 0.0, 1.0)
                 shared_sae_gates["gates"] = gates
                 shared_sae_gates["shape"] = x_slice.shape[:-1]
+            elif (
+                use_cudagraph
+                and gate_mode in ("sae_jumprelu", "sae_relu")
+                and ("gates_buf", b_size_cur, str(x_slice.device)) in shared_sae_gates
+            ):
+                s_base_val = float(base_cur_s.item()) if isinstance(base_cur_s, torch.Tensor) else float(base_cur_s)
+                gens_32 = _stage("gauge_generators_f32", gens_src, l_idx, x_slice.device, torch.float32)
+                u_mat_cg = _stage("u_parallel_cg", u_mat, l_idx, x_slice.device, x_slice.dtype)
+                k_eff = int(u_mat_cg.shape[1])
+                eye_k = _stage("eye_k_f32", torch.eye(k_eff, dtype=torch.float32), l_idx, x_slice.device, torch.float32)
+                gates_static_buf = shared_sae_gates[("gates_buf", b_size_cur, str(x_slice.device))]
+
+                def _cg_sae_follower(x_b: torch.Tensor, d_b: torch.Tensor, _st: Optional[torch.Tensor]) -> torch.Tensor:
+                    xf = x_b[:, 0, :].to(torch.float32)
+                    coeff = _apply_ap_mod(xf, gates_static_buf * (d_b * l_weight))
+                    om = torch.einsum("nm,mij->nij", coeff, gens_32)
+                    if phase_clamp_on:
+                        om = clamp_skew_spectral_angle(om, ap_max_ang)
+                    rot = taylor_so_k_exp(om, squarings=5, eye_k=eye_k)
+                    dr = (rot - eye_k).to(dtype=x_b.dtype)
+                    c_orig = x_b @ u_mat_cg
+                    c_lat = c_orig.reshape(-1, k_eff)
+                    dc = torch.bmm(c_lat.unsqueeze(1), dr.transpose(1, 2)).squeeze(1).reshape_as(c_orig)
+                    return x_b + (dc @ u_mat_cg.T)
+
+                return cg_runner.run_step(
+                    l_idx,
+                    x_slice,
+                    s_base_val,
+                    _cg_sae_follower,
+                    tag="sae_follower",
+                    state_template=None,
+                )
             elif (
                 gate_mode in ("sae_jumprelu", "sae_relu")
                 and "gates" in shared_sae_gates
@@ -942,8 +1084,10 @@ class ControllerPipelineKnob(InterventionKnob):
                         d_flat = d_flat * cg_32.reshape(-1, 1)
                     coeff_32 = gates_flat_32 * d_flat
 
-                omega_32 = torch.einsum("nm,mij->nij", coeff_32, gens_32)
-                rot_32 = pade_so_k_exp(omega_32, squarings=4)
+                omega_32 = torch.einsum("nm,mij->nij", _apply_ap_mod(x_slice.reshape(-1, x_slice.shape[-1]).to(torch.float32), coeff_32), gens_32)
+                if phase_clamp_on:
+                    omega_32 = clamp_skew_spectral_angle(omega_32, ap_max_ang)
+                rot_32 = taylor_so_k_exp(omega_32, squarings=5, eye_k=eye_k)
                 delta_r = (rot_32 - eye_k).to(dtype=x_slice.dtype)
                 coeffs = x_slice @ u_mat
                 c_flat = coeffs.reshape(-1, k_eff)

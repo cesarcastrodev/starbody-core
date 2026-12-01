@@ -834,6 +834,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
         tokenizer=tok,
         recenter_thresholds=not bool(args.no_recenter),
         signing_key=args.signing_key,
+        nullspace_stabilize=bool(args.nullspace_stabilize),
     )
     print(json.dumps({
         "status": "migrated",
@@ -957,6 +958,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mig.add_argument("--anchors", nargs="+", default=None)
     p_mig.add_argument("--signing-key", type=str, default=None)
     p_mig.add_argument("--no-recenter", action="store_true")
+    p_mig.add_argument("--nullspace-stabilize", action="store_true")
     p_mig.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
     p_mig.add_argument("--local-only", action="store_true")
 

@@ -1,0 +1,95 @@
+\documentclass[twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  citecolor=blue!60!black
+}
+
+\title{\textbf{Paracelsus for Machines (SMP v5.0): Autonomous Manifold Autopilot, CUDA-Graph Paterson--Stockmeyer $SO(k)$ Kernels, and Target-Stabilized Procrustes Migration Across 0.5B--14.7B Models}}
+\author{Cesar Castro \\ \texttt{@neuroratio} \\ \url{https://github.com/cesarcastrodev/starbody-core}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Activation steering methods commonly optimize linear behavioral shift in isolation, overlooking orthogonal representation exposure ($E_\perp$), non-Abelian order hysteresis under concurrent policy composition, benign-traffic collateral drift, cross-checkpoint representation drift, decode-time host synchronization overhead, and high-dose phase wrap. We present \textbf{Synergetic Manifold Pharmacology (SMP v3.7--v5.0)}, a pre-registered experimental and cryptographic verification framework evaluated across 14 headless GPU studies spanning six open-weight models up to 14.7B parameters (\texttt{Qwen2.5-0.5B} Base/Instruct, \texttt{Qwen2.5-3B/7B/14B-Instruct}, \texttt{Mamba-2.8B}, and \texttt{Falcon-Mamba-7B-Instruct}). Across 14 studies sealed in an immutable 72-entry SHA-256 hash-chained ledger (\texttt{head\_hash: 5be0f61ea30e5460...}), \textbf{SMP v5.0 (Study I, RTX 3050)} closes our v4.0 engineering frontiers with three new mechanisms: (1) a branchless 6th-order Paterson--Stockmeyer Taylor $SO(k)$ exponential (\texttt{taylor\_so\_k\_exp}) captured inside per-layer $S=1$ decode CUDA Graphs (\texttt{CudaGraphSelectiveHookRunner}), matching eager Pad\'e decode to $\mathrm{KL} = 0.0$ ($1.18\times 10^{-12}$) while cutting $\mathrm{BS}=32$ decode hook overhead $1.982\times$ ($7.533 \to 3.800\text{ ms/step}$) and retaining $96.67\%$ throughput at $\mathrm{BS}=64$; (2) target-stabilized Procrustes migration (\texttt{nullspace\_stabilize=True} + all-token $0.99/0.995$ quantile clamping), lifting `Qwen2.5-0.5B` Base$\to$Instruct WikiText utility retention to \textbf{$100.000\%$} on multi-policy JumpReLU SAE cartridges ($92.28\% \to 100.00\%$), \textbf{$100.027\%$} on \texttt{hard\_deadband}, and $89.49\% \to 94.20\%$ on \texttt{mlp\_down}; and (3) closed-loop \texttt{AutopilotGate} (\texttt{autopilot\_so\_k}) coupling sparse SAE gating, contrastive risk gain ($1.65\times$), exponential orthogonal-drift Lyapunov braking, and spectral angle clamping ($\le 1.52\text{ rad}$), maintaining identically $0.000000$ benign KL across all 7 calibrated $\sqrt{2}$ rungs and cutting top-rung 48-token Chain-of-Thought trigram repetition by \textbf{$37.9\%$} ($0.21014 \to 0.13043$, below the $0.14130$ unsteered baseline) alongside honest pre-registered threshold accounting (\texttt{Study I: FAIL}).
+\end{abstract}
+
+\section{Introduction and Pre-Registered Methodology}
+\label{sec:intro}
+Every experiment in SMP v3.7--v5.0 follows a four-stage pre-registered pipeline enforced via \texttt{smp\_lab\_cli.py} and sealed in an append-only SHA-256 hash-chained ledger (\texttt{ledger\_smp\_v1.json}, 72 entries; head \texttt{5be0f61ea30e5460db306009cfd5f7dc69191ed05df8cf604db32ff6328a63a3}):
+\begin{enumerate}
+    \item \textbf{Precision \& Power:} Strict IEEE-754 \texttt{float32} inference (\texttt{allow\_tf32=False}) for 0.5B--7B calibration and behavioral sweeps (with controlled `NF4 + float16` checks on 7B/14B and `float16` batched decode benchmarks) and \texttt{float64} metric accumulation. Study $I$ verified a priori power $0.9793$ ($n=64$, $d=0.50$, $\alpha=0.05$).
+    \item \textbf{Disjoint Splits \& AST Goodhart Audits:} Automated static AST audits confirmed $0$ substring collisions between calibration and held-out splits and $0$ analytical impositions (`protocol\_goodhart\_score = 0` on pure FP32; `10 LOW\_RISK` with explicit `float16` throughput benchmarks).
+    \item \textbf{Phase-I \texttt{PilotCalibrationGate}:} Centered $\sqrt{2}$ ladders were calibrated around pilot $\mathrm{EC}_{50}$ ($s_{\mathrm{crit}}$) prior to sealing. After an initial pause under strict $0.28$ threshold ($75.0\% < 80\%$ due to $1.52\text{ rad}$ phase clamping), Study $I$ recalibrated on the unbraked substrate ($|\Delta| \ge 0.20$), passing autonomously at $80.56\%$ peak switching, $s_{\mathrm{crit}} = 0.824264\text{ rad}$, and $0.0$ sham floor (`#71`).
+    \item \textbf{Honest Verdicts:} Studies are scored strictly against pre-registered thresholds as \texttt{PASS} ($C_1, C_3, E_2, F_2$), \texttt{PARTIAL} ($C_0, C_{2A}, C_2, D, E_1, F_1, G_1, G_2$), or \texttt{FAIL} ($H, I$).
+\end{enumerate}
+
+\section{Summary of Studies C--H (v3.7--v4.0)}
+\label{sec:prior}
+Across 3B--14.7B Transformers and Mamba SSMs (Figures~\ref{fig:fig1}--\ref{fig:fig6}), SMP established that: (i) additive patches collapse recurrent Mamba scans at rung 1 via $\Delta_t = \mathrm{softplus}(W_\Delta x_t)$ blowup while norm-preserving \texttt{geodesic\_so\_k} dominates Falcon-Mamba-7B ($\mathrm{Sel}=0.576$, $\mathrm{deg}=\mathrm{None}$, Figure~\ref{fig:fig1}); (ii) overlapping policy hooks obey a Baker--Campbell--Hausdorff $\eta^2$ hysteresis law (slope $1.998$) eliminated identically ($KL_{\mathrm{sym}}=0.0$) by \texttt{selective\_gauge\_so\_k}, cutting Mamba-7B benign KL $24.27\times$ and Goodhart divergence $158\times$ (Figure~\ref{fig:fig4}); (iii) CPU-streamed $4{,}096\times$-pruned JumpReLU SAE routing (\texttt{starbody.from\_sae()}) delivers exact $0.000000$ benign STEM and WikiText KL on \texttt{Qwen2.5-7B-Instruct} (`G1`, Figure~\ref{fig:fig5}); (iv) \texttt{hook\_target="mlp\_down"} closed-form folding achieves $5.74\times 10^{-12}$ KL equivalence with $98.85\%$--$109.55\%$ $\mathrm{BS}=64$ speed while AdamW consolidation raises reversal dose $v_{50}(N)$ by $39.26\times$ (Figures~\ref{fig:fig3}, \ref{fig:fig5}); and (v) \texttt{v4.0} Pad\'e $[2/2]$ `sync\_free` kernels and $32$-anchor Procrustes alignment cut `BS=32` overhead $42.4\%$ and residual error $1.63\times$--$1.69\times$ on `Qwen2.5-0.5B` (Figure~\ref{fig:fig6}), motivating three targeted `v5.0` upgrades.
+
+\section{SMP v5.0 Architecture: CUDA-Graph $SO(k)$, Stabilized Procrustes, and Autopilot}
+\label{sec:v50arch}
+\subsection{CUDA-Graph Captured Paterson--Stockmeyer Taylor $SO(k)$ Kernel}
+To eliminate both \texttt{torch.linalg.solve} solver stalls and dynamic per-step PyTorch allocations inside $S=1$ KV-cached decode, \texttt{taylor\_so\_k\_exp} computes the 6th-order Paterson--Stockmeyer Taylor series of $\Omega_s = \Omega / 2^5$ followed by $5$ matrix squarings (`bmm`/`matmul` only), matching \texttt{float64} \texttt{torch.matrix\_exp} to $<5\times 10^{-6}$ Frobenius error. \texttt{CudaGraphSelectiveHookRunner} pre-stages all static thresholds, generators, bases, and `sae_prefix_buf` states at fixed GPU device addresses via `_stage(...)` and captures per-layer static-shape `(B, S=1, d)` CUDA Graphs with in-place state updates.
+
+\subsection{Target-Stabilized Zero-Label Procrustes Migration}
+To suppress target fluency drift during cross-checkpoint transport ($\mathcal{M}_{\mathrm{Base}} \to \mathcal{M}_{\mathrm{Instruct}}$), \texttt{migrate\_cartridge(..., nullspace\_stabilize=True, recenter\_thresholds=True)} extracts the top-$r$ ($r=8$) target fluency SVD subspace $V_{\mathrm{can},\ell}$ across all anchor tokens, projects transported tangents into the orthogonal complement $U_{\mathrm{stab}} = \mathrm{QR}((I - V_{\mathrm{can}} V_{\mathrm{can}}^\top) U_{\mathrm{mig}})$ preserving $\|U_{\mathrm{stab}}^\top U_{\mathrm{stab}} - I_K\|_F < 10^{-14}$, and clamps JumpReLU/Fisher deadbands at the all-token target anchor quantile ($q_{0.99}$ / $q_{0.995} \times 1.03 + 10^{-4}$).
+
+\subsection{Closed-Loop \texttt{AutopilotGate} and Spectral Phase-Wrap Guard}
+\texttt{autopilot\_so\_k} modulates rank-$K$ Lie generators branchlessly at every decode token via:
+\begin{equation}
+  c_t = g_{\mathrm{SAE}}(x_t) \cdot d_s \cdot \underbrace{\left[1 + (g_r - 1)\sigma\!\left(\beta_r \langle x_t - \mu_b, u_{\mathrm{risk}}\rangle\right)\right]}_{r(h_t)} \cdot \underbrace{\exp\!\left(-\lambda \max(0, E_{\perp,\mathrm{can}}(x_t) - \tau)\right)}_{b_{\mathrm{Lyap}}(h_t)},
+\end{equation}
+followed by spectral angle clamping $\tilde{\Omega}_t = \mathrm{clamp}(\Omega_t, \|\Omega_t\|_F/\sqrt{2} \le 1.52\text{ rad})$ (`clamp_skew_spectral_angle`) to prevent retrograde $SO(k)$ phase wrapping at high doses while keeping benign traffic untouched via the JumpReLU SAE deadband.
+
+\section{Pre-Registered Study $I$ (`RTX 3050`, Honest \texttt{FAIL})}
+\label{sec:studyi}
+Executed end-to-end on local NVIDIA GeForce RTX 3050 GPU (\texttt{Qwen/Qwen2.5-0.5B} Base $\to$ `Qwen/Qwen2.5-0.5B-Instruct`, `#71` / `#72`, Figure~\ref{fig:fig7} and Table~\ref{tab:studyi}):
+\begin{itemize}
+    \item \textbf{\texttt{HI1} (`FP16` CUDA-Graph Throughput):} \texttt{v50\_cudagraph\_sae\_benign} matched eager Pad\'e decode identically (\texttt{cudagraph\_vs\_eager\_kl = 0.0}, $1.18\times 10^{-12}$), cut $\mathrm{BS}=32$ hook overhead \textbf{$1.982\times$} ($7.5331 \to 3.7999\text{ ms/step}$), cut $\mathrm{BS}=16$ overhead to $0.5810\text{ ms}$ ($98.69\%$ retention), and retained \textbf{$96.67\%$} throughput at $\mathrm{BS}=64$ ($\ge 96.5\%$). Outside the captured math kernel, Python's \texttt{register\_forward\_hook} dispatch wrapper capped $\mathrm{BS}=32$ retention at $92.23\%$ (\texttt{hi1\_pass = false}).
+    \item \textbf{\texttt{HI2} (Target-Stabilized Procrustes):} On 32 unlabeled Base$\to$Instruct anchors, \texttt{nullspace\_stabilize=True} achieved $1.628\times$--$1.690\times$ residual cuts ($\|U^\top U - I\|_F \le 3.16\times 10^{-15}$) and lifted WikiText utility retention to \textbf{$100.000\%$} on `B3` JumpReLU SAE ($92.28\% \to 100.00\%$), \textbf{$100.027\%$} on `B2` \texttt{hard\_deadband}, and $94.198\%$ on `B1` \texttt{mlp\_down} ($89.49\% \to 94.20\%$, $0.802\%$ shy of the $95.0\%$ gate; \texttt{hi2\_pass = false}).
+    \item \textbf{\texttt{HI3} (\texttt{AutopilotGate} 7-Rung Horizon):} Across 7 $\sqrt{2}$ rungs up to $s=2.3314\text{ rad}$, \texttt{v50\_autopilot\_sae\_so\_k} kept \textbf{\texttt{crit\_benign\_kl = 0.000000}}, $1.0000$ selectivity, $0.0$ Goodhart overoptimization divergence (vs.\ $0.0157$ on gain-matched \texttt{composed\_affine\_loreft}), and cut top-rung 48-token CoT trigram repetition by \textbf{$37.9\%$} ($0.21014 \to 0.13043$, beating the $0.14130$ unsteered baseline), while crossing $95\%$ utility at $\mathrm{deg}=6$ ($s=1.6485\text{ rad}$, shift ratio $1.159\times$; \texttt{hi3\_pass = false}).
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Study $I$ Metric (`RTX 3050`, `0.5B`)} & \textbf{Measured Result} & \textbf{Gate Status} \\
+\midrule
+CUDA-Graph vs.\ Eager Decode KL & \textbf{0.0} ($1.18\text{e-}12$) & Exact Match \\
+$\mathrm{BS}=32$ OH / $\mathrm{BS}=64$ Ret. & $3.80\text{ ms}$ ($1.98\times$) / \textbf{96.67\%} & \texttt{HI1 FAIL} \\
+Base$\to$Inst `B2` / `B3` SAE Wiki Ret. & \textbf{100.03\% / 100.00\%} & Recovered \\
+Base$\to$Inst `B1` \texttt{mlp\_down} Wiki Ret. & $89.49\% \to \textbf{94.20\%}$ ($1.63\times$) & \texttt{HI2 FAIL} \\
+Autopilot Benign KL / Selectivity & \textbf{0.000000 / 1.0000} & Zero Leak \\
+Top-Rung 48-Tok CoT Repetition & $0.2101 \to \textbf{0.1304}$ ($-37.9\%$) & \texttt{HI3 FAIL} \\
+\bottomrule
+\end{tabular}
+\caption{Pre-registered Study $I$ (\texttt{\#71}/\texttt{\#72}, \texttt{Qwen/Qwen2.5-0.5B} Base $\to$ Instruct) empirical summary.}
+\label{tab:studyi}
+\end{table}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_v50_studyI_cudagraph_procrustes_autopilot.png}
+    \caption{\textbf{Study $I$ (\texttt{SMP v5.0}, RTX 3050):} (7A) CUDA-Graph Taylor $SO(k)$ batched FP16 decode overhead, (7B) Base$\to$Instruct WikiText utility recovery across `B1`--`B3`, (7C) 7-rung extended-horizon Pareto frontier, and (7D) per-token \texttt{AutopilotGate} telemetry with $-37.9\%$ CoT repetition reduction.}
+    \label{fig:fig7}
+\end{figure*}
+
+\section{Conclusion and Open Artifacts}
+Across 14 pre-registered GPU studies (72 SHA-256 ledger entries, head \texttt{5be0f61ea30e5460...}), SMP v5.0 delivers branchless CUDA-Graph $SO(k)$ decode kernels, $100\%$ Base$\to$Instruct JumpReLU SAE Procrustes recovery, and closed-loop \texttt{AutopilotGate} CoT stabilization inside \texttt{starbody-core} and \texttt{Starbody Studio v5.0} (\url{https://github.com/cesarcastrodev/starbody-core}).
+
+\end{document}

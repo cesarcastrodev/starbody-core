@@ -336,6 +336,36 @@ def compose_cartridges(
             mean_b = torch.stack(base_vecs, dim=0).mean(dim=0).to(torch.float32).contiguous()
             composed_tensors[f"layer_{l_idx}.baseline_mean"] = mean_b
 
+        # Preserve & orthogonalize Autopilot closed-loop tensors when present on sources
+        ap_risks = [
+            verified_sources[src_idx].tensors[f"layer_{l_idx}.autopilot_risk_vec"].detach().to(torch.float64)
+            for src_idx, _, _, _, _ in active
+            if f"layer_{l_idx}.autopilot_risk_vec" in verified_sources[src_idx].tensors
+        ]
+        if ap_risks:
+            r_sum = sum(ap_risks)
+            r_u = r_sum / torch.linalg.norm(r_sum).clamp(min=1e-12)
+            composed_tensors[f"layer_{l_idx}.autopilot_risk_vec"] = r_u.to(torch.float32).contiguous()
+        for src_idx, _, _, _, _ in active:
+            if f"layer_{l_idx}.autopilot_benign_mean" in verified_sources[src_idx].tensors:
+                composed_tensors[f"layer_{l_idx}.autopilot_benign_mean"] = (
+                    verified_sources[src_idx].tensors[f"layer_{l_idx}.autopilot_benign_mean"].detach().cpu().to(torch.float32).contiguous()
+                )
+                break
+        for src_idx, _, _, _, _ in active:
+            cb_raw = verified_sources[src_idx].tensors.get(f"layer_{l_idx}.autopilot_canary_basis")
+            cs_raw = verified_sources[src_idx].tensors.get(f"layer_{l_idx}.autopilot_canary_scale")
+            if cb_raw is not None:
+                cb64 = cb_raw.detach().to(device=q_64.device, dtype=torch.float64)
+                cb_orth = cb64 - q_64 @ (q_64.T @ cb64)
+                qc, rc = torch.linalg.qr(cb_orth, mode="reduced")
+                diag_ok = torch.abs(torch.diagonal(rc)) > 1e-8
+                cb_clean = qc[:, diag_ok] if bool(torch.any(diag_ok).item()) else qc[:, :1]
+                composed_tensors[f"layer_{l_idx}.autopilot_canary_basis"] = cb_clean.cpu().to(torch.float32).contiguous()
+                if cs_raw is not None:
+                    composed_tensors[f"layer_{l_idx}.autopilot_canary_scale"] = cs_raw.detach().cpu().to(torch.float32).contiguous()
+                break
+
         l_key = str(l_idx)
         src_energies: List[float] = []
         src_spreads: List[float] = []
@@ -412,6 +442,23 @@ def compose_cartridges(
             for v in verified_sources
         ):
             c_params["sync_free"] = True
+        for cp_key in (
+            "cudagraph_decode",
+            "autopilot",
+            "phase_clamp",
+            "autopilot_max_angle",
+            "autopilot_risk_gain",
+            "autopilot_risk_sharpness",
+            "autopilot_risk_threshold",
+            "autopilot_lyapunov_lambda",
+            "autopilot_lyapunov_budget",
+            "autopilot_canary_rank",
+        ):
+            for v in verified_sources:
+                src_cp = (v.manifest.get("controller_spec") or {}).get("custom_params") or {}
+                if cp_key in src_cp:
+                    c_params[cp_key] = src_cp[cp_key]
+                    break
         if sae_anchor_layer is not None:
             c_params["sae_anchor_layer"] = int(sae_anchor_layer)
         manifest["controller_spec"] = ControllerSpec(

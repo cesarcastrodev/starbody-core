@@ -77,7 +77,12 @@ from starbody.controllers import (
     causal_prefix_unit_mean,
     fit_domain_sensor_vectors,
     list_registered_controllers,
+    pade_so_k_exp,
     register_controller,
+)
+from starbody.migrate import (
+    MigrationReport,
+    migrate_cartridge,
 )
 from starbody.interventions import (
     AttachedController,
@@ -132,6 +137,7 @@ __all__ = [
     "LinearPatchKnob",
     "LoadedSAE",
     "LoRAAlphaKnob",
+    "MigrationReport",
     "PhaseSchedule",
     "QuantizationStepKnob",
     "SphericalSlerpKnob",
@@ -172,6 +178,8 @@ __all__ = [
     "load_ed25519_private_key",
     "load_ed25519_public_key",
     "load_sae_checkpoint",
+    "migrate_cartridge",
+    "pade_so_k_exp",
     "register_controller",
     "resolve_hf_hub_cache_dir",
     "run_lm_eval_benchmark",

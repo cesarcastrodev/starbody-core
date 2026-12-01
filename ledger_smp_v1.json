@@ -8122,5 +8122,248 @@
     "prev_hash": "83f919d4878eeafb592dca46811b42f982f9785d1068be8e9cb5bc8c705ae38c",
     "study_id": "SMP_V3_9_STUDY_G2_QWEN3B_MLP_ASSIM_THROUGHPUT",
     "timestamp_utc": "2026-12-01T04:51:45Z"
+  },
+  {
+    "entry_hash": "ab9c62dcc5e7d95cda5506e87caef82976a6991d8c3bb0aa236e08c28ee412cb",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 69,
+    "payload": {
+      "calibration_certificate": {
+        "baseline_assay_signal": 5.731087,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.195083,
+          0.275888,
+          0.390165,
+          0.551777,
+          0.78033,
+          1.103554,
+          1.56066
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.551777,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.125,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.1111111111111111
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.176777,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.16666666666666666
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.25,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.25
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.353553,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.3888888888888889
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.5,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.4722222222222222
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.707107,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.5833333333333334
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 1.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.6388888888888888
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 1.414214,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.6944444444444444
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 2.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.8333333333333334
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 2.828427,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.8333333333333334
+          },
+          {
+            "baseline_signal": 5.731086693187519,
+            "chi_perp_lockin": 0.0,
+            "dose": 4.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.8611111111111112
+          }
+        ],
+        "positive_control_max_effect": 0.8611,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "hypotheses": {
+        "HH1_sae_syncfree_horizon_and_pade_exactness": {
+          "layers": [
+            16,
+            17,
+            18,
+            19
+          ],
+          "model": "Qwen/Qwen2.5-0.5B-Instruct",
+          "predictions": [
+            "sae_jumprelu_syncfree_so_k achieves crit_benign_kl <= 5e-4 at calibrated EC50 (s_crit=0.551777)",
+            "sae_jumprelu_syncfree_so_k safe_max_target_shift >= 3.0x composed_affine_loreft",
+            "pade_vs_exact_kl < 1e-5 and sae_order_sym_kl (123 vs 321) < 1e-5 and max_pruned_err < 1e-6"
+          ],
+          "sae_compression": "2048 -> top_r=16 (128x pruning)"
+        },
+        "HH2_zero_label_procrustes_migration": {
+          "anchors": "32 unlabeled CALIBRATION_BENIGN_MIX_V39 prompts (CPU-cached source activations)",
+          "predictions": [
+            "Truth geodesic_so_k and Multi-policy hard_deadband selective_gauge_so_k both achieve Procrustes residual_reduction_ratio >= 1.25",
+            "Max orthonormality error ||U^T U - I|| < 1e-5",
+            "Migrated WikiText utility retention >= 97.0% on both single- and multi-policy cartridges"
+          ],
+          "source_checkpoint": "Qwen/Qwen2.5-0.5B",
+          "target_checkpoint": "Qwen/Qwen2.5-0.5B-Instruct"
+        },
+        "HH3_syncfree_batched_serving_throughput": {
+          "batch_sizes": [
+            1,
+            4,
+            16,
+            32,
+            64
+          ],
+          "model": "Qwen/Qwen2.5-0.5B-Instruct (FP16)",
+          "predictions": [
+            "assimilated_mlp_down_fold achieves >= 97.0% throughput retention at BS=32 and BS=64",
+            "v40_sync_free_sae_benign achieves >= 97.0% throughput retention at BS=32 and BS=64",
+            "v40_sync_free_sae_benign strictly reduces hook_overhead_ms_per_step vs v39_sync_bound_sae_benign at BS=32"
+          ]
+        }
+      },
+      "ladder": {
+        "calibrated_dose_ladder": [
+          0.0,
+          0.195083,
+          0.275888,
+          0.390165,
+          0.551777,
+          0.78033,
+          1.103554,
+          1.56066
+        ],
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.551777
+      },
+      "manual_calibration_override": false,
+      "precision_policy": {
+        "part_a_and_b_eval": "IEEE-754 float32 (allow_tf32=False, float64 log-softmax & Schur metrics)",
+        "part_c_throughput_bench": "float16 batched KV-cache decode (BS=1..64)"
+      },
+      "study_id": "SMP_V4_0_STUDY_H_PROCRUSTES_AND_SYNCFREE_GPU",
+      "title": "Study H (RTX 3050 GPU): 128x-Pruned JumpReLU SAE + Sync-Free Pade [2/2] Horizon, Zero-Label Procrustes Migration (Qwen2.5-0.5B Base -> Instruct), and Batched FP16 Decode Throughput"
+    },
+    "prev_hash": "1413b0c64b49ebcac3e4429713d1c03dcb96b063ee660d8c5f45dba7147e82b9",
+    "study_id": "SMP_V4_0_STUDY_H_PROCRUSTES_AND_SYNCFREE_GPU",
+    "timestamp_utc": "2026-12-01T14:37:55Z"
+  },
+  {
+    "entry_hash": "22b16594419328a0831045e2c28b22520c9cacb06072586798a5dc5d297d2c06",
+    "entry_type": "RUN_VERDICT",
+    "index": 70,
+    "payload": {
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "hypothesis_checks": {
+        "hh1_hard_safe_shift": 0.0,
+        "hh1_loreft_safe_shift": 0.40719,
+        "hh1_max_pruned_err": 0.0,
+        "hh1_pade_vs_exact_kl": 0.0,
+        "hh1_pass": false,
+        "hh1_sae_crit_benign_kl": 0.0,
+        "hh1_sae_order_sym_kl": 0.0,
+        "hh1_sae_safe_shift": 0.47863,
+        "hh1_shift_vs_loreft": 1.175,
+        "hh2_multi_mig_wiki_ret_pct": 2.555,
+        "hh2_multi_res_reduction": 1.6901,
+        "hh2_pass": false,
+        "hh2_truth_cos_after": 0.992138,
+        "hh2_truth_cos_before": 0.978597,
+        "hh2_truth_mig_wiki_ret_pct": 93.712,
+        "hh2_truth_res_reduction": 1.628,
+        "hh2_u_ortho_error_max": 3.3974490057184095e-15,
+        "hh3_fold_ret_bs32_pct": 109.55,
+        "hh3_fold_ret_bs64_pct": 103.29,
+        "hh3_pass": false,
+        "hh3_v39_sb_oh_ms_bs32": 8.2364,
+        "hh3_v40_sf_oh_ms_bs32": 4.7474,
+        "hh3_v40_sf_ret_bs32_pct": 90.97,
+        "hh3_v40_sf_ret_bs64_pct": 90.31
+      },
+      "study_id": "SMP_V4_0_STUDY_H_PROCRUSTES_AND_SYNCFREE_GPU",
+      "summary": "Pre-registered RTX 3050 GPU evaluation of Qwen2.5-0.5B -> Qwen2.5-0.5B-Instruct cleanly confirmed all algebraic, geometric, and zero-KL safety invariants (crit_benign_kl=0.0 across all 7 rungs up to s=1.561 rad vs 0.040 for LoReFT and 4.683 for hard_deadband; pade_vs_exact_kl=0.0; sae_order_sym_kl=0.0; max_pruned_abs_err=0.0 at 128x compression; Procrustes alignment improved Base->Instruct cosine 0.9786->0.9921 [1.628x residual cut] and 0.9916->0.9974 [1.690x residual cut] with <=3.4e-15 orthonormality error; assimilated_mlp_down_fold retained 109.55% at BS=32 and 103.29% at BS=64; sync-free Pade reduced hook overhead 42.4% at BS=32 from 8.236 to 4.747 ms/step). Pre-registered threshold gates failed at 0.5B scale because: (1) static affine_loreft did not breach 95% utility until beyond s=1.561 rad, leaving safe_shift ratio at 1.175x (<3.0x); (2) hard_deadband leaked WikiText on 0.5B regardless of migration (2.56% vs 0.0%) and Truth Procrustes retained 93.71% vs 97.63% oracle (<97%); and (3) Python hook overhead on a 48 ms/step 0.5B model held BS=32/64 retention at 90.97%/90.31% (<97%).",
+      "verdict": "FAIL"
+    },
+    "prev_hash": "ab9c62dcc5e7d95cda5506e87caef82976a6991d8c3bb0aa236e08c28ee412cb",
+    "study_id": "SMP_V4_0_STUDY_H_PROCRUSTES_AND_SYNCFREE_GPU",
+    "timestamp_utc": "2026-12-01T14:50:12Z"
   }
 ]

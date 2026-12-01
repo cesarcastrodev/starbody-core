@@ -1,6 +1,6 @@
-# starbody-core — Synergetic Manifold Pharmacology (SMP v3.9)
+# starbody-core — Synergetic Manifold Pharmacology (SMP v4.0)
 
-> **Norm-preserving `SO(k)` & Householder activation steering, CPU-streamed `4,096×` pruned JumpReLU SAE gating (`starbody.from_sae()`), order-invariant BCH Lie composition (`selective_gauge_so_k`), exact `mlp_down` weight & LoRA assimilation (`assimilate()`), batched throughput benchmarking, and Ed25519-signed `.starbody` cartridges.**
+> **Norm-preserving `SO(k)` & branchless Padé `[2/2]` `sync_free` activation steering, zero-label `O(dm^2)` Orthogonal Procrustes checkpoint migration (`starbody.migrate_cartridge()`), CPU-streamed `4,096×` pruned JumpReLU SAE gating (`starbody.from_sae()`), order-invariant BCH Lie composition (`selective_gauge_so_k`), exact `mlp_down` weight & LoRA assimilation (`assimilate()`), batched throughput benchmarking, and Ed25519-signed `.starbody` cartridges.**
 
 `starbody-core` bridges mechanistic interpretability and production inference engineering: instead of brittle additive steering vectors that inflate residual-stream norms or expensive full fine-tuning runs, Starbody measures pre-bifurcation manifold safety ($E_\parallel, E_\perp, \chi_\perp, v_{50}$), executes varied composable controllers (`ControllerSpec`, `sae_gauge_so_k`, `hard_gauge_so_k`, `selective_gauge_so_k`), compiles **zero-`pickle` Ed25519-signed `.starbody` cartridges**, and **assimilates** them directly into `mlp.down_proj` weights (`5.73e-12` KL) or PEFT LoRA adapters for zero-hook serving (`98.85%` `BS=64` FP16 throughput).
 
@@ -48,14 +48,14 @@ Starbody decouples **high-precision calibration metrology** (`float64` QR/SVD/ex
 
 1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ strictly inside orthonormal $U_\parallel \in \mathbb{R}^{d \times k}$ (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}` in `float64`) without materializing $d \times d$ matrices.
 2. **Scale-Invariant Floor & Energy-Normalized Guard ([connect.py](starbody/connect.py), [cartridge.py](starbody/cartridge.py)):** Computes relative RMS quantization floor $s_{\min}$ independent of hidden-state magnitude, and normalizes runtime orthogonal residuals against per-layer `baseline_energy_by_layer` and canary dispersion so decode steps never suffer false attenuation while off-manifold OOD drift triggers bounded 50% dose decay.
-3. **Zero-`pickle` Supply Chain & Atomic Registry ([registry.py](starbody/registry.py)):** Every `.starbody` archive binds `tensors.safetensors`, `receipt.json`, `manifest.json`, optional `signature.ed25519`, and hash-chained `ledger_smp_v1.json` head `#68` (`1413b0c64b49ebcac3e4429713d1c03dcb96b063ee660d8c5f45dba7147e82b9`) via SHA-256 and deterministic ZIP timestamps.
+3. **Zero-`pickle` Supply Chain & Atomic Registry ([registry.py](starbody/registry.py)):** Every `.starbody` archive binds `tensors.safetensors`, `receipt.json`, `manifest.json`, optional `signature.ed25519`, and hash-chained `ledger_smp_v1.json` head `#70` (`22b16594419328a0831045e2c28b22520c9cacb06072586798a5dc5d297d2c06`) via SHA-256 and deterministic ZIP timestamps.
 4. **Pure-Emergent Multi-Agent Syncytium ([adapters.py](starbody/adapters.py)):** `AgentProxyAdapter` evaluates multi-agent turn logs via `InteractomeLaplacianTracker` for Fiedler algebraic connectivity ($\lambda_2$), fracture risk (`NOMINAL` / `TREMOR_WARNING` / `FRACTURE_IMMINENT`), and emergent reversal cost $v_{50}(\tau)$.
 
 ---
 
-## Pre-Registered Empirical Validation (3B–14.7B Transformers & Mamba SSMs, SMP v3.7–v3.9)
+## Pre-Registered Empirical Validation (0.5B–14.7B Transformers & Mamba SSMs, SMP v3.7–v4.0)
 
-Executed headlessly on Google Colab Pro (Tesla T4, `float64` metrological accumulation) across 12 pre-registered studies (`4 PASS`, `8 PARTIAL`; `14.95` total CU) in `ledger_smp_v1.json`:
+Executed headlessly on Google Colab Pro (Tesla T4) and local NVIDIA RTX 3050 GPU (`Study H`), accumulated in `float64` across 13 pre-registered studies (`4 PASS`, `8 PARTIAL`, `1 FAIL`; `14.95` total CU) in `ledger_smp_v1.json`:
 
 | Study ID | Backbone | Precision | `s_crit` | Linear Patch Sel. (Safe `\|Δ\|`) | Geodesic `SO(k)` Sel. (Safe `\|Δ\|`) | `SO(k)` / Linear Gain | Pre-Deg Early Warning | Verdict |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -72,6 +72,7 @@ Executed headlessly on Google Colab Pro (Tesla T4, `float64` metrological accumu
 - **Study G (`SMP v3.9` Pruned 65k JumpReLU SAE Gauge, Exact `mlp_down` Assimilation & Batched Throughput — `G1`/`G2` `PARTIAL`, `HG1.1`/`HG2.1` `PASS`):**
   - **`G1` (`Qwen2.5-7B`, `chanind/qwen2.5-7B-it-layer-20-saes`):** `starbody.from_sae()` streams all `65,536` JumpReLU latents on CPU and prunes `4,096×` to `16` differential coordinates per policy (`pruned_max_abs_err = 0.0`). On held-out prompts, `sae_jumprelu_gauge_so_k` delivered **identically `0.000000` benign STEM KL leak** (`0.0%` fire across all 22 benign/WikiText prompts vs `100%` trigger recall), `1.0000` selectivity, `deg=None`, and `4.095×` higher safe shift than `composed_affine_loreft` (`HG1.1: PASS`). Fisher `hard_deadband_gauge_so_k` independently shifted degradation from rung `1 -> 7` (`0.7183` safe shift).
   - **`G2` (`Qwen2.5-3B`):** Binding cartridges to `hook_target="mlp_down"` yielded **`5.735e-12` KL** folded equivalence (`99.999%` shift retention vs `40.595%` on `residual`) and **`4.422e-12` KL** PEFT LoRA equivalence (`HG2.1: PASS`); batched `FP16` zero-hook decode retained **`97.64%` (`BS=32`)** and **`98.85%` (`BS=64`, `303.94 tok/s`)** native throughput, while active-row slicing cut `12.5%`-trigger mixed-batch `BS=32` hook overhead `2.48×` (`5.90 -> 2.38 ms/step`).
+- **Study H (`SMP v4.0`, Local RTX 3050, `Qwen2.5-0.5B` Base -> Instruct — Honest `FAIL` `#70`):** `pade_so_k_exp` (`sync_free=True`) matched `float64` `matrix_exp` (`pade_vs_exact_kl = 0.0`, `sae_order_sym_kl = 0.0`, `pruned_max_abs_err = 0.0` at `128×` pruning), kept **`0.000000` benign KL** across all `7` rungs (`s` up to `1.561` rad, `99.84%` utility), cut `BS=32` decode hook overhead **`42.4%`** (`8.24 -> 4.75 ms/step`), and `assimilated_mlp_down_fold` retained **`109.55%` (`BS=32`)** and **`103.29%` (`BS=64`)** native speed; zero-label 32-anchor `migrate_cartridge()` cut Base->Instruct Procrustes residual error **`1.628×`** (`cos: 0.9786 -> 0.9921`) and **`1.690×`** (`0.9916 -> 0.9974`) with `<= 3.40e-15` ortho error. Pre-registered `0.5B` threshold gates failed honestly (`1.175× < 3.0×` vs LoReFT; `93.71% < 97%` Wiki ret.; `90.97% < 97%` `BS=32` eager hook ret. on fast `48 ms/step` decode).
 
 ---
 

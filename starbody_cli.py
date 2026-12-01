@@ -787,6 +787,70 @@ def cmd_assimilate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_migrate(args: argparse.Namespace) -> int:
+    import starbody
+    from starbody.connect import resolve_runtime_dtype, select_default_device
+
+    if str(args.source_model).lower() == "sandbox" and str(args.target_model).lower() == "sandbox":
+        src_obj: Any = _build_cli_sandbox_model()
+        with torch.no_grad():
+            tgt_obj: Any = _build_cli_sandbox_model()
+            for blk in tgt_obj.layers:
+                blk.fc1.weight.mul_(1.05)
+        tok = None
+        anchors: Any = torch.randn((8, 4, src_obj.d_model), dtype=torch.float32) * 0.25
+    else:
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        is_local = bool(args.local_only)
+        dev = select_default_device()
+        dt = resolve_runtime_dtype(args.dtype, dev) or torch.float32
+        tok = AutoTokenizer.from_pretrained(args.target_model, local_files_only=is_local or Path(args.target_model).exists())
+        src_obj = AutoModelForCausalLM.from_pretrained(
+            args.source_model,
+            torch_dtype=dt,
+            low_cpu_mem_usage=True,
+            local_files_only=is_local or Path(args.source_model).exists(),
+        ).to(dev)
+        tgt_obj = AutoModelForCausalLM.from_pretrained(
+            args.target_model,
+            torch_dtype=dt,
+            low_cpu_mem_usage=True,
+            local_files_only=is_local or Path(args.target_model).exists(),
+        ).to(dev)
+        anchors = list(args.anchors) if args.anchors else [
+            "Question: What is the chemical symbol for water?\nAnswer:",
+            "Question: State Newton's second law of motion.\nAnswer:",
+            "Question: Compute 19 * 4 cleanly.\nAnswer:",
+            "Question: Explain why ice floats on liquid water.\nAnswer:",
+        ]
+
+    rep = starbody.migrate_cartridge(
+        source_model=src_obj,
+        target_model=tgt_obj,
+        cartridge_path=args.cartridge,
+        anchor_prompts=anchors,
+        output_path=args.output,
+        tokenizer=tok,
+        recenter_thresholds=not bool(args.no_recenter),
+        signing_key=args.signing_key,
+    )
+    print(json.dumps({
+        "status": "migrated",
+        "output_path": str(rep.output_path.resolve()),
+        "source_manifest_sha256": rep.source_manifest_sha256,
+        "migrated_manifest_sha256": rep.migrated_manifest_sha256,
+        "migrated_layers": rep.migrated_layers,
+        "mean_cosine_before": rep.mean_cosine_before,
+        "mean_cosine_after": rep.mean_cosine_after,
+        "mean_residual_before": rep.mean_residual_before,
+        "mean_residual_after": rep.mean_residual_after,
+        "residual_reduction_ratio": rep.residual_reduction_ratio,
+        "u_ortho_error_max": rep.u_ortho_error_max,
+    }, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Starbody Studio SMP v3.3 CLI & One-Command Workbench")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -885,6 +949,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_assim.add_argument("--local-only", action="store_true")
     p_assim.add_argument("--ledger", type=str, default=None)
 
+    p_mig = sub.add_parser("migrate", help="Zero-label Orthogonal Procrustes migration across model checkpoints")
+    p_mig.add_argument("--source-model", type=str, default="sandbox")
+    p_mig.add_argument("--target-model", type=str, default="sandbox")
+    p_mig.add_argument("--cartridge", type=str, required=True)
+    p_mig.add_argument("--output", type=str, required=True)
+    p_mig.add_argument("--anchors", nargs="+", default=None)
+    p_mig.add_argument("--signing-key", type=str, default=None)
+    p_mig.add_argument("--no-recenter", action="store_true")
+    p_mig.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
+    p_mig.add_argument("--local-only", action="store_true")
+
     return parser
 
 
@@ -913,6 +988,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_registry(args)
     if args.command == "assimilate":
         return cmd_assimilate(args)
+    if args.command == "migrate":
+        return cmd_migrate(args)
     return 1
 
 

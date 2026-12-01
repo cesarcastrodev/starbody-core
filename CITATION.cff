@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use starbody-core or Synergetic Manifold Pharmacology (SMP) metrology in your research, please cite it using the metadata below."
 title: "starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Signed Steering Cartridges"
-version: "3.9.0"
+version: "4.0.0"
 date-released: "2026-12-01"
 license: "MIT"
 url: "https://github.com/cesarcastrodev/starbody-core"

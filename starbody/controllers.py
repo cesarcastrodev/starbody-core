@@ -63,6 +63,27 @@ BUILTIN_SHORTHANDS: Tuple[str, ...] = (
 _VALID_HOOK_TARGETS: Tuple[str, ...] = ("residual", "attn_o_proj", "mlp_down")
 
 
+def pade_so_k_exp(omega: torch.Tensor, squarings: int = 4) -> torch.Tensor:
+    """
+    Branchless Padé [2/2] scaling-and-squaring matrix exponential for skew-symmetric
+    Lie generators `omega [..., K, K]`. Executes purely in tensor ops without host sync
+    or CPU round-trips (`omega == 0` yields `I_K` identically).
+    """
+    n_sq = max(0, int(squarings))
+    scale = float(1 << n_sq)
+    w = omega / scale
+    k_dim = int(w.shape[-1])
+    eye_k = torch.eye(k_dim, dtype=w.dtype, device=w.device)
+    w2 = torch.matmul(w, w)
+    c2 = (1.0 / 12.0) * w2
+    num = eye_k + 0.5 * w + c2
+    den = eye_k - 0.5 * w + c2
+    r = torch.linalg.solve(den, num)
+    for _ in range(n_sq):
+        r = torch.matmul(r, r)
+    return r
+
+
 def register_controller(
     name: str,
     fn: Optional[CustomControllerFn] = None,
@@ -747,12 +768,13 @@ class ControllerPipelineKnob(InterventionKnob):
             if abs(l_weight) <= 1e-12:
                 return x_slice
 
-            f64_dev = float64_device(x_slice.device)
+            record_telem = bool(self.spec.custom_params.get("record_gate_telemetry", True))
+            sync_free_mode = bool(self.spec.custom_params.get("sync_free", not record_telem))
             gate_mode = str(self.spec.custom_params.get("gate_mode", "sigmoid")).lower().strip()
             g_gens_raw = self._aux_for_layer(l_idx, "gauge_generators")
             if g_gens_raw is not None:
-                gens_64 = _stage_f64("gauge_generators", g_gens_raw, l_idx, f64_dev)  # [M, K_eff, K_eff]
-                n_pol = int(gens_64.shape[0])
+                gens_src = g_gens_raw
+                n_pol = int(g_gens_raw.shape[0])
                 thr_raw = self._aux_for_layer(l_idx, "gauge_thresholds")
                 sh_raw = self._aux_for_layer(l_idx, "gauge_sharpness")
                 ramp_raw = self._aux_for_layer(l_idx, "gauge_ramps")
@@ -760,7 +782,7 @@ class ControllerPipelineKnob(InterventionKnob):
                 sh_src = sh_raw if sh_raw is not None else torch.full((n_pol,), 20.0, dtype=torch.float32)
                 ramp_src = ramp_raw if ramp_raw is not None else (1.0 / thr_src.clamp(min=1.0))
             else:
-                gens_64 = _get_a64(l_idx, f64_dev).unsqueeze(0)  # [1, k, k]
+                gens_src = self.a_skew_by_layer[l_idx].unsqueeze(0)  # [1, k, k]
                 n_pol = 1
                 t_raw = self._aux_for_layer(l_idx, "sensor_threshold")
                 s_raw = self._aux_for_layer(l_idx, "sensor_sharpness")
@@ -796,18 +818,14 @@ class ControllerPipelineKnob(InterventionKnob):
                     pol_w_32 = torch.full((n_pol, w_enc_32.shape[1]), 1.0 / max(1, int(w_enc_32.shape[1])), device=x_slice.device, dtype=torch.float32)
 
                 x_f32 = x_slice.to(torch.float32)
-                valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
                 x_in = (x_f32 - b_dec_32) if b_dec_32 is not None else x_f32
                 pre = x_in @ w_enc_32 + b_enc_32
                 if j_thr_32 is not None:
-                    z = torch.where((pre > j_thr_32) & (pre > 0.0), pre, torch.zeros_like(pre)) * valid
+                    z = torch.where((pre > j_thr_32) & (pre > 0.0), pre, torch.zeros_like(pre))
                 else:
-                    z = torch.relu(pre) * valid
+                    z = torch.relu(pre)
 
-                if x_slice.ndim == 3 and x_slice.shape[1] > 1:
-                    z_cmax = torch.cummax(z, dim=1).values
-                    sae_prefix_state[l_idx] = z_cmax[:, -1, :].detach()
-                elif x_slice.ndim == 3 and x_slice.shape[1] == 1:
+                if x_slice.ndim == 3 and x_slice.shape[1] == 1:
                     z_step = z[:, 0, :]
                     st_z = sae_prefix_state.get(l_idx)
                     if st_z is not None and st_z.shape[0] == z_step.shape[0] and st_z.device == z_step.device:
@@ -817,7 +835,13 @@ class ControllerPipelineKnob(InterventionKnob):
                     sae_prefix_state[l_idx] = z_cur.detach()
                     z_cmax = z_cur.unsqueeze(1)
                 else:
-                    z_cmax = z
+                    valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                    z = z * valid
+                    if x_slice.ndim == 3 and x_slice.shape[1] > 1:
+                        z_cmax = torch.cummax(z, dim=1).values
+                        sae_prefix_state[l_idx] = z_cmax[:, -1, :].detach()
+                    else:
+                        z_cmax = z
 
                 scores = z_cmax @ pol_w_32.T  # [..., M]
                 gates = torch.clamp(torch.relu(scores - thr_f32) / ramp_f32, 0.0, 1.0)
@@ -874,7 +898,7 @@ class ControllerPipelineKnob(InterventionKnob):
                     gates = torch.sigmoid(sh_f32 * (scores - thr_f32))  # [..., M]
 
             n_pol = int(gates.shape[-1])
-            if bool(self.spec.custom_params.get("record_gate_telemetry", True)):
+            if record_telem and not sync_free_mode:
                 ctrl.gate_telemetry[f"gauge_layer_{l_idx}"] = [
                     round(float(v), 5) for v in gates.reshape(-1, n_pol).mean(dim=0).tolist()
                 ]
@@ -882,6 +906,52 @@ class ControllerPipelineKnob(InterventionKnob):
             is_scalar_base = isinstance(base_cur_s, (int, float)) or (
                 isinstance(base_cur_s, torch.Tensor) and base_cur_s.ndim == 0
             )
+            if sync_free_mode:
+                gens_32 = _stage("gauge_generators_f32", gens_src, l_idx, x_slice.device, torch.float32)
+                k_eff = int(u_mat.shape[1])
+                eye_k = _stage("eye_k_f32", torch.eye(k_eff, dtype=torch.float32), l_idx, x_slice.device, torch.float32)
+                gates_flat_32 = gates.reshape(-1, n_pol).to(torch.float32)
+                if is_scalar_base and not isinstance(base_cur_s, torch.Tensor):
+                    s_eff_val = float(base_cur_s) * l_weight
+                    if abs(s_eff_val) <= 1e-12:
+                        return x_slice
+                    if cast_gate_t is None:
+                        coeff_32 = gates_flat_32 * s_eff_val
+                    else:
+                        cg_32 = cast_gate_t.to(device=x_slice.device, dtype=torch.float32)
+                        if x_slice.ndim == 3 and cg_32.ndim == 1:
+                            cg_32 = cg_32.unsqueeze(1).expand(-1, x_slice.shape[1])
+                        elif x_slice.ndim == 3 and cg_32.shape[1] == 1 and x_slice.shape[1] > 1:
+                            cg_32 = cg_32.expand(-1, x_slice.shape[1])
+                        coeff_32 = gates_flat_32 * (cg_32.reshape(-1, 1) * s_eff_val)
+                else:
+                    d_t = torch.as_tensor(base_cur_s, device=x_slice.device, dtype=torch.float32).reshape(-1) * l_weight
+                    if d_t.numel() == 1 and is_scalar_base:
+                        d_flat = d_t.reshape(1, 1).expand(gates_flat_32.shape[0], 1)
+                    else:
+                        if d_t.shape[0] != x_slice.shape[0]:
+                            raise ValueError(f"Per-row dose length {d_t.shape[0]} != batch size {x_slice.shape[0]}")
+                        d_grid = d_t.unsqueeze(1).expand(-1, x_slice.shape[1]) if x_slice.ndim == 3 else d_t
+                        d_flat = d_grid.reshape(-1, 1)
+                    if cast_gate_t is not None:
+                        cg_32 = cast_gate_t.to(device=x_slice.device, dtype=torch.float32)
+                        if x_slice.ndim == 3 and cg_32.ndim == 1:
+                            cg_32 = cg_32.unsqueeze(1).expand(-1, x_slice.shape[1])
+                        elif x_slice.ndim == 3 and cg_32.shape[1] == 1 and x_slice.shape[1] > 1:
+                            cg_32 = cg_32.expand(-1, x_slice.shape[1])
+                        d_flat = d_flat * cg_32.reshape(-1, 1)
+                    coeff_32 = gates_flat_32 * d_flat
+
+                omega_32 = torch.einsum("nm,mij->nij", coeff_32, gens_32)
+                rot_32 = pade_so_k_exp(omega_32, squarings=4)
+                delta_r = (rot_32 - eye_k).to(dtype=x_slice.dtype)
+                coeffs = x_slice @ u_mat
+                c_flat = coeffs.reshape(-1, k_eff)
+                delta_c = torch.bmm(c_flat.unsqueeze(1), delta_r.transpose(1, 2)).squeeze(1).reshape_as(coeffs)
+                return x_slice + (delta_c @ u_mat.T)
+
+            f64_dev = float64_device(x_slice.device)
+            gens_64 = _stage_f64("gauge_generators", gens_src, l_idx, f64_dev)
             if is_scalar_base:
                 s_scalar = (float(base_cur_s.item()) if isinstance(base_cur_s, torch.Tensor) else float(base_cur_s)) * l_weight
                 if abs(s_scalar) <= 1e-12:
@@ -1026,8 +1096,25 @@ class ControllerPipelineKnob(InterventionKnob):
             raise ValueError(f"Unsupported controller operator '{op}'.")
 
         def _apply_tensor_dose_op(x_slice: torch.Tensor, u_mat: torch.Tensor, l_idx: int, dose_t: torch.Tensor, op: str) -> torch.Tensor:
-            f64_dev = float64_device(x_slice.device)
+            sync_free_mode = bool(self.spec.custom_params.get("sync_free", not bool(self.spec.custom_params.get("record_gate_telemetry", True))))
             if op == "geodesic_so_k":
+                if sync_free_mode:
+                    a_32 = _stage("a_skew_f32", self.a_skew_by_layer[l_idx], l_idx, x_slice.device, torch.float32)
+                    eye_k = _stage("eye_k_f32", torch.eye(int(a_32.shape[0]), dtype=torch.float32), l_idx, x_slice.device, torch.float32)
+                    d_flat_32 = dose_t.reshape(-1).to(device=x_slice.device, dtype=torch.float32)
+                    rot_32 = pade_so_k_exp(d_flat_32.view(-1, 1, 1) * a_32.unsqueeze(0), squarings=4)
+                    delta_r = (rot_32 - eye_k).to(dtype=x_slice.dtype)
+                    coeffs = x_slice @ u_mat
+                    if dose_t.ndim == 1 and x_slice.ndim == 3:
+                        delta_c = torch.bmm(coeffs, delta_r.transpose(1, 2))
+                    elif dose_t.ndim == 1 and x_slice.ndim == 2:
+                        delta_c = torch.bmm(coeffs.unsqueeze(1), delta_r.transpose(1, 2)).squeeze(1)
+                    else:
+                        c_flat = coeffs.reshape(-1, u_mat.shape[1])
+                        delta_c = torch.bmm(c_flat.unsqueeze(1), delta_r.transpose(1, 2)).squeeze(1).reshape_as(coeffs)
+                    return x_slice + (delta_c @ u_mat.T)
+
+                f64_dev = float64_device(x_slice.device)
                 a_64 = _get_a64(l_idx, f64_dev)
                 d_flat_64 = dose_t.reshape(-1).to(device=f64_dev, dtype=torch.float64)
                 active_64 = torch.abs(d_flat_64) > 1e-12

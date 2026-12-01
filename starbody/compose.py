@@ -407,6 +407,11 @@ def compose_cartridges(
             for v in verified_sources
         ):
             c_params["record_gate_telemetry"] = False
+        if any(
+            bool(((v.manifest.get("controller_spec") or {}).get("custom_params") or {}).get("sync_free", False))
+            for v in verified_sources
+        ):
+            c_params["sync_free"] = True
         if sae_anchor_layer is not None:
             c_params["sae_anchor_layer"] = int(sae_anchor_layer)
         manifest["controller_spec"] = ControllerSpec(

@@ -498,7 +498,8 @@ class HuggingFaceAdapter(BaseModelAdapter):
                 if c.shape[1] < max_seq:
                     pad_len = max_seq - int(c.shape[1])
                     pad = torch.zeros((c.shape[0], pad_len, c.shape[2]), dtype=torch.float32, device=c.device)
-                    aligned.append(torch.cat([c, pad], dim=1))
+                    # Left-pad shorter prompts so [:, -1, :] always points to the true final token.
+                    aligned.append(torch.cat([pad, c], dim=1))
                 else:
                     aligned.append(c)
             result[l_idx] = torch.cat(aligned, dim=0).to(torch.float32)  # [batch, seq_len, d_model]
@@ -537,14 +538,20 @@ class HuggingFaceAdapter(BaseModelAdapter):
             if n_pairs <= 0:
                 raise ValueError("Contrastive prompt sets must contain at least 1 pair.")
 
-            # Flatten across matched token positions if pair count < rank_k so rank_k subspace is full-rank
+            # Filter zero left-pad positions across trailing aligned tokens before SVD
             diff_last = to_float64_safe(p_l[:n_pairs, -1, :] - n_l[:n_pairs, -1, :], f64_dev)  # [N, D]
             min_seq = min(int(p_l.shape[1]), int(n_l.shape[1]))
+            p_tail = p_l[:n_pairs, -min_seq:, :]
+            n_tail = n_l[:n_pairs, -min_seq:, :]
+            valid_mask = (
+                (torch.linalg.norm(p_tail, dim=-1) > 1e-12)
+                & (torch.linalg.norm(n_tail, dim=-1) > 1e-12)
+            ).reshape(-1)
             diff_all = to_float64_safe(
-                (p_l[:n_pairs, :min_seq, :] - n_l[:n_pairs, :min_seq, :]).reshape(-1, self._d_model),
+                (p_tail - n_tail).reshape(-1, self._d_model)[valid_mask],
                 f64_dev,
-            )  # [N*S, D]
-            diff_64 = torch.cat([diff_last, diff_all], dim=0)  # [N + N*S, D]
+            )
+            diff_64 = torch.cat([diff_last, diff_all], dim=0) if diff_all.numel() > 0 else diff_last
 
             if torch.norm(diff_64) < 1e-10:
                 gen_seed = torch.Generator(device="cpu").manual_seed(20261117 + l_idx)

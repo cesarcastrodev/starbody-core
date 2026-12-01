@@ -356,7 +356,7 @@ def test_real_smollm2_rtx3050_sprint2_end_to_end(tmp_path: Path) -> None:
             local_files_only=True,
         )
         cal = conn.calibrate()
-        lad = conn.sweep_ladder([0.0, 0.05, 0.1414, 0.2828, 0.5657])
+        lad = conn.sweep_ladder([0.0, 0.05, 0.10, 0.1414, 0.2828, 0.5657])
         if torch.cuda.is_available():
             assert cal["vram_peak_mb"] <= 3072.0
 
@@ -383,7 +383,7 @@ def test_real_smollm2_rtx3050_sprint2_end_to_end(tmp_path: Path) -> None:
             ]
         )
         conn.calibrate()
-        conn.sweep_ladder([0.0, 0.05, 0.1414, 0.2828, 0.5657])
+        conn.sweep_ladder([0.0, 0.05, 0.10, 0.1414, 0.2828, 0.5657])
         cart_b = tmp_path / "smol_calm.starbody"
         conn.compile(cart_b, signing_key=priv_p)
 

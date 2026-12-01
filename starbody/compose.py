@@ -14,7 +14,7 @@ joint `.starbody` cartridge:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -28,6 +28,7 @@ from starbody.cartridge import (
     compile_cartridge,
     verify_cartridge,
 )
+from starbody.controllers import ControllerSpec
 
 
 @dataclass
@@ -44,6 +45,7 @@ class ComposedCartridgeReport:
     interference_matrix_by_layer: Dict[int, List[List[float]]]
     max_generator_recon_err: float
     verified: VerifiedCartridge
+    bch_commutator_norm_by_layer: Dict[int, float] = field(default_factory=dict)
 
 
 def _extract_layer_maps(
@@ -74,6 +76,7 @@ def compose_cartridges(
     require_signatures: bool = False,
     max_interference_cos: float = 1.0,
     ledger_path: Optional[Union[str, Path]] = None,
+    selective_gauge: bool = False,
 ) -> ComposedCartridgeReport:
     """
     Verifies and orthogonalizes `cartridge_paths` into a joint `.starbody` cartridge
@@ -151,6 +154,7 @@ def compose_cartridges(
     effective_rank_by_layer: Dict[int, int] = {}
     max_interference_cos_by_layer: Dict[int, float] = {}
     interference_matrix_by_layer: Dict[int, List[List[float]]] = {}
+    bch_commutator_norm_by_layer: Dict[int, float] = {}
     baseline_energy_by_layer: Dict[str, float] = {}
     baseline_rel_spread_by_layer: Dict[str, float] = {}
     max_generator_recon_err = 0.0
@@ -186,7 +190,9 @@ def compose_cartridges(
         interference_matrix_by_layer[l_idx] = mat
         max_interference_cos_by_layer[l_idx] = round(layer_max_cos, 6)
 
-        m_cat = torch.cat([entry[2] for entry in active], dim=1)  # [d_model, sum_k]
+        # Canonical source ordering ensures permutation-invariant QR bases & gauge stacks
+        ordered_active = sorted(active, key=lambda entry: (verified_sources[entry[0]].manifest_sha256, entry[0]))
+        m_cat = torch.cat([entry[2] for entry in ordered_active], dim=1)  # [d_model, sum_k]
         u_svd, s_svd, _ = torch.linalg.svd(m_cat, full_matrices=False)
         thresh = 1e-7 * max(float(s_svd[0].item()), 1e-12)
         keep_mask = s_svd > thresh
@@ -196,17 +202,30 @@ def compose_cartridges(
         k_eff = int(q_64.shape[1])
 
         a_joint_64 = torch.zeros((k_eff, k_eff), dtype=torch.float64)
-        for _, w_i, u_i, a_i, _ in active:
+        projected_gens_64: List[torch.Tensor] = []
+        for _, w_i, u_i, a_i, _ in ordered_active:
             c_i = q_64.T @ u_i  # [K_eff, k_i]
-            a_joint_64 = a_joint_64 + w_i * (c_i @ a_i @ c_i.T)
+            g_m = w_i * (c_i @ a_i @ c_i.T)
+            g_m = 0.5 * (g_m - g_m.T)
+            projected_gens_64.append(g_m)
+            a_joint_64 = a_joint_64 + g_m
         a_joint_64 = 0.5 * (a_joint_64 - a_joint_64.T)
+
+        layer_max_comm = 0.0
+        for gi in range(len(projected_gens_64)):
+            for gj in range(gi + 1, len(projected_gens_64)):
+                comm = projected_gens_64[gi] @ projected_gens_64[gj] - projected_gens_64[gj] @ projected_gens_64[gi]
+                cnorm = float(torch.linalg.norm(comm).item())
+                if cnorm > layer_max_comm:
+                    layer_max_comm = cnorm
+        bch_commutator_norm_by_layer[l_idx] = round(layer_max_comm, 6)
 
         # Verify exact generator reconstruction inside joint span Q_all without d_model x d_model allocation
         q_all, _ = torch.linalg.qr(torch.cat([q_64, m_cat], dim=1), mode="reduced")  # [d_model, r]
         p_q = q_all.T @ q_64  # [r, K_eff]
         g_rec_r = p_q @ a_joint_64 @ p_q.T  # [r, r]
         g_ref_r = torch.zeros_like(g_rec_r)
-        for _, w_i, u_i, a_i, _ in active:
+        for _, w_i, u_i, a_i, _ in ordered_active:
             p_i = q_all.T @ u_i  # [r, k_i]
             g_ref_r = g_ref_r + w_i * (p_i @ a_i @ p_i.T)
         recon_err = float(torch.linalg.norm(g_rec_r - g_ref_r).item())
@@ -224,6 +243,34 @@ def compose_cartridges(
         composed_tensors[f"layer_{l_idx}.u_parallel"] = q_64.to(torch.float32).contiguous()
         composed_tensors[f"layer_{l_idx}.a_skew"] = a_joint_64.to(torch.float32).contiguous()
         effective_rank_by_layer[l_idx] = k_eff
+
+        if selective_gauge:
+            sens_list: List[torch.Tensor] = []
+            thr_list: List[float] = []
+            sh_list: List[float] = []
+            for src_idx, _, u_i, _, _ in ordered_active:
+                ver = verified_sources[src_idx]
+                cond = ver.tensors.get(f"layer_{l_idx}.cond_vec")
+                if cond is not None:
+                    c32 = cond.detach().cpu().to(torch.float32).reshape(-1)
+                else:
+                    c32 = u_i[:, 0].detach().cpu().to(torch.float32).reshape(-1)
+                c32 = c32 / torch.linalg.norm(c32).clamp(min=1e-12)
+                sens_list.append(c32)
+
+                c_spec = ver.manifest.get("controller_spec") or {}
+                c_gate = c_spec.get("cast_gate") or {}
+                thr_t = ver.tensors.get(f"layer_{l_idx}.sensor_threshold")
+                thr_val = float(thr_t.reshape(-1)[0].item()) if thr_t is not None else float(c_gate.get("threshold", 0.15))
+                sh_t = ver.tensors.get(f"layer_{l_idx}.sensor_sharpness")
+                sh_val = float(sh_t.reshape(-1)[0].item()) if sh_t is not None else float(c_gate.get("sharpness", 20.0))
+                thr_list.append(thr_val)
+                sh_list.append(sh_val)
+
+            composed_tensors[f"layer_{l_idx}.gauge_generators"] = torch.stack(projected_gens_64, dim=0).to(torch.float32).contiguous()
+            composed_tensors[f"layer_{l_idx}.gauge_sensors"] = torch.stack(sens_list, dim=0).to(torch.float32).contiguous()
+            composed_tensors[f"layer_{l_idx}.gauge_thresholds"] = torch.tensor(thr_list, dtype=torch.float32).contiguous()
+            composed_tensors[f"layer_{l_idx}.gauge_sharpness"] = torch.tensor(sh_list, dtype=torch.float32).contiguous()
 
         base_vecs = [entry[4] for entry in active if entry[4] is not None]
         if base_vecs:
@@ -266,7 +313,7 @@ def compose_cartridges(
         "d_model": ref_d_model,
         "layer_indices": sorted_layers,
         "rank_k": max(effective_rank_by_layer.values()) if effective_rank_by_layer else 4,
-        "intervention": "geodesic_so_k",
+        "intervention": "selective_gauge_so_k" if selective_gauge else "geodesic_so_k",
         "normalize_by_layers": normalize_by_layers,
         "recommended_dose_s": rec_dose,
         "s_cert_ceiling": s_cert_ceiling,
@@ -280,15 +327,22 @@ def compose_cartridges(
             "baseline_energy_by_layer": baseline_energy_by_layer,
             "baseline_rel_spread_by_layer": baseline_rel_spread_by_layer,
         },
-        "composed_from": [s["manifest_sha256"] for s in source_meta],
+        "composed_from": sorted(s["manifest_sha256"] for s in source_meta),
     }
+    if selective_gauge:
+        manifest["controller_spec"] = ControllerSpec(
+            operator="selective_gauge_so_k",
+            normalize_by_layers=normalize_by_layers,
+        ).to_dict()
     receipt: Dict[str, Any] = {
-        "protocol": "SMP v3.3 Composed Cartridge",
+        "protocol": "SMP v3.8 Selective Gauge Composed Cartridge" if selective_gauge else "SMP v3.3 Composed Cartridge",
         "composition": {
             "source_cartridges": source_meta,
+            "selective_gauge": bool(selective_gauge),
             "effective_rank_by_layer": {str(k): v for k, v in effective_rank_by_layer.items()},
             "max_interference_cos_by_layer": {str(k): v for k, v in max_interference_cos_by_layer.items()},
             "interference_matrix_by_layer": {str(k): v for k, v in interference_matrix_by_layer.items()},
+            "bch_commutator_norm_by_layer": {str(k): v for k, v in bch_commutator_norm_by_layer.items()},
             "max_generator_recon_err": max_generator_recon_err,
         },
     }
@@ -314,6 +368,7 @@ def compose_cartridges(
         interference_matrix_by_layer=interference_matrix_by_layer,
         max_generator_recon_err=max_generator_recon_err,
         verified=verified_out,
+        bch_commutator_norm_by_layer=bch_commutator_norm_by_layer,
     )
 
 

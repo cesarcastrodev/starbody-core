@@ -423,10 +423,18 @@ class StarbodyConnection:
             self.baseline_mean_by_layer[l_idx] = ref_64.to(device=self.adapter.device, dtype=torch.float32)
             base_en = float(torch.mean(torch.sum(c_64 ** 2, dim=-1)).clamp(min=1e-12).item())
             self.baseline_energy_by_layer[l_idx] = base_en
-            d_can = c_64 - ref_64.unsqueeze(0)
+            acts_post = acts_a[l_idx][:, 1:, :] if acts_a[l_idx].shape[1] > 1 else acts_a[l_idx]
+            flat_post = acts_post.reshape(-1, self.adapter.d_model)
+            valid_post = flat_post[torch.linalg.norm(flat_post, dim=-1) > 1e-12]
+            if valid_post.numel() > 0:
+                post_64 = to_float64_safe(valid_post, f64_dev)
+                c_spread_64 = torch.cat([c_64, post_64], dim=0)
+            else:
+                c_spread_64 = c_64
+            d_can = c_spread_64 - ref_64.unsqueeze(0)
             dp_can = d_can - (d_can @ u_64) @ u_64.T
-            ep_can = torch.sum(dp_can ** 2, dim=-1)  # [batch]
-            en_can = torch.sum(c_64 ** 2, dim=-1)  # [batch]
+            ep_can = torch.sum(dp_can ** 2, dim=-1)
+            en_can = torch.sum(c_spread_64 ** 2, dim=-1)
             denom_can = torch.maximum(en_can, torch.full_like(en_can, max(base_en, 1.0)))
             rel_can = ep_can / denom_can
             self.baseline_rel_spread_by_layer[l_idx] = float(torch.max(rel_can).item()) if rel_can.numel() > 0 else 0.0
@@ -811,7 +819,7 @@ class StarbodyConnection:
             "controller_spec": self.controller_spec.to_dict() if self.controller_spec is not None else None,
             "normalize_by_layers": norm_layers,
             "recommended_dose_s": float(ladder.get("recommended_dose_s", 0.1)),
-            "s_cert_ceiling": float(ladder.get("s_cert_ceiling", 0.2828)),
+            "s_cert_ceiling": float(ladder.get("s_cert_ceiling", ladder.get("s_deg", 0.2828))),
             "s_min_serving_floor": float(cal.get("s_min_serving_floor", 1e-4)),
             "guard_policy": {
                 "max_e_perp_budget": float(max_e_perp_budget),

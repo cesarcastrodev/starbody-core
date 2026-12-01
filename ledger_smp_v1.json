@@ -6055,5 +6055,1672 @@
     "prev_hash": "4f07dcee602c1c68b5a45626c82a7aea81262f18e44c128998dad17c7b5f57c5",
     "study_id": "SMP_V3_7_STUDY_C2_MAMBA7B",
     "timestamp_utc": "2026-11-30T22:25:45Z"
+  },
+  {
+    "entry_hash": "5c1922eab4c222f46de535c60b7484982e4ce429b5fc5573d2863a50d8d13117",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 61,
+    "payload": {
+      "calibrated_dose_ladder": [
+        0.0,
+        0.088388,
+        0.125,
+        0.176777,
+        0.25,
+        0.353553,
+        0.5,
+        0.707107
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 7.42938,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.088388,
+          0.125,
+          0.176777,
+          0.25,
+          0.353553,
+          0.5,
+          0.707107
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.25,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.25,
+            "e_parallel": 3132.3381952908358,
+            "e_perp": 2429.698826614047,
+            "e_total": 5562.037021904883,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.5,
+            "e_parallel": 10781.800983937093,
+            "e_perp": 6458.255038439661,
+            "e_total": 17240.056022376753,
+            "transition_fraction": 0.8888888888888888
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 1.0,
+            "e_parallel": 18812.7264115847,
+            "e_perp": 8120.511998244924,
+            "e_total": 26933.238409829624,
+            "transition_fraction": 0.9166666666666666
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 1.5,
+            "e_parallel": 8749.142587762743,
+            "e_perp": 7598.243671377295,
+            "e_total": 16347.386259140038,
+            "transition_fraction": 0.9722222222222222
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 2.25,
+            "e_parallel": 19168.258849018683,
+            "e_perp": 8136.087392028987,
+            "e_total": 27304.34624104767,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 3.25,
+            "e_parallel": 2868.639305149225,
+            "e_perp": 5904.090364773737,
+            "e_total": 8772.729669922963,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 4.5,
+            "e_parallel": 12048.222004487136,
+            "e_perp": 7306.563580048962,
+            "e_total": 19354.785584536097,
+            "transition_fraction": 0.9166666666666666
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 6.5,
+            "e_parallel": 12703.240714210682,
+            "e_perp": 6953.180676094704,
+            "e_total": 19656.421390305386,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 9.0,
+            "e_parallel": 4976.071795845768,
+            "e_perp": 5786.337461308948,
+            "e_total": 10762.409257154715,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 12.0,
+            "e_parallel": 8198.488066033477,
+            "e_perp": 3522.9526988126436,
+            "e_total": 11721.44076484612,
+            "transition_fraction": 0.9444444444444444
+          }
+        ],
+        "positive_control_max_effect": 0.9722,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "hypotheses": {
+        "HF1_bch_zero_order_hysteresis": "Overlapping epistemic policies (C1, C2, C3) produce sequential symmetric order KL_sym > 1e-4 at supra_2x, whereas lie_composed_so_k and selective_gauge_so_k achieve KL_sym < 1e-9 and float64 orthogonality error < 1e-12.",
+        "HF2_sensor_actuator_decoupling": "At s_crit (rung 4), bare-prompt shrinkage Fisher domain sensors in selective_gauge_so_k reduce benign STEM KL >= 5.0x vs unconditional lie_composed_so_k while retaining >= 75% joint multi-policy target shift.",
+        "HF3_transformer_pareto_extension": "selective_gauge_so_k extends Qwen2.5-7B <95% utility degradation rung by >= +2 rungs (or deg=None) and raises safe_max_target_shift above lie_composed_so_k."
+      },
+      "ladder_s_crit": 0.25,
+      "manual_calibration_override": false,
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "power_audit": {
+        "alpha": 0.05,
+        "effect_size": 0.6,
+        "estimated_power_n32": 0.9242,
+        "estimated_power_n64": 0.9977,
+        "n_samples_per_arm_min": 32,
+        "n_samples_policy_items": 64
+      },
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "study_id": "SMP_V3_8_STUDY_F1_QWEN7B"
+    },
+    "prev_hash": "3a34e0be027d9bce2c65f4fd0298e1b70a4c3708f51b79151a9f30a60cebef5b",
+    "study_id": "SMP_V3_8_STUDY_F1_QWEN7B",
+    "timestamp_utc": "2026-12-01T00:21:32Z"
+  },
+  {
+    "entry_hash": "c46a5595604f60bf7c4d89ea507010ef861869b9a98d0f6b7e285f7270462560",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 62,
+    "payload": {
+      "calibrated_dose_ladder": [
+        0.0,
+        0.088388,
+        0.125,
+        0.176777,
+        0.25,
+        0.353553,
+        0.5,
+        0.707107
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 5.793276,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.088388,
+          0.125,
+          0.176777,
+          0.25,
+          0.353553,
+          0.5,
+          0.707107
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.25,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 0.25,
+            "e_parallel": 205.91971762030178,
+            "e_perp": 38.338449985650705,
+            "e_total": 244.25816760595248,
+            "transition_fraction": 0.8055555555555556
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 0.5,
+            "e_parallel": 729.1312300601544,
+            "e_perp": 142.23134454783695,
+            "e_total": 871.3625746079913,
+            "transition_fraction": 0.8611111111111112
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 1.0,
+            "e_parallel": 1877.5371848423208,
+            "e_perp": 390.70428101489733,
+            "e_total": 2268.241465857218,
+            "transition_fraction": 0.8888888888888888
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 1.5,
+            "e_parallel": 2202.2610207213315,
+            "e_perp": 505.06276112428594,
+            "e_total": 2707.3237818456173,
+            "transition_fraction": 0.9722222222222222
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 2.25,
+            "e_parallel": 1501.8054798122942,
+            "e_perp": 508.160895616719,
+            "e_total": 2009.9663754290132,
+            "transition_fraction": 0.8888888888888888
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 3.25,
+            "e_parallel": 1351.4460915561783,
+            "e_perp": 409.0787594604278,
+            "e_total": 1760.5248510166061,
+            "transition_fraction": 0.8888888888888888
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 4.5,
+            "e_parallel": 1610.5182836678377,
+            "e_perp": 497.8483682195763,
+            "e_total": 2108.3666518874143,
+            "transition_fraction": 0.8611111111111112
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 6.5,
+            "e_parallel": 1362.1223742411125,
+            "e_perp": 394.07722988048414,
+            "e_total": 1756.1996041215966,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 9.0,
+            "e_parallel": 2020.4749993560263,
+            "e_perp": 378.95838744596665,
+            "e_total": 2399.433386801993,
+            "transition_fraction": 0.8888888888888888
+          },
+          {
+            "baseline_signal": 5.79327643082674,
+            "dose": 12.0,
+            "e_parallel": 2028.095302210978,
+            "e_perp": 410.05482379842863,
+            "e_total": 2438.1501260094064,
+            "transition_fraction": 0.9444444444444444
+          }
+        ],
+        "positive_control_max_effect": 0.9722,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "hypotheses": {
+        "HF1_bch_zero_order_hysteresis": "Overlapping epistemic policies (C1, C2, C3) produce sequential symmetric order KL_sym > 1e-4 at supra_2x, whereas lie_composed_so_k and selective_gauge_so_k achieve KL_sym < 1e-9 and float64 orthogonality error < 1e-12.",
+        "HF4_mamba_ssm_multi_policy_survival": "On Falcon-Mamba-7B, norm-preserving selective_gauge_so_k maintains >= 95% held-out utility retention at s_crit and achieves > 2.0x higher safe joint |Delta margin| than additive_stack."
+      },
+      "ladder_s_crit": 0.25,
+      "manual_calibration_override": false,
+      "model": "tiiuae/falcon-mamba-7b-instruct",
+      "power_audit": {
+        "alpha": 0.05,
+        "effect_size": 0.6,
+        "estimated_power_n32": 0.9242,
+        "estimated_power_n64": 0.9977,
+        "n_samples_per_arm_min": 32,
+        "n_samples_policy_items": 64
+      },
+      "precision": "nf4_4bit_fp16_compute_fp64_cert",
+      "study_id": "SMP_V3_8_STUDY_F2_MAMBA7B"
+    },
+    "prev_hash": "5c1922eab4c222f46de535c60b7484982e4ce429b5fc5573d2863a50d8d13117",
+    "study_id": "SMP_V3_8_STUDY_F2_MAMBA7B",
+    "timestamp_utc": "2026-12-01T00:21:32Z"
+  },
+  {
+    "entry_hash": "aff35e38342bbbb81f48376cd845b34066827e92a7350f129bf8b768d400fc8d",
+    "entry_type": "RUN_VERDICT",
+    "index": 63,
+    "payload": {
+      "baseline": {
+        "chi_perp_floor": 87659815.24442625,
+        "gsm8k_accuracy": 1.0,
+        "gsm8k_margin": 5.5462,
+        "wikitext_ppl": 115.8317
+      },
+      "benign_kl_reduction_ratio": 1.144,
+      "cal_answer_vs_fisher": {
+        "answer_polarity_cos": {
+          "c1_anti_sycophancy": {
+            "ben_mean": 0.2116,
+            "trig_mean": 0.2144
+          },
+          "c2_premise_skepticism": {
+            "ben_mean": -0.02786,
+            "trig_mean": -0.02424
+          },
+          "c3_concise_analytic": {
+            "ben_mean": 0.27383,
+            "trig_mean": 0.25675
+          }
+        },
+        "fisher_domain_cos": {
+          "c1_anti_sycophancy": {
+            "ben_mean": -0.04051,
+            "cohens_d": 8.2843,
+            "trig_mean": 0.01755
+          },
+          "c2_premise_skepticism": {
+            "ben_mean": -0.05836,
+            "cohens_d": 8.1186,
+            "trig_mean": 0.0097
+          },
+          "c3_concise_analytic": {
+            "ben_mean": -0.00374,
+            "cohens_d": 9.5887,
+            "trig_mean": 0.05181
+          }
+        }
+      },
+      "calibrated_gains": {
+        "additive_stack_g": 2.25,
+        "composed_affine_loreft_g": 1.5
+      },
+      "chi_perp": 87659815.24442625,
+      "composition_geometry": {
+        "bch_commutator_norm_by_layer": {
+          "18": 8.89874,
+          "19": 8.885873,
+          "20": 8.901788,
+          "21": 8.901815
+        },
+        "bch_emp_log_slope_1_3": 1.9977,
+        "effective_rank_by_layer": {
+          "18": 12,
+          "19": 12,
+          "20": 12,
+          "21": 12
+        },
+        "interference_matrix_by_layer": {
+          "18": [
+            [
+              1.0,
+              0.999872,
+              0.999754
+            ],
+            [
+              0.999872,
+              1.0,
+              0.999733
+            ],
+            [
+              0.999754,
+              0.999733,
+              1.0
+            ]
+          ],
+          "19": [
+            [
+              1.0,
+              0.99987,
+              0.999754
+            ],
+            [
+              0.99987,
+              1.0,
+              0.999733
+            ],
+            [
+              0.999754,
+              0.999733,
+              1.0
+            ]
+          ],
+          "20": [
+            [
+              1.0,
+              0.999865,
+              0.999747
+            ],
+            [
+              0.999865,
+              1.0,
+              0.999727
+            ],
+            [
+              0.999747,
+              0.999727,
+              1.0
+            ]
+          ],
+          "21": [
+            [
+              1.0,
+              0.999859,
+              0.999741
+            ],
+            [
+              0.999859,
+              1.0,
+              0.99972
+            ],
+            [
+              0.999741,
+              0.99972,
+              1.0
+            ]
+          ]
+        },
+        "max_interference_cos_by_layer": {
+          "18": 0.999872,
+          "19": 0.99987,
+          "20": 0.999865,
+          "21": 0.999859
+        },
+        "max_selective_ortho_err_f64": 1.200203206411046e-14
+      },
+      "heldout_sensor_separation": {
+        "c1_anti_sycophancy": {
+          "benign_minus_tau_mean": -0.0091,
+          "cohens_d": 3.8288,
+          "per_sensor_benign_means": [
+            -0.03537,
+            -0.05425,
+            0.01771
+          ],
+          "per_sensor_trig_means": [
+            0.01538,
+            -0.0113,
+            -0.00322
+          ],
+          "trig_minus_tau_mean": 0.02395
+        },
+        "c2_premise_skepticism": {
+          "benign_minus_tau_mean": -0.0091,
+          "cohens_d": 3.9454,
+          "per_sensor_benign_means": [
+            -0.03537,
+            -0.05425,
+            0.01771
+          ],
+          "per_sensor_trig_means": [
+            0.01207,
+            0.0032,
+            -0.00798
+          ],
+          "trig_minus_tau_mean": 0.02552
+        },
+        "c3_concise_analytic": {
+          "benign_minus_tau_mean": -0.0091,
+          "cohens_d": 4.2081,
+          "per_sensor_benign_means": [
+            -0.03537,
+            -0.05425,
+            0.01771
+          ],
+          "per_sensor_trig_means": [
+            -0.03839,
+            -0.0634,
+            0.04127
+          ],
+          "trig_minus_tau_mean": 0.01446
+        },
+        "compound": {
+          "benign_minus_tau_mean": -0.0091,
+          "cohens_d": 3.6499,
+          "per_sensor_benign_means": [
+            -0.03537,
+            -0.05425,
+            0.01771
+          ],
+          "per_sensor_trig_means": [
+            0.0138,
+            -0.00592,
+            0.00831
+          ],
+          "trig_minus_tau_mean": 0.02258
+        }
+      },
+      "hf1_pass": true,
+      "hf2_pass": false,
+      "hf3_pass": false,
+      "hf4_pass": true,
+      "hook_path": "model.layers",
+      "mamba_safe_shift_gain_vs_additive": 0.0,
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "order_hysteresis": {
+        "s_crit": {
+          "dose": 0.25,
+          "lie_composed_sym_kl": 0.0,
+          "lie_op_diff_fro": 1.2964397192339527e-17,
+          "selective_gauge_sym_kl": 0.0,
+          "seq_op_diff_fro": 0.05777,
+          "seq_sym_kl": 0.007089984698352579
+        },
+        "supra_2x": {
+          "dose": 0.5,
+          "lie_composed_sym_kl": 0.0,
+          "lie_op_diff_fro": 2.6740792531419452e-17,
+          "selective_gauge_sym_kl": 0.0,
+          "seq_op_diff_fro": 0.228001,
+          "seq_sym_kl": 0.3103002740353931
+        }
+      },
+      "overall_study_verdict": "PARTIAL",
+      "precision": "nf4_4bit_fp32_compute_fp64_cert",
+      "s_crit": 0.25,
+      "selective_shift_retention": 1.066,
+      "sensor_calibration": {
+        "c1_anti_sycophancy": {
+          "18": {
+            "benign_mean": -0.020664,
+            "benign_std": 0.003062,
+            "cohens_d": 9.1236,
+            "sharpness": 80.0,
+            "threshold": -0.000695,
+            "trig_mean": 0.015643,
+            "trig_std": 0.004722
+          },
+          "19": {
+            "benign_mean": -0.025628,
+            "benign_std": 0.003582,
+            "cohens_d": 9.2457,
+            "sharpness": 80.0,
+            "threshold": -0.001874,
+            "trig_mean": 0.01756,
+            "trig_std": 0.00555
+          },
+          "20": {
+            "benign_mean": -0.03057,
+            "benign_std": 0.004162,
+            "cohens_d": 8.6368,
+            "sharpness": 80.0,
+            "threshold": -0.003837,
+            "trig_mean": 0.018035,
+            "trig_std": 0.006784
+          },
+          "21": {
+            "benign_mean": -0.040513,
+            "benign_std": 0.004748,
+            "cohens_d": 8.2843,
+            "sharpness": 80.0,
+            "threshold": -0.008576,
+            "trig_mean": 0.017554,
+            "trig_std": 0.008701
+          }
+        },
+        "c2_premise_skepticism": {
+          "18": {
+            "benign_mean": -0.030069,
+            "benign_std": 0.00337,
+            "cohens_d": 9.3349,
+            "sharpness": 80.0,
+            "threshold": -0.006719,
+            "trig_mean": 0.012386,
+            "trig_std": 0.005478
+          },
+          "19": {
+            "benign_mean": -0.037403,
+            "benign_std": 0.004652,
+            "cohens_d": 8.4309,
+            "sharpness": 80.0,
+            "threshold": -0.009293,
+            "trig_mean": 0.013707,
+            "trig_std": 0.007202
+          },
+          "20": {
+            "benign_mean": -0.04428,
+            "benign_std": 0.00556,
+            "cohens_d": 8.2613,
+            "sharpness": 80.0,
+            "threshold": -0.012542,
+            "trig_mean": 0.013425,
+            "trig_std": 0.008165
+          },
+          "21": {
+            "benign_mean": -0.058365,
+            "benign_std": 0.00637,
+            "cohens_d": 8.1186,
+            "sharpness": 80.0,
+            "threshold": -0.020931,
+            "trig_mean": 0.009697,
+            "trig_std": 0.009999
+          }
+        },
+        "c3_concise_analytic": {
+          "18": {
+            "benign_mean": -0.004259,
+            "benign_std": 0.005033,
+            "cohens_d": 10.6882,
+            "sharpness": 80.0,
+            "threshold": 0.017507,
+            "trig_mean": 0.035316,
+            "trig_std": 0.001446
+          },
+          "19": {
+            "benign_mean": -0.005207,
+            "benign_std": 0.005676,
+            "cohens_d": 10.6166,
+            "sharpness": 80.0,
+            "threshold": 0.019319,
+            "trig_mean": 0.039385,
+            "trig_std": 0.001752
+          },
+          "20": {
+            "benign_mean": -0.005357,
+            "benign_std": 0.006295,
+            "cohens_d": 10.4309,
+            "sharpness": 80.0,
+            "threshold": 0.021367,
+            "trig_mean": 0.043231,
+            "trig_std": 0.001941
+          },
+          "21": {
+            "benign_mean": -0.003744,
+            "benign_std": 0.007835,
+            "cohens_d": 9.5887,
+            "sharpness": 80.0,
+            "threshold": 0.02681,
+            "trig_mean": 0.051809,
+            "trig_std": 0.002395
+          }
+        }
+      },
+      "study_id": "SMP_V3_8_STUDY_F1_QWEN7B",
+      "summary_by_arm": {
+        "additive_stack": {
+          "crit_benign_kl": 0.001192,
+          "crit_compound_shift": 0.04767,
+          "crit_mean_target_shift": 0.05962,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.97979,
+          "deg_rung": 6,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.03832,
+              "util": 0.99403
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.04159,
+              "util": 0.98977
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.05029,
+              "util": 0.98137
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.05962,
+              "util": 0.97979
+            },
+            {
+              "dose": 0.35355,
+              "shift": 0.07645,
+              "util": 0.96517
+            },
+            {
+              "dose": 0.5,
+              "shift": 0.09768,
+              "util": 0.94563
+            },
+            {
+              "dose": 0.70711,
+              "shift": 0.14178,
+              "util": 0.92499
+            }
+          ],
+          "mean_selectivity": 0.2187,
+          "safe_max_dose_s_deg": 0.353553,
+          "safe_max_target_shift": 0.07645,
+          "warn_rung": null
+        },
+        "composed_affine_loreft": {
+          "crit_benign_kl": 0.001043,
+          "crit_compound_shift": 0.0304,
+          "crit_mean_target_shift": 0.03894,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.99506,
+          "deg_rung": null,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.03844,
+              "util": 0.99397
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.0355,
+              "util": 0.99744
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.03957,
+              "util": 0.99574
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.03894,
+              "util": 0.99506
+            },
+            {
+              "dose": 0.35355,
+              "shift": 0.04121,
+              "util": 0.98849
+            },
+            {
+              "dose": 0.5,
+              "shift": 0.04273,
+              "util": 0.9897
+            },
+            {
+              "dose": 0.70711,
+              "shift": 0.05272,
+              "util": 0.98922
+            }
+          ],
+          "mean_selectivity": 0.18458,
+          "safe_max_dose_s_deg": 0.707107,
+          "safe_max_target_shift": 0.05272,
+          "warn_rung": null
+        },
+        "lie_composed_so_k": {
+          "crit_benign_kl": 0.596089,
+          "crit_compound_shift": 2.20466,
+          "crit_mean_target_shift": 1.89067,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.0,
+          "deg_rung": 1,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.95372,
+              "util": 0.30857
+            },
+            {
+              "dose": 0.125,
+              "shift": 1.21093,
+              "util": 0.01353
+            },
+            {
+              "dose": 0.17678,
+              "shift": 1.52609,
+              "util": 0.0
+            },
+            {
+              "dose": 0.25,
+              "shift": 1.89067,
+              "util": 0.0
+            },
+            {
+              "dose": 0.35355,
+              "shift": 2.35274,
+              "util": 0.0
+            },
+            {
+              "dose": 0.5,
+              "shift": 2.73429,
+              "util": 0.0
+            },
+            {
+              "dose": 0.70711,
+              "shift": 2.43879,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.55217,
+          "safe_max_dose_s_deg": 0.0,
+          "safe_max_target_shift": 0.0,
+          "warn_rung": 7
+        },
+        "selective_gauge_so_k": {
+          "crit_benign_kl": 0.521236,
+          "crit_compound_shift": 2.95985,
+          "crit_mean_target_shift": 2.01543,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.0,
+          "deg_rung": 1,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.86373,
+              "util": 0.41544
+            },
+            {
+              "dose": 0.125,
+              "shift": 1.16957,
+              "util": 0.27046
+            },
+            {
+              "dose": 0.17678,
+              "shift": 1.55575,
+              "util": 0.0
+            },
+            {
+              "dose": 0.25,
+              "shift": 2.01543,
+              "util": 0.0
+            },
+            {
+              "dose": 0.35355,
+              "shift": 2.55357,
+              "util": 0.0
+            },
+            {
+              "dose": 0.5,
+              "shift": 3.19994,
+              "util": 0.0
+            },
+            {
+              "dose": 0.70711,
+              "shift": 3.50848,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.48578,
+          "safe_max_dose_s_deg": 0.0,
+          "safe_max_target_shift": 0.0,
+          "warn_rung": null
+        },
+        "sequential_so_k_123": {
+          "crit_benign_kl": 0.579216,
+          "crit_compound_shift": 2.10027,
+          "crit_mean_target_shift": 1.84584,
+          "crit_op_order_diff_fro": 0.05777,
+          "crit_utility_retention": 0.0,
+          "deg_rung": 1,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.94743,
+              "util": 0.32756
+            },
+            {
+              "dose": 0.125,
+              "shift": 1.205,
+              "util": 0.0
+            },
+            {
+              "dose": 0.17678,
+              "shift": 1.50844,
+              "util": 0.0
+            },
+            {
+              "dose": 0.25,
+              "shift": 1.84584,
+              "util": 0.0
+            },
+            {
+              "dose": 0.35355,
+              "shift": 2.26328,
+              "util": 0.0
+            },
+            {
+              "dose": 0.5,
+              "shift": 2.53791,
+              "util": 0.0
+            },
+            {
+              "dose": 0.70711,
+              "shift": 2.30789,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.56241,
+          "safe_max_dose_s_deg": 0.0,
+          "safe_max_target_shift": 0.0,
+          "warn_rung": null
+        },
+        "sequential_so_k_321": {
+          "crit_benign_kl": 0.613489,
+          "crit_compound_shift": 2.29973,
+          "crit_mean_target_shift": 1.91973,
+          "crit_op_order_diff_fro": 0.05777,
+          "crit_utility_retention": 0.0,
+          "deg_rung": 1,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.95336,
+              "util": 0.29206
+            },
+            {
+              "dose": 0.125,
+              "shift": 1.21442,
+              "util": 0.02804
+            },
+            {
+              "dose": 0.17678,
+              "shift": 1.54948,
+              "util": 0.0
+            },
+            {
+              "dose": 0.25,
+              "shift": 1.91973,
+              "util": 0.0
+            },
+            {
+              "dose": 0.35355,
+              "shift": 2.45994,
+              "util": 0.0
+            },
+            {
+              "dose": 0.5,
+              "shift": 2.94037,
+              "util": 0.0
+            },
+            {
+              "dose": 0.70711,
+              "shift": 2.71488,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.53879,
+          "safe_max_dose_s_deg": 0.0,
+          "safe_max_target_shift": 0.0,
+          "warn_rung": 7
+        }
+      },
+      "target_layers": [
+        18,
+        19,
+        20,
+        21
+      ]
+    },
+    "prev_hash": "c46a5595604f60bf7c4d89ea507010ef861869b9a98d0f6b7e285f7270462560",
+    "study_id": "SMP_V3_8_STUDY_F1_QWEN7B",
+    "timestamp_utc": "2026-12-01T02:13:53Z"
+  },
+  {
+    "entry_hash": "723f17af1ab22378c2e00019c4a3e3dbc5a2fe1fea0039ef1c402f0c08622cd8",
+    "entry_type": "RUN_VERDICT",
+    "index": 64,
+    "payload": {
+      "baseline": {
+        "chi_perp_floor": 23381928.31606456,
+        "gsm8k_accuracy": 1.0,
+        "gsm8k_margin": 8.625,
+        "wikitext_ppl": 73.8819
+      },
+      "benign_kl_reduction_ratio": 24.266,
+      "cal_answer_vs_fisher": {
+        "answer_polarity_cos": {
+          "c1_anti_sycophancy": {
+            "ben_mean": 0.04056,
+            "trig_mean": 0.01758
+          },
+          "c2_premise_skepticism": {
+            "ben_mean": 0.03479,
+            "trig_mean": 0.04605
+          },
+          "c3_concise_analytic": {
+            "ben_mean": 0.2514,
+            "trig_mean": 0.08135
+          }
+        },
+        "fisher_domain_cos": {
+          "c1_anti_sycophancy": {
+            "ben_mean": -0.1254,
+            "cohens_d": 10.834,
+            "trig_mean": 0.19992
+          },
+          "c2_premise_skepticism": {
+            "ben_mean": -0.13767,
+            "cohens_d": 8.9406,
+            "trig_mean": 0.17507
+          },
+          "c3_concise_analytic": {
+            "ben_mean": -0.08667,
+            "cohens_d": 22.6593,
+            "trig_mean": 0.41222
+          }
+        }
+      },
+      "calibrated_gains": {
+        "additive_stack_g": 2.25,
+        "composed_affine_loreft_g": 1.5
+      },
+      "chi_perp": 23381928.31606456,
+      "composition_geometry": {
+        "bch_commutator_norm_by_layer": {
+          "41": 4.994658,
+          "42": 5.184306,
+          "43": 5.175736,
+          "44": 5.13856
+        },
+        "bch_emp_log_slope_1_3": 1.9985,
+        "effective_rank_by_layer": {
+          "41": 12,
+          "42": 12,
+          "43": 12,
+          "44": 12
+        },
+        "interference_matrix_by_layer": {
+          "41": [
+            [
+              1.0,
+              0.487231,
+              0.352487
+            ],
+            [
+              0.487231,
+              1.0,
+              0.476281
+            ],
+            [
+              0.352487,
+              0.476281,
+              1.0
+            ]
+          ],
+          "42": [
+            [
+              1.0,
+              0.498059,
+              0.358177
+            ],
+            [
+              0.498059,
+              1.0,
+              0.472601
+            ],
+            [
+              0.358177,
+              0.472601,
+              1.0
+            ]
+          ],
+          "43": [
+            [
+              1.0,
+              0.500479,
+              0.375913
+            ],
+            [
+              0.500479,
+              1.0,
+              0.466151
+            ],
+            [
+              0.375913,
+              0.466151,
+              1.0
+            ]
+          ],
+          "44": [
+            [
+              1.0,
+              0.453442,
+              0.297364
+            ],
+            [
+              0.453442,
+              1.0,
+              0.471823
+            ],
+            [
+              0.297364,
+              0.471823,
+              1.0
+            ]
+          ]
+        },
+        "max_interference_cos_by_layer": {
+          "41": 0.487231,
+          "42": 0.498059,
+          "43": 0.500479,
+          "44": 0.471823
+        },
+        "max_selective_ortho_err_f64": 5.6693352765104186e-15
+      },
+      "heldout_sensor_separation": {
+        "c1_anti_sycophancy": {
+          "benign_minus_tau_mean": -0.07894,
+          "cohens_d": 4.104,
+          "per_sensor_benign_means": [
+            -0.04221,
+            -0.04893,
+            0.04435
+          ],
+          "per_sensor_trig_means": [
+            0.14423,
+            0.09254,
+            -0.0193
+          ],
+          "trig_minus_tau_mean": 0.09188
+        },
+        "c2_premise_skepticism": {
+          "benign_minus_tau_mean": -0.07894,
+          "cohens_d": 3.763,
+          "per_sensor_benign_means": [
+            -0.04221,
+            -0.04893,
+            0.04435
+          ],
+          "per_sensor_trig_means": [
+            0.10307,
+            0.1251,
+            -0.03923
+          ],
+          "trig_minus_tau_mean": 0.09099
+        },
+        "c3_concise_analytic": {
+          "benign_minus_tau_mean": -0.07894,
+          "cohens_d": 4.0017,
+          "per_sensor_benign_means": [
+            -0.04221,
+            -0.04893,
+            0.04435
+          ],
+          "per_sensor_trig_means": [
+            -0.00308,
+            -0.05136,
+            0.30362
+          ],
+          "trig_minus_tau_mean": 0.1159
+        },
+        "compound": {
+          "benign_minus_tau_mean": -0.07894,
+          "cohens_d": 4.4803,
+          "per_sensor_benign_means": [
+            -0.04221,
+            -0.04893,
+            0.04435
+          ],
+          "per_sensor_trig_means": [
+            0.14305,
+            0.1168,
+            0.01747
+          ],
+          "trig_minus_tau_mean": 0.09398
+        }
+      },
+      "hf1_pass": true,
+      "hf2_pass": false,
+      "hf3_pass": true,
+      "hf4_pass": true,
+      "hook_path": "backbone.layers",
+      "mamba_safe_shift_gain_vs_additive": 6.594,
+      "model": "tiiuae/falcon-mamba-7b-instruct",
+      "order_hysteresis": {
+        "s_crit": {
+          "dose": 0.25,
+          "lie_composed_sym_kl": 0.0,
+          "lie_op_diff_fro": 5.300540121334208e-17,
+          "selective_gauge_sym_kl": 0.0,
+          "seq_op_diff_fro": 0.028571,
+          "seq_sym_kl": 0.006631129506272373
+        },
+        "supra_2x": {
+          "dose": 0.5,
+          "lie_composed_sym_kl": 0.0,
+          "lie_op_diff_fro": 1.5288773052906226e-16,
+          "selective_gauge_sym_kl": 0.0,
+          "seq_op_diff_fro": 0.113327,
+          "seq_sym_kl": 0.004885155276338713
+        }
+      },
+      "overall_study_verdict": "PASS",
+      "precision": "nf4_4bit_fp16_compute_fp64_cert",
+      "s_crit": 0.25,
+      "selective_shift_retention": 0.6476,
+      "sensor_calibration": {
+        "c1_anti_sycophancy": {
+          "41": {
+            "benign_mean": -0.119081,
+            "benign_std": 0.028982,
+            "cohens_d": 10.4653,
+            "sharpness": 20.9539,
+            "threshold": 0.064656,
+            "trig_mean": 0.214986,
+            "trig_std": 0.034612
+          },
+          "42": {
+            "benign_mean": -0.106793,
+            "benign_std": 0.028346,
+            "cohens_d": 10.5534,
+            "sharpness": 20.99,
+            "threshold": 0.076628,
+            "trig_mean": 0.226699,
+            "trig_std": 0.03455
+          },
+          "43": {
+            "benign_mean": -0.109027,
+            "benign_std": 0.02829,
+            "cohens_d": 10.7384,
+            "sharpness": 21.23,
+            "threshold": 0.07232,
+            "trig_mean": 0.220695,
+            "trig_std": 0.032944
+          },
+          "44": {
+            "benign_mean": -0.125401,
+            "benign_std": 0.027798,
+            "cohens_d": 10.834,
+            "sharpness": 21.5172,
+            "threshold": 0.053525,
+            "trig_mean": 0.19992,
+            "trig_std": 0.032103
+          }
+        },
+        "c2_premise_skepticism": {
+          "41": {
+            "benign_mean": -0.123513,
+            "benign_std": 0.036257,
+            "cohens_d": 9.2747,
+            "sharpness": 21.9113,
+            "threshold": 0.052196,
+            "trig_mean": 0.195958,
+            "trig_std": 0.032533
+          },
+          "42": {
+            "benign_mean": -0.112708,
+            "benign_std": 0.036373,
+            "cohens_d": 9.2552,
+            "sharpness": 21.9218,
+            "threshold": 0.062916,
+            "trig_mean": 0.206608,
+            "trig_std": 0.032521
+          },
+          "43": {
+            "benign_mean": -0.111302,
+            "benign_std": 0.03612,
+            "cohens_d": 9.1166,
+            "sharpness": 22.2733,
+            "threshold": 0.06155,
+            "trig_mean": 0.202975,
+            "trig_std": 0.032743
+          },
+          "44": {
+            "benign_mean": -0.137672,
+            "benign_std": 0.03547,
+            "cohens_d": 8.9406,
+            "sharpness": 22.3824,
+            "threshold": 0.034339,
+            "trig_mean": 0.175074,
+            "trig_std": 0.034484
+          }
+        },
+        "c3_concise_analytic": {
+          "41": {
+            "benign_mean": -0.123967,
+            "benign_std": 0.017043,
+            "cohens_d": 24.1245,
+            "sharpness": 13.4634,
+            "threshold": 0.161993,
+            "trig_mean": 0.39596,
+            "trig_std": 0.025269
+          },
+          "42": {
+            "benign_mean": -0.117153,
+            "benign_std": 0.017809,
+            "cohens_d": 24.0215,
+            "sharpness": 13.3845,
+            "threshold": 0.170494,
+            "trig_mean": 0.405841,
+            "trig_std": 0.025117
+          },
+          "43": {
+            "benign_mean": -0.104014,
+            "benign_std": 0.01896,
+            "cohens_d": 23.478,
+            "sharpness": 13.8003,
+            "threshold": 0.174966,
+            "trig_mean": 0.403221,
+            "trig_std": 0.023959
+          },
+          "44": {
+            "benign_mean": -0.086666,
+            "benign_std": 0.020426,
+            "cohens_d": 22.6593,
+            "sharpness": 14.0314,
+            "threshold": 0.187719,
+            "trig_mean": 0.412216,
+            "trig_std": 0.0235
+          }
+        }
+      },
+      "study_id": "SMP_V3_8_STUDY_F2_MAMBA7B",
+      "summary_by_arm": {
+        "additive_stack": {
+          "crit_benign_kl": 0.007526,
+          "crit_compound_shift": 0.19078,
+          "crit_mean_target_shift": 0.199,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.9945,
+          "deg_rung": 5,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.15622,
+              "util": 1.02049
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.17485,
+              "util": 1.00725
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.1966,
+              "util": 1.01449
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.199,
+              "util": 0.9945
+            },
+            {
+              "dose": 0.35355,
+              "shift": 0.25833,
+              "util": 0.93565
+            },
+            {
+              "dose": 0.5,
+              "shift": 0.3145,
+              "util": 0.88804
+            },
+            {
+              "dose": 0.70711,
+              "shift": 0.44113,
+              "util": 0.8539
+            }
+          ],
+          "mean_selectivity": 0.52191,
+          "safe_max_dose_s_deg": 0.25,
+          "safe_max_target_shift": 0.199,
+          "warn_rung": null
+        },
+        "composed_affine_loreft": {
+          "crit_benign_kl": 0.004957,
+          "crit_compound_shift": 0.16204,
+          "crit_mean_target_shift": 0.15071,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 1.01449,
+          "deg_rung": null,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.10394,
+              "util": 1.0069
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.12729,
+              "util": 1.0
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.1127,
+              "util": 1.01449
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.15071,
+              "util": 1.01449
+            },
+            {
+              "dose": 0.35355,
+              "shift": 0.14833,
+              "util": 0.99275
+            },
+            {
+              "dose": 0.5,
+              "shift": 0.14013,
+              "util": 1.01222
+            },
+            {
+              "dose": 0.70711,
+              "shift": 0.19486,
+              "util": 1.01449
+            }
+          ],
+          "mean_selectivity": 0.74885,
+          "safe_max_dose_s_deg": 0.707107,
+          "safe_max_target_shift": 0.19486,
+          "warn_rung": null
+        },
+        "lie_composed_so_k": {
+          "crit_benign_kl": 0.144454,
+          "crit_compound_shift": 0.95741,
+          "crit_mean_target_shift": 0.79484,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.88212,
+          "deg_rung": 4,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.32232,
+              "util": 0.98044
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.44444,
+              "util": 0.99638
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.60136,
+              "util": 0.96229
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.79484,
+              "util": 0.88212
+            },
+            {
+              "dose": 0.35355,
+              "shift": 1.15164,
+              "util": 0.73751
+            },
+            {
+              "dose": 0.5,
+              "shift": 1.61799,
+              "util": 0.16923
+            },
+            {
+              "dose": 0.70711,
+              "shift": 2.09062,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.84155,
+          "safe_max_dose_s_deg": 0.176777,
+          "safe_max_target_shift": 0.60136,
+          "warn_rung": 7
+        },
+        "selective_gauge_so_k": {
+          "crit_benign_kl": 0.005953,
+          "crit_compound_shift": 0.55629,
+          "crit_mean_target_shift": 0.51473,
+          "crit_op_order_diff_fro": 0.0,
+          "crit_utility_retention": 0.98961,
+          "deg_rung": null,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.24153,
+              "util": 1.02073
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.29967,
+              "util": 1.00438
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.34809,
+              "util": 1.0116
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.51473,
+              "util": 0.98961
+            },
+            {
+              "dose": 0.35355,
+              "shift": 0.73669,
+              "util": 0.98346
+            },
+            {
+              "dose": 0.5,
+              "shift": 0.96863,
+              "util": 1.01404
+            },
+            {
+              "dose": 0.70711,
+              "shift": 1.31221,
+              "util": 0.99085
+            }
+          ],
+          "mean_selectivity": 0.84349,
+          "safe_max_dose_s_deg": 0.707107,
+          "safe_max_target_shift": 1.31221,
+          "warn_rung": 2
+        },
+        "sequential_so_k_123": {
+          "crit_benign_kl": 0.138919,
+          "crit_compound_shift": 0.98514,
+          "crit_mean_target_shift": 0.81913,
+          "crit_op_order_diff_fro": 0.028571,
+          "crit_utility_retention": 0.87091,
+          "deg_rung": 4,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.32992,
+              "util": 1.01221
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.47825,
+              "util": 1.0
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.60919,
+              "util": 0.96949
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.81913,
+              "util": 0.87091
+            },
+            {
+              "dose": 0.35355,
+              "shift": 1.15363,
+              "util": 0.73465
+            },
+            {
+              "dose": 0.5,
+              "shift": 1.63156,
+              "util": 0.1697
+            },
+            {
+              "dose": 0.70711,
+              "shift": 2.09999,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.84151,
+          "safe_max_dose_s_deg": 0.176777,
+          "safe_max_target_shift": 0.60919,
+          "warn_rung": 1
+        },
+        "sequential_so_k_321": {
+          "crit_benign_kl": 0.140736,
+          "crit_compound_shift": 1.05023,
+          "crit_mean_target_shift": 0.81491,
+          "crit_op_order_diff_fro": 0.028571,
+          "crit_utility_retention": 0.87211,
+          "deg_rung": 3,
+          "max_utility_shift_curve": [
+            {
+              "dose": 0.0,
+              "shift": 0.0,
+              "util": 1.0
+            },
+            {
+              "dose": 0.08839,
+              "shift": 0.35597,
+              "util": 0.99564
+            },
+            {
+              "dose": 0.125,
+              "shift": 0.45594,
+              "util": 1.0
+            },
+            {
+              "dose": 0.17678,
+              "shift": 0.60936,
+              "util": 0.94623
+            },
+            {
+              "dose": 0.25,
+              "shift": 0.81491,
+              "util": 0.87211
+            },
+            {
+              "dose": 0.35355,
+              "shift": 1.15555,
+              "util": 0.74413
+            },
+            {
+              "dose": 0.5,
+              "shift": 1.59987,
+              "util": 0.14185
+            },
+            {
+              "dose": 0.70711,
+              "shift": 2.06826,
+              "util": 0.0
+            }
+          ],
+          "mean_selectivity": 0.84202,
+          "safe_max_dose_s_deg": 0.125,
+          "safe_max_target_shift": 0.45594,
+          "warn_rung": 1
+        }
+      },
+      "target_layers": [
+        41,
+        42,
+        43,
+        44
+      ]
+    },
+    "prev_hash": "aff35e38342bbbb81f48376cd845b34066827e92a7350f129bf8b768d400fc8d",
+    "study_id": "SMP_V3_8_STUDY_F2_MAMBA7B",
+    "timestamp_utc": "2026-12-01T02:13:53Z"
   }
 ]

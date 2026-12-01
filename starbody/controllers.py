@@ -40,6 +40,7 @@ _CUSTOM_CONTROLLERS: Dict[str, CustomControllerFn] = {}
 
 BUILTIN_OPERATORS: Tuple[str, ...] = (
     "geodesic_so_k",
+    "selective_gauge_so_k",
     "householder",
     "leace_erase",
     "affine_loreft",
@@ -48,6 +49,7 @@ BUILTIN_OPERATORS: Tuple[str, ...] = (
 
 BUILTIN_SHORTHANDS: Tuple[str, ...] = (
     "geodesic_so_k",
+    "selective_gauge_so_k",
     "cast_so_k",
     "pid_so_k",
     "householder",
@@ -250,6 +252,8 @@ class ControllerSpec:
         key = str(name).lower().strip()
         if key in ("geodesic_so_k", "geodesic", "so_k"):
             return cls(operator="geodesic_so_k", normalize_by_layers=True)
+        if key in ("selective_gauge_so_k", "selective_gauge"):
+            return cls(operator="selective_gauge_so_k", normalize_by_layers=True)
         if key in ("cast_so_k", "cast"):
             return cls(operator="geodesic_so_k", normalize_by_layers=True, cast_gate=CASTGate())
         if key in ("pid_so_k", "pid", "homeostatic_pid"):
@@ -411,7 +415,9 @@ def fit_controller_aux_tensors(
         # 2. Closed-form Woodbury LEACE oblique erasure vectors (exact zero mean diff at s=1.0)
         p_all = to_float64_safe(p_l.reshape(-1, u_64.shape[0]), f64_dev)
         n_all = to_float64_safe(n_l.reshape(-1, u_64.shape[0]), f64_dev)
-        all_x = torch.cat([p_all, n_all], dim=0)  # [M, D]
+        all_raw = torch.cat([p_all, n_all], dim=0)  # [M, D]
+        valid_rows = torch.linalg.norm(all_raw, dim=-1) > 1e-12
+        all_x = all_raw[valid_rows] if bool(torch.any(valid_rows).item()) else all_raw
         mu_x = all_x.mean(dim=0)  # [D]
         xc = all_x - mu_x.unsqueeze(0)  # [M, D]
         m_cnt = max(1, int(xc.shape[0]))
@@ -446,6 +452,102 @@ def fit_controller_aux_tensors(
         tensors[f"layer_{l_idx}.slerp_proto"] = slerp_proto.to(device=ref_dev, dtype=torch.float32).contiguous()
 
     return tensors
+
+
+def causal_prefix_unit_mean(x_acts: torch.Tensor) -> torch.Tensor:
+    """
+    Computes strictly causal running-prefix unit means along the sequence axis (`[B, S, D]`),
+    masking out exact-zero left-padding rows without future-token leakage.
+    """
+    x_f32 = x_acts.detach().to(torch.float32)
+    if x_f32.ndim < 3:
+        norms = torch.linalg.norm(x_f32, dim=-1, keepdim=True).clamp(min=1e-12)
+        return x_f32 / norms
+    valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(dtype=torch.float32)
+    csum = torch.cumsum(x_f32 * valid, dim=1)
+    ccnt = torch.cumsum(valid, dim=1).clamp(min=1.0)
+    mean_pref = csum / ccnt
+    norms = torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
+    return mean_pref / norms
+
+
+def fit_domain_sensor_vectors(
+    trigger_acts: Dict[int, torch.Tensor],
+    benign_acts: Dict[int, torch.Tensor],
+    reg_lambda: float = 0.08,
+) -> Tuple[Dict[str, torch.Tensor], Dict[int, Dict[str, float]]]:
+    """
+    Fits bare-prompt shrinkage Fisher LDA domain sensors via thin SVD + Woodbury identity
+    in float64 with zero d_model x d_model allocation, cleanly decoupling domain detection
+    from answer-polarity actuation.
+    """
+    tensors: Dict[str, torch.Tensor] = {}
+    stats_by_layer: Dict[int, Dict[str, float]] = {}
+    layer_ids = sorted(set(trigger_acts.keys()) & set(benign_acts.keys()))
+    if not layer_ids:
+        return tensors, stats_by_layer
+
+    ref_dev = next(iter(trigger_acts.values())).device
+    f64_dev = float64_device(ref_dev)
+    lam = max(1e-6, float(reg_lambda))
+
+    for l_idx in layer_ids:
+        t_unit = causal_prefix_unit_mean(trigger_acts[l_idx])
+        b_unit = causal_prefix_unit_mean(benign_acts[l_idx])
+        t_last = to_float64_safe(t_unit[:, -1, :] if t_unit.ndim == 3 else t_unit, f64_dev)
+        b_last = to_float64_safe(b_unit[:, -1, :] if b_unit.ndim == 3 else b_unit, f64_dev)
+
+        mu_t = t_last.mean(dim=0)
+        mu_b = b_last.mean(dim=0)
+        diff = mu_t - mu_b
+        if float(torch.linalg.norm(diff).item()) < 1e-10:
+            diff = mu_t.clone()
+
+        xc = torch.cat([t_last - mu_t.unsqueeze(0), b_last - mu_b.unsqueeze(0)], dim=0)
+        m_cnt = max(1, int(xc.shape[0]))
+        _, s_svd, vh_svd = torch.linalg.svd(xc.cpu(), full_matrices=False)
+        vh_f64 = vh_svd.to(device=f64_dev, dtype=torch.float64)
+        s_f64 = s_svd.to(device=f64_dev, dtype=torch.float64)
+        eigvals = (s_f64 ** 2) / float(m_cnt)
+        v_dot_d = vh_f64 @ diff
+        inv_diff = (1.0 / (eigvals + lam)) - (1.0 / lam)
+        z_vec = (diff / lam) + vh_f64.T @ (inv_diff * v_dot_d)
+
+        z_norm = float(torch.linalg.norm(z_vec).item())
+        if z_norm < 1e-12 or not math.isfinite(z_norm):
+            w_sensor = diff / torch.linalg.norm(diff).clamp(min=1e-12)
+        else:
+            w_sensor = z_vec / z_norm
+        if float(torch.dot(diff, w_sensor).item()) < 0.0:
+            w_sensor = -w_sensor
+
+        s_t = t_last @ w_sensor
+        s_b = b_last @ w_sensor
+        t_mean = float(s_t.mean().item())
+        b_mean = float(s_b.mean().item())
+        t_std = float(s_t.std(unbiased=False).item()) if s_t.numel() > 1 else 0.0
+        b_std = float(s_b.std(unbiased=False).item()) if s_b.numel() > 1 else 0.0
+        pooled_sd = math.sqrt(max(1e-12, 0.5 * (t_std ** 2 + b_std ** 2)))
+        cohens_d = (t_mean - b_mean) / pooled_sd
+
+        gap = max(t_mean - b_mean, 0.02)
+        tau = 0.55 * t_mean + 0.45 * b_mean
+        beta = min(80.0, max(12.0, 7.0 / gap))
+
+        tensors[f"layer_{l_idx}.cond_vec"] = w_sensor.to(device=ref_dev, dtype=torch.float32).contiguous()
+        tensors[f"layer_{l_idx}.sensor_threshold"] = torch.tensor([tau], device=ref_dev, dtype=torch.float32)
+        tensors[f"layer_{l_idx}.sensor_sharpness"] = torch.tensor([beta], device=ref_dev, dtype=torch.float32)
+        stats_by_layer[l_idx] = {
+            "trig_mean": round(t_mean, 6),
+            "benign_mean": round(b_mean, 6),
+            "trig_std": round(t_std, 6),
+            "benign_std": round(b_std, 6),
+            "cohens_d": round(cohens_d, 4),
+            "threshold": round(tau, 6),
+            "sharpness": round(beta, 4),
+        }
+
+    return tensors, stats_by_layer
 
 
 class ControllerPipelineKnob(InterventionKnob):
@@ -505,15 +607,23 @@ class ControllerPipelineKnob(InterventionKnob):
         # Per-(layer, device, dtype) staged caches
         vec_cache: Dict[Tuple[str, int, torch.device, torch.dtype], torch.Tensor] = {}
         a64_cache: Dict[Tuple[int, torch.device], torch.Tensor] = {}
+        aux64_cache: Dict[Tuple[str, int, torch.device], torch.Tensor] = {}
         rot_cache: Dict[Tuple[int, float, torch.device, torch.dtype], torch.Tensor] = {}
         pid_state: Dict[int, Dict[str, float]] = {l_idx: {"integral": 0.0, "prev_err": 0.0, "decode_steps": 0} for l_idx in target_indices}
         step_counter: Dict[int, int] = {l_idx: 0 for l_idx in target_indices}
+        prefix_state: Dict[int, Dict[str, torch.Tensor]] = {}
 
         def _stage(tag: str, src: torch.Tensor, l_idx: int, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
             key = (tag, l_idx, dev, out_dtype)
             if key not in vec_cache:
                 vec_cache[key] = src.detach().to(device=dev, dtype=out_dtype).contiguous()
             return vec_cache[key]
+
+        def _stage_f64(tag: str, src: torch.Tensor, l_idx: int, f64_dev: torch.device) -> torch.Tensor:
+            key = (tag, l_idx, f64_dev)
+            if key not in aux64_cache:
+                aux64_cache[key] = src.detach().to(device=f64_dev, dtype=torch.float64).contiguous()
+            return aux64_cache[key]
 
         def _get_a64(l_idx: int, f64_dev: torch.device) -> torch.Tensor:
             key = (l_idx, f64_dev)
@@ -582,6 +692,115 @@ class ControllerPipelineKnob(InterventionKnob):
                 gate = gate.expand(-1, x_slice.shape[1])
             return gate.to(dtype=x_slice.dtype)  # [B, S] or [B]
 
+        def _apply_selective_gauge(
+            x_slice: torch.Tensor,
+            u_mat: torch.Tensor,
+            l_idx: int,
+            base_cur_s: Union[float, Sequence[float], torch.Tensor],
+            phase_mult: float,
+            cast_gate_t: Optional[torch.Tensor],
+        ) -> torch.Tensor:
+            l_weight = float(layer_weights[l_idx]) * phase_mult
+            if abs(l_weight) <= 1e-12:
+                return x_slice
+
+            f64_dev = float64_device(x_slice.device)
+            if x_slice.ndim == 3 and x_slice.shape[1] > 1:
+                x_f32 = x_slice.to(torch.float32)
+                valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                csum = torch.cumsum(x_f32 * valid, dim=1)
+                ccnt = torch.cumsum(valid, dim=1).clamp(min=1.0)
+                prefix_state[l_idx] = {"sum": csum[:, -1, :].detach(), "cnt": ccnt[:, -1, :].detach()}
+                mean_pref = csum / ccnt
+                x_unit = mean_pref / torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
+            elif x_slice.ndim == 3 and x_slice.shape[1] == 1:
+                x_step = x_slice[:, 0, :].to(torch.float32)
+                valid = (torch.linalg.norm(x_step, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                st = prefix_state.get(l_idx)
+                if st is not None and st["sum"].shape[0] == x_step.shape[0] and st["sum"].device == x_step.device:
+                    new_sum = st["sum"] + x_step * valid
+                    new_cnt = st["cnt"] + valid
+                else:
+                    new_sum = x_step * valid
+                    new_cnt = valid
+                prefix_state[l_idx] = {"sum": new_sum.detach(), "cnt": new_cnt.detach()}
+                mean_pref = (new_sum / new_cnt.clamp(min=1.0)).unsqueeze(1)
+                x_unit = mean_pref / torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
+            else:
+                x_unit = causal_prefix_unit_mean(x_slice)
+
+            g_gens_raw = self._aux_for_layer(l_idx, "gauge_generators")
+            if g_gens_raw is not None:
+                gens_64 = _stage_f64("gauge_generators", g_gens_raw, l_idx, f64_dev)  # [M, K_eff, K_eff]
+                sens_raw = self._aux_for_layer(l_idx, "gauge_sensors")
+                thr_raw = self._aux_for_layer(l_idx, "gauge_thresholds")
+                sh_raw = self._aux_for_layer(l_idx, "gauge_sharpness")
+                n_pol = int(gens_64.shape[0])
+                sens_src = sens_raw if sens_raw is not None else u_mat[:, :n_pol].T.contiguous()
+                thr_src = thr_raw if thr_raw is not None else torch.full((n_pol,), 0.15, dtype=torch.float32)
+                sh_src = sh_raw if sh_raw is not None else torch.full((n_pol,), 20.0, dtype=torch.float32)
+            else:
+                gens_64 = _get_a64(l_idx, f64_dev).unsqueeze(0)  # [1, k, k]
+                c_vec = self._aux_for_layer(l_idx, "cond_vec")
+                sens_src = (c_vec if c_vec is not None else u_mat[:, 0]).unsqueeze(0)
+                t_raw = self._aux_for_layer(l_idx, "sensor_threshold")
+                s_raw = self._aux_for_layer(l_idx, "sensor_sharpness")
+                def_thr = self.spec.cast_gate.threshold if self.spec.cast_gate is not None else 0.15
+                def_sh = self.spec.cast_gate.sharpness if self.spec.cast_gate is not None else 20.0
+                thr_src = t_raw.reshape(1) if t_raw is not None else torch.tensor([def_thr], dtype=torch.float32)
+                sh_src = s_raw.reshape(1) if s_raw is not None else torch.tensor([def_sh], dtype=torch.float32)
+
+            sens_f32 = _stage("gauge_sensors", sens_src, l_idx, x_slice.device, torch.float32)
+            sens_f32 = sens_f32 / torch.linalg.norm(sens_f32, dim=-1, keepdim=True).clamp(min=1e-12)
+            thr_f32 = _stage("gauge_thresholds", thr_src, l_idx, x_slice.device, torch.float32).reshape(-1)
+            sh_f32 = _stage("gauge_sharpness", sh_src, l_idx, x_slice.device, torch.float32).reshape(-1)
+
+            scores = x_unit @ sens_f32.T  # [..., M]
+            gates = torch.sigmoid(sh_f32 * (scores - thr_f32))  # [..., M]
+            n_pol = int(gates.shape[-1])
+            ctrl.gate_telemetry[f"gauge_layer_{l_idx}"] = [
+                round(float(v), 5) for v in gates.reshape(-1, n_pol).mean(dim=0).tolist()
+            ]
+
+            is_scalar_base = isinstance(base_cur_s, (int, float)) or (
+                isinstance(base_cur_s, torch.Tensor) and base_cur_s.ndim == 0
+            )
+            if is_scalar_base:
+                s_scalar = (float(base_cur_s.item()) if isinstance(base_cur_s, torch.Tensor) else float(base_cur_s)) * l_weight
+                if abs(s_scalar) <= 1e-12:
+                    return x_slice
+                dose_pos = torch.full(gates.shape[:-1], s_scalar, dtype=torch.float64, device=f64_dev)
+            else:
+                dose_1d = torch.as_tensor(base_cur_s, device=f64_dev, dtype=torch.float64).reshape(-1) * l_weight
+                if dose_1d.shape[0] != x_slice.shape[0]:
+                    raise ValueError(f"Per-row dose length {dose_1d.shape[0]} != batch size {x_slice.shape[0]}")
+                dose_pos = dose_1d.unsqueeze(1).expand(-1, x_slice.shape[1]) if x_slice.ndim == 3 else dose_1d
+
+            if cast_gate_t is not None:
+                cg_64 = cast_gate_t.to(device=f64_dev, dtype=torch.float64)
+                if dose_pos.ndim == 2 and cg_64.ndim == 1:
+                    cg_64 = cg_64.unsqueeze(1)
+                dose_pos = dose_pos * cg_64
+
+            coeff_64 = dose_pos.reshape(-1, 1) * gates.reshape(-1, n_pol).to(device=f64_dev, dtype=torch.float64)  # [N, M]
+            omega_64 = torch.einsum("nm,mij->nij", coeff_64, gens_64)  # [N, K_eff, K_eff]
+            active_64 = torch.amax(torch.abs(omega_64), dim=(-2, -1)) > 1e-12
+            if not bool(torch.any(active_64).item()):
+                return x_slice
+
+            coeffs = x_slice @ u_mat  # [..., K_eff]
+            k_eff = int(coeffs.shape[-1])
+            coeffs_flat = coeffs.reshape(-1, k_eff)
+            rot_coeffs_flat = coeffs_flat.clone()
+            rot_active = torch.matrix_exp(omega_64[active_64]).to(device=x_slice.device, dtype=x_slice.dtype)
+            active_dev = active_64.to(device=x_slice.device)
+            rot_coeffs_flat[active_dev] = torch.bmm(
+                coeffs_flat[active_dev].unsqueeze(1),
+                rot_active.transpose(1, 2),
+            ).squeeze(1)
+            delta_coeffs = (rot_coeffs_flat - coeffs_flat).reshape_as(coeffs)
+            return x_slice + (delta_coeffs @ u_mat.T)
+
         def _apply_spatial_operator(
             x_slice: torch.Tensor,
             u_mat: torch.Tensor,
@@ -591,6 +810,8 @@ class ControllerPipelineKnob(InterventionKnob):
             cast_gate_t: Optional[torch.Tensor],
         ) -> torch.Tensor:
             op = self.spec.operator
+            if op == "selective_gauge_so_k":
+                return _apply_selective_gauge(x_slice, u_mat, l_idx, base_cur_s, phase_mult, cast_gate_t)
             l_weight = float(layer_weights[l_idx]) * phase_mult
             if abs(l_weight) <= 1e-12:
                 return x_slice

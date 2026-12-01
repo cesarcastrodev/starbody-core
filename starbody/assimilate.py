@@ -62,21 +62,46 @@ def _extract_logits_and_device(raw_out: Any, fallback_dev: torch.device) -> Tupl
     return t, t.device if t.device.type != "meta" else fallback_dev
 
 
-def _find_layer_output_linears(layer: nn.Module, d_model: int) -> List[Tuple[str, nn.Linear]]:
+def _find_layer_output_linears(
+    layer: nn.Module,
+    d_model: int,
+    hook_target: str = "residual",
+) -> List[Tuple[str, nn.Linear]]:
     """
     Identifies residual-writing `nn.Linear` submodules inside `layer` with `out_features == d_model`
-    (e.g., `self_attn.o_proj`, `mlp.down_proj`, `fc2`), falling back to the final Linear block output.
+    matching `hook_target` (`residual`, `mlp_down`, or `attn_o_proj`).
     """
-    preferred_paths = (
-        "self_attn.o_proj",
+    target_key = str(hook_target or "residual").lower().strip()
+    mlp_paths = (
         "mlp.down_proj",
-        "attention.dense",
         "mlp.dense_4h_to_h",
-        "attn.out_proj",
-        "attn.c_proj",
         "mlp.c_proj",
         "feed_forward.w2",
+        "fc2",
     )
+    attn_paths = (
+        "self_attn.o_proj",
+        "attention.dense",
+        "attn.out_proj",
+        "attn.c_proj",
+        "self_attention.dense",
+        "fc1",
+    )
+    if target_key == "mlp_down":
+        preferred_paths: Tuple[str, ...] = mlp_paths
+    elif target_key == "attn_o_proj":
+        preferred_paths = attn_paths
+    else:
+        preferred_paths = (
+            "self_attn.o_proj",
+            "mlp.down_proj",
+            "attention.dense",
+            "mlp.dense_4h_to_h",
+            "attn.out_proj",
+            "attn.c_proj",
+            "mlp.c_proj",
+            "feed_forward.w2",
+        )
     found: List[Tuple[str, nn.Linear]] = []
     seen_ids: set[int] = set()
     for p_str in preferred_paths:
@@ -88,6 +113,8 @@ def _find_layer_output_linears(layer: nn.Module, d_model: int) -> List[Tuple[str
         if isinstance(cur, nn.Linear) and cur.out_features == d_model and id(cur) not in seen_ids:
             found.append((p_str, cur))
             seen_ids.add(id(cur))
+            if target_key in ("mlp_down", "attn_o_proj"):
+                return found
 
     if found:
         return found
@@ -98,7 +125,7 @@ def _find_layer_output_linears(layer: nn.Module, d_model: int) -> List[Tuple[str
         if isinstance(mod, nn.Linear) and mod.out_features == d_model:
             all_out_linears.append((name or "linear", mod))
     if all_out_linears:
-        return [all_out_linears[-1]]
+        return [all_out_linears[0] if target_key == "attn_o_proj" else all_out_linears[-1]]
     return []
 
 
@@ -313,6 +340,7 @@ def assimilate(
         raise ValueError("No matching layer indices between cartridge and model.")
 
     spec_dict = ver.manifest.get("controller_spec") or {}
+    eff_hook_target = str(spec_dict.get("hook_target", "residual")).lower().strip()
     normalize_flag = bool(spec_dict.get("normalize_by_layers", ver.manifest.get("normalize_by_layers", False)))
     layer_weights = compute_layer_weights(
         target_indices,
@@ -322,7 +350,7 @@ def assimilate(
 
     linear_targets: Dict[Tuple[int, str], nn.Linear] = {}
     for l_idx in target_indices:
-        for sub_name, lin_mod in _find_layer_output_linears(layers[l_idx], adapter.d_model):
+        for sub_name, lin_mod in _find_layer_output_linears(layers[l_idx], adapter.d_model, hook_target=eff_hook_target):
             linear_targets[(l_idx, sub_name)] = lin_mod
     if not linear_targets:
         raise ValueError("No residual-writing nn.Linear submodules found inside target layers.")
@@ -342,6 +370,7 @@ def assimilate(
     metrics: Dict[str, Any] = {
         "layer_count": len(target_indices),
         "linear_targets_count": len(linear_targets),
+        "hook_target": eff_hook_target,
     }
 
     if mode_key in ("weight_fold", "lora_export"):

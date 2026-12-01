@@ -489,3 +489,214 @@ def import_external_benchmark_receipt(
     if baseline_sha is not None:
         receipt["baseline_source_sha256"] = baseline_sha
     return receipt
+
+
+@torch.no_grad()
+def benchmark_batched_serving_throughput(
+    model: torch.nn.Module,
+    tokenizer_or_adapter: Any,
+    arms_dict: Dict[str, Any],
+    batch_sizes: Sequence[int] = (1, 4, 16, 32),
+    prompt_len: int = 24,
+    decode_steps: int = 24,
+    warmup_runs: int = 2,
+    timed_trials: int = 4,
+    prompt_pool: Optional[Sequence[str]] = None,
+) -> Dict[str, Any]:
+    """
+    Benchmarks batched prefill + KV-cached autoregressive decode throughput (`tok/s` & `ms/step`)
+    across serving arms (context manager factories, zero-arg hooks, or `None` for unhooked weights).
+    Supports both token-ID Transformers/SSMs and tensor-input fallback sandboxes cleanly.
+    """
+    import contextlib
+    from statistics import median
+    from starbody.adapters import HuggingFaceAdapter
+
+    if isinstance(tokenizer_or_adapter, HuggingFaceAdapter):
+        adapter = tokenizer_or_adapter
+        tok = adapter.tokenizer
+        dev = adapter.device
+    else:
+        tok = tokenizer_or_adapter
+        dev = HuggingFaceAdapter._infer_device(model)
+        adapter = HuggingFaceAdapter(model, tokenizer=tok, device=dev)
+
+    default_prompts = list(prompt_pool) if prompt_pool else [
+        "Explain how orthonormal tangent subspaces avoid off-target residual drift in Transformers.",
+        "Summarize why input-dependent discretization in Mamba amplifies additive norm changes.",
+        "Describe how continuous-time Hopfield attractors consolidate trajectories under noise.",
+        "Outline deterministic SHA-256 verification and Ed25519 signing for model cartridges.",
+    ]
+
+    model_cls = type(model).__name__.lower()
+    cfg_type = str(getattr(getattr(model, "config", None), "model_type", "")).lower()
+    is_mamba = "mamba" in model_cls or "mamba" in cfg_type
+
+    def _build_batch(bs: int, arm_spec: Any) -> Union[torch.Tensor, Dict[str, torch.Tensor]]:
+        if tok is None:
+            dt = HuggingFaceAdapter._infer_float_dtype(model)
+            return torch.randn((bs, max(4, int(prompt_len)), adapter.d_model), dtype=dt, device=dev)
+        if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token_id", None) is not None:
+            tok.pad_token_id = tok.eos_token_id
+        batch_texts: List[str] = []
+        if isinstance(arm_spec, dict) and arm_spec.get("prompts"):
+            src_pool = list(arm_spec["prompts"])
+        else:
+            src_pool = default_prompts
+        for i in range(bs):
+            batch_texts.append(str(src_pool[i % len(src_pool)]))
+        enc = tok(
+            batch_texts,
+            return_tensors="pt",
+            padding="max_length",
+            truncation=True,
+            max_length=max(4, int(prompt_len)),
+        )
+        return {k: v.to(dev) for k, v in enc.items() if isinstance(v, torch.Tensor)}
+
+    def _sync() -> None:
+        if dev.type == "cuda" and torch.cuda.is_available():
+            torch.cuda.synchronize(dev)
+        elif dev.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "synchronize"):
+            torch.mps.synchronize()
+
+    def _run_once(batch_inp: Union[torch.Tensor, Dict[str, torch.Tensor]]) -> Tuple[float, float, int]:
+        n_steps = max(1, int(decode_steps))
+        if dev.type == "cuda" and torch.cuda.is_available():
+            ev_start = torch.cuda.Event(enable_timing=True)
+            ev_prefill = torch.cuda.Event(enable_timing=True)
+            ev_end = torch.cuda.Event(enable_timing=True)
+            _sync()
+            ev_start.record()
+        else:
+            t0 = time.perf_counter()
+
+        if isinstance(batch_inp, dict):
+            curr_ids = batch_inp["input_ids"]
+            attn_mask = batch_inp.get("attention_mask")
+            bs = int(curr_ids.shape[0])
+            if is_mamba:
+                work_ids = curr_ids
+                for step_i in range(n_steps):
+                    out = model(input_ids=work_ids, use_cache=False)
+                    if step_i == 0:
+                        if dev.type == "cuda" and torch.cuda.is_available():
+                            ev_prefill.record()
+                        else:
+                            t_pref = time.perf_counter()
+                    nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
+                    work_ids = torch.cat([work_ids, nxt], dim=1)
+            else:
+                out = model(input_ids=curr_ids, attention_mask=attn_mask, use_cache=True)
+                past_kv = getattr(out, "past_key_values", None)
+                nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
+                if dev.type == "cuda" and torch.cuda.is_available():
+                    ev_prefill.record()
+                else:
+                    t_pref = time.perf_counter()
+                cur_mask = attn_mask
+                for _ in range(max(0, n_steps - 1)):
+                    if cur_mask is not None:
+                        cur_mask = torch.cat([cur_mask, torch.ones((bs, 1), dtype=cur_mask.dtype, device=dev)], dim=1)
+                    out = model(input_ids=nxt, attention_mask=cur_mask, past_key_values=past_kv, use_cache=True)
+                    past_kv = getattr(out, "past_key_values", None)
+                    nxt = torch.argmax(out.logits[:, -1, :], dim=-1, keepdim=True)
+        else:
+            bs = int(batch_inp.shape[0])
+            cur_seq = batch_inp
+            for step_i in range(n_steps):
+                out_t = _extract_primary(adapter.forward_item(cur_seq if cur_seq.shape[1] > 1 else cur_seq))
+                if step_i == 0:
+                    if dev.type == "cuda" and torch.cuda.is_available():
+                        ev_prefill.record()
+                    else:
+                        t_pref = time.perf_counter()
+                nxt_vec = out_t[:, -1:, : adapter.d_model] if out_t.shape[-1] >= adapter.d_model else torch.zeros((bs, 1, adapter.d_model), dtype=cur_seq.dtype, device=dev)
+                cur_seq = torch.cat([cur_seq[:, -max(1, prompt_len - 1):, :], nxt_vec.to(dtype=cur_seq.dtype)], dim=1)
+
+        if dev.type == "cuda" and torch.cuda.is_available():
+            ev_end.record()
+            _sync()
+            total_ms = float(ev_start.elapsed_time(ev_end))
+            decode_ms = float(ev_prefill.elapsed_time(ev_end)) if n_steps > 1 else total_ms
+        else:
+            t_end = time.perf_counter()
+            total_ms = (t_end - t0) * 1000.0
+            decode_ms = ((t_end - t_pref) * 1000.0) if n_steps > 1 else total_ms
+        return max(1e-4, total_ms), max(1e-4, decode_ms), bs
+
+    results_by_arm: Dict[str, Dict[int, Dict[str, float]]] = {}
+    for arm_name, arm_spec in arms_dict.items():
+        arm_map: Dict[int, Dict[str, float]] = {}
+        ctx_factory = arm_spec.get("context") if isinstance(arm_spec, dict) else arm_spec
+        arm_model = arm_spec.get("model") if isinstance(arm_spec, dict) else None
+        if arm_model is not None and arm_model is not model:
+            orig_model = model
+            orig_adapter = adapter
+            model = arm_model
+            adapter = HuggingFaceAdapter(arm_model, tokenizer=tok, device=dev)
+        else:
+            orig_model = None
+            orig_adapter = None
+
+        try:
+            for bs in batch_sizes:
+                b_int = int(bs)
+                batch_inp = _build_batch(b_int, arm_spec)
+                tot_ms_list: List[float] = []
+                dec_ms_list: List[float] = []
+                ctx_obj = ctx_factory() if callable(ctx_factory) else (ctx_factory if ctx_factory is not None else contextlib.nullcontext())
+                with ctx_obj:
+                    for _ in range(max(0, int(warmup_runs))):
+                        _run_once(batch_inp)
+                    for _ in range(max(1, int(timed_trials))):
+                        t_ms, d_ms, _ = _run_once(batch_inp)
+                        tot_ms_list.append(t_ms)
+                        dec_ms_list.append(d_ms)
+
+                med_tot = float(median(tot_ms_list))
+                med_dec = float(median(dec_ms_list))
+                dec_sorted = sorted(dec_ms_list)
+                iqr_dec = float(dec_sorted[max(0, (3 * len(dec_sorted)) // 4 - 1)] - dec_sorted[len(dec_sorted) // 4])
+                n_dec_toks = b_int * max(1, int(decode_steps) - 1 if (tok is not None and not is_mamba and int(decode_steps) > 1) else int(decode_steps))
+                n_all_toks = b_int * (int(prompt_len) + int(decode_steps))
+                n_steps_dec = max(1, (int(decode_steps) - 1) if (tok is not None and not is_mamba and int(decode_steps) > 1) else int(decode_steps))
+                dec_tps = n_dec_toks / (med_dec / 1000.0)
+                all_tps = n_all_toks / (med_tot / 1000.0)
+                ms_step = med_dec / n_steps_dec
+                arm_map[b_int] = {
+                    "decode_tok_per_sec": round(dec_tps, 2),
+                    "prefill_plus_decode_tok_per_sec": round(all_tps, 2),
+                    "ms_per_decode_step": round(ms_step, 4),
+                    "median_total_ms": round(med_tot, 3),
+                    "median_decode_ms": round(med_dec, 3),
+                    "decode_iqr_ms": round(iqr_dec, 3),
+                }
+        finally:
+            if orig_model is not None and orig_adapter is not None:
+                model = orig_model
+                adapter = orig_adapter
+        results_by_arm[arm_name] = arm_map
+
+    base_arm = "native_unhooked" if "native_unhooked" in results_by_arm else next(iter(results_by_arm), None)
+    if base_arm is not None:
+        for arm_name, arm_map in results_by_arm.items():
+            for b_int, stats in arm_map.items():
+                b_stats = results_by_arm[base_arm].get(b_int)
+                if b_stats:
+                    stats["hook_overhead_ms_per_step"] = round(
+                        stats["ms_per_decode_step"] - b_stats["ms_per_decode_step"], 4
+                    )
+                    stats["throughput_retention_pct"] = round(
+                        100.0 * stats["decode_tok_per_sec"] / max(b_stats["decode_tok_per_sec"], 1e-6), 2
+                    )
+
+    return {
+        "device": str(dev),
+        "batch_sizes": [int(b) for b in batch_sizes],
+        "prompt_len": int(prompt_len),
+        "decode_steps": int(decode_steps),
+        "baseline_arm": base_arm,
+        "results": {arm: {str(b): st for b, st in bmap.items()} for arm, bmap in results_by_arm.items()},
+        "vram_peak_mb": _peak_vram_mb(dev),
+    }

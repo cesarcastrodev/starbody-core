@@ -50,6 +50,8 @@ BUILTIN_OPERATORS: Tuple[str, ...] = (
 BUILTIN_SHORTHANDS: Tuple[str, ...] = (
     "geodesic_so_k",
     "selective_gauge_so_k",
+    "hard_gauge_so_k",
+    "sae_gauge_so_k",
     "cast_so_k",
     "pid_so_k",
     "householder",
@@ -97,12 +99,16 @@ class CASTGate:
     threshold: float = 0.15
     sharpness: float = 12.0
     per_token: bool = False
+    gate_mode: str = "sigmoid"
+    ramp: float = 0.05
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "threshold": float(self.threshold),
             "sharpness": float(self.sharpness),
             "per_token": bool(self.per_token),
+            "gate_mode": str(self.gate_mode),
+            "ramp": float(self.ramp),
         }
 
     @classmethod
@@ -113,6 +119,8 @@ class CASTGate:
             threshold=float(data.get("threshold", 0.15)),
             sharpness=float(data.get("sharpness", 12.0)),
             per_token=bool(data.get("per_token", False)),
+            gate_mode=str(data.get("gate_mode", "sigmoid")),
+            ramp=float(data.get("ramp", 0.05)),
         )
 
 
@@ -254,6 +262,18 @@ class ControllerSpec:
             return cls(operator="geodesic_so_k", normalize_by_layers=True)
         if key in ("selective_gauge_so_k", "selective_gauge"):
             return cls(operator="selective_gauge_so_k", normalize_by_layers=True)
+        if key in ("hard_gauge_so_k", "hard_gauge", "hard_deadband"):
+            return cls(
+                operator="selective_gauge_so_k",
+                normalize_by_layers=True,
+                custom_params={"gate_mode": "hard_deadband"},
+            )
+        if key in ("sae_gauge_so_k", "sae_gauge", "from_sae"):
+            return cls(
+                operator="selective_gauge_so_k",
+                normalize_by_layers=True,
+                custom_params={"gate_mode": "sae_jumprelu"},
+            )
         if key in ("cast_so_k", "cast"):
             return cls(operator="geodesic_so_k", normalize_by_layers=True, cast_gate=CASTGate())
         if key in ("pid_so_k", "pid", "homeostatic_pid"):
@@ -475,6 +495,7 @@ def fit_domain_sensor_vectors(
     trigger_acts: Dict[int, torch.Tensor],
     benign_acts: Dict[int, torch.Tensor],
     reg_lambda: float = 0.08,
+    gate_mode: str = "sigmoid",
 ) -> Tuple[Dict[str, torch.Tensor], Dict[int, Dict[str, float]]]:
     """
     Fits bare-prompt shrinkage Fisher LDA domain sensors via thin SVD + Woodbury identity
@@ -490,6 +511,7 @@ def fit_domain_sensor_vectors(
     ref_dev = next(iter(trigger_acts.values())).device
     f64_dev = float64_device(ref_dev)
     lam = max(1e-6, float(reg_lambda))
+    g_mode = str(gate_mode or "sigmoid").lower().strip()
 
     for l_idx in layer_ids:
         t_unit = causal_prefix_unit_mean(trigger_acts[l_idx])
@@ -530,21 +552,37 @@ def fit_domain_sensor_vectors(
         pooled_sd = math.sqrt(max(1e-12, 0.5 * (t_std ** 2 + b_std ** 2)))
         cohens_d = (t_mean - b_mean) / pooled_sd
 
+        q95_b = float(torch.quantile(s_b, 0.95).item()) if s_b.numel() > 0 else b_mean
+        max_b = float(s_b.max().item()) if s_b.numel() > 0 else b_mean
         gap = max(t_mean - b_mean, 0.02)
-        tau = 0.55 * t_mean + 0.45 * b_mean
+        if g_mode == "hard_deadband":
+            if t_mean > q95_b:
+                tau = min(max(1.05 * max_b, q95_b + 0.25 * max(t_mean - q95_b, 0.0)), 0.70 * t_mean)
+                if tau <= q95_b:
+                    tau = 0.5 * (t_mean + q95_b)
+            else:
+                tau = 0.55 * t_mean + 0.45 * b_mean
+            ramp = max(0.65 * (t_mean - tau), 1e-3)
+        else:
+            tau = 0.55 * t_mean + 0.45 * b_mean
+            ramp = max(0.65 * (t_mean - tau), 1e-3)
         beta = min(80.0, max(12.0, 7.0 / gap))
 
         tensors[f"layer_{l_idx}.cond_vec"] = w_sensor.to(device=ref_dev, dtype=torch.float32).contiguous()
         tensors[f"layer_{l_idx}.sensor_threshold"] = torch.tensor([tau], device=ref_dev, dtype=torch.float32)
         tensors[f"layer_{l_idx}.sensor_sharpness"] = torch.tensor([beta], device=ref_dev, dtype=torch.float32)
+        tensors[f"layer_{l_idx}.sensor_ramp"] = torch.tensor([ramp], device=ref_dev, dtype=torch.float32)
         stats_by_layer[l_idx] = {
             "trig_mean": round(t_mean, 6),
             "benign_mean": round(b_mean, 6),
             "trig_std": round(t_std, 6),
             "benign_std": round(b_std, 6),
+            "benign_q95": round(q95_b, 6),
+            "benign_max": round(max_b, 6),
             "cohens_d": round(cohens_d, 4),
             "threshold": round(tau, 6),
             "sharpness": round(beta, 4),
+            "ramp": round(ramp, 6),
         }
 
     return tensors, stats_by_layer
@@ -612,6 +650,8 @@ class ControllerPipelineKnob(InterventionKnob):
         pid_state: Dict[int, Dict[str, float]] = {l_idx: {"integral": 0.0, "prev_err": 0.0, "decode_steps": 0} for l_idx in target_indices}
         step_counter: Dict[int, int] = {l_idx: 0 for l_idx in target_indices}
         prefix_state: Dict[int, Dict[str, torch.Tensor]] = {}
+        sae_prefix_state: Dict[int, torch.Tensor] = {}
+        shared_sae_gates: Dict[str, Any] = {}
 
         def _stage(tag: str, src: torch.Tensor, l_idx: int, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
             key = (tag, l_idx, dev, out_dtype)
@@ -687,7 +727,10 @@ class ControllerPipelineKnob(InterventionKnob):
                 x_ref = x_slice[:, -1:, :]
             norms = torch.linalg.norm(x_ref.to(torch.float32), dim=-1, keepdim=True).clamp(min=1e-12).to(dtype=x_slice.dtype)
             cos_sim = ((x_ref / norms) @ cond_u).to(torch.float32)  # [B, S] or [B, 1] or [B]
-            gate = torch.sigmoid(float(cg.sharpness) * (cos_sim - float(cg.threshold)))  # pure tensor op
+            if str(cg.gate_mode).lower().strip() == "hard_deadband":
+                gate = torch.clamp(torch.relu(cos_sim - float(cg.threshold)) / max(float(cg.ramp), 1e-6), 0.0, 1.0)
+            else:
+                gate = torch.sigmoid(float(cg.sharpness) * (cos_sim - float(cg.threshold)))  # pure tensor op
             if gate.ndim == 2 and not cg.per_token and x_slice.ndim == 3:
                 gate = gate.expand(-1, x_slice.shape[1])
             return gate.to(dtype=x_slice.dtype)  # [B, S] or [B]
@@ -705,62 +748,136 @@ class ControllerPipelineKnob(InterventionKnob):
                 return x_slice
 
             f64_dev = float64_device(x_slice.device)
-            if x_slice.ndim == 3 and x_slice.shape[1] > 1:
-                x_f32 = x_slice.to(torch.float32)
-                valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
-                csum = torch.cumsum(x_f32 * valid, dim=1)
-                ccnt = torch.cumsum(valid, dim=1).clamp(min=1.0)
-                prefix_state[l_idx] = {"sum": csum[:, -1, :].detach(), "cnt": ccnt[:, -1, :].detach()}
-                mean_pref = csum / ccnt
-                x_unit = mean_pref / torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
-            elif x_slice.ndim == 3 and x_slice.shape[1] == 1:
-                x_step = x_slice[:, 0, :].to(torch.float32)
-                valid = (torch.linalg.norm(x_step, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
-                st = prefix_state.get(l_idx)
-                if st is not None and st["sum"].shape[0] == x_step.shape[0] and st["sum"].device == x_step.device:
-                    new_sum = st["sum"] + x_step * valid
-                    new_cnt = st["cnt"] + valid
-                else:
-                    new_sum = x_step * valid
-                    new_cnt = valid
-                prefix_state[l_idx] = {"sum": new_sum.detach(), "cnt": new_cnt.detach()}
-                mean_pref = (new_sum / new_cnt.clamp(min=1.0)).unsqueeze(1)
-                x_unit = mean_pref / torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
-            else:
-                x_unit = causal_prefix_unit_mean(x_slice)
-
+            gate_mode = str(self.spec.custom_params.get("gate_mode", "sigmoid")).lower().strip()
             g_gens_raw = self._aux_for_layer(l_idx, "gauge_generators")
             if g_gens_raw is not None:
                 gens_64 = _stage_f64("gauge_generators", g_gens_raw, l_idx, f64_dev)  # [M, K_eff, K_eff]
-                sens_raw = self._aux_for_layer(l_idx, "gauge_sensors")
+                n_pol = int(gens_64.shape[0])
                 thr_raw = self._aux_for_layer(l_idx, "gauge_thresholds")
                 sh_raw = self._aux_for_layer(l_idx, "gauge_sharpness")
-                n_pol = int(gens_64.shape[0])
-                sens_src = sens_raw if sens_raw is not None else u_mat[:, :n_pol].T.contiguous()
+                ramp_raw = self._aux_for_layer(l_idx, "gauge_ramps")
                 thr_src = thr_raw if thr_raw is not None else torch.full((n_pol,), 0.15, dtype=torch.float32)
                 sh_src = sh_raw if sh_raw is not None else torch.full((n_pol,), 20.0, dtype=torch.float32)
+                ramp_src = ramp_raw if ramp_raw is not None else (1.0 / thr_src.clamp(min=1.0))
             else:
                 gens_64 = _get_a64(l_idx, f64_dev).unsqueeze(0)  # [1, k, k]
-                c_vec = self._aux_for_layer(l_idx, "cond_vec")
-                sens_src = (c_vec if c_vec is not None else u_mat[:, 0]).unsqueeze(0)
+                n_pol = 1
                 t_raw = self._aux_for_layer(l_idx, "sensor_threshold")
                 s_raw = self._aux_for_layer(l_idx, "sensor_sharpness")
+                r_raw = self._aux_for_layer(l_idx, "sensor_ramp")
                 def_thr = self.spec.cast_gate.threshold if self.spec.cast_gate is not None else 0.15
                 def_sh = self.spec.cast_gate.sharpness if self.spec.cast_gate is not None else 20.0
+                def_ramp = self.spec.cast_gate.ramp if self.spec.cast_gate is not None else 0.05
                 thr_src = t_raw.reshape(1) if t_raw is not None else torch.tensor([def_thr], dtype=torch.float32)
                 sh_src = s_raw.reshape(1) if s_raw is not None else torch.tensor([def_sh], dtype=torch.float32)
+                ramp_src = r_raw.reshape(1) if r_raw is not None else torch.tensor([def_ramp], dtype=torch.float32)
 
-            sens_f32 = _stage("gauge_sensors", sens_src, l_idx, x_slice.device, torch.float32)
-            sens_f32 = sens_f32 / torch.linalg.norm(sens_f32, dim=-1, keepdim=True).clamp(min=1e-12)
             thr_f32 = _stage("gauge_thresholds", thr_src, l_idx, x_slice.device, torch.float32).reshape(-1)
             sh_f32 = _stage("gauge_sharpness", sh_src, l_idx, x_slice.device, torch.float32).reshape(-1)
+            ramp_f32 = _stage("gauge_ramps", ramp_src, l_idx, x_slice.device, torch.float32).reshape(-1).clamp(min=1e-6)
 
-            scores = x_unit @ sens_f32.T  # [..., M]
-            gates = torch.sigmoid(sh_f32 * (scores - thr_f32))  # [..., M]
+            sae_w_raw = self._aux_for_layer(l_idx, "sae_w_enc")
+            gates: Optional[torch.Tensor] = None
+            if gate_mode in ("sae_jumprelu", "sae_relu") and sae_w_raw is not None:
+                w_enc_32 = _stage("sae_w_enc", sae_w_raw, l_idx, x_slice.device, torch.float32)
+                b_enc_raw = self._aux_for_layer(l_idx, "sae_b_enc")
+                j_thr_raw = self._aux_for_layer(l_idx, "sae_jumprelu_thr")
+                b_dec_raw = self._aux_for_layer(l_idx, "sae_b_dec")
+                pol_w_raw = self._aux_for_layer(l_idx, "sae_policy_weights")
+                feat_w_raw = self._aux_for_layer(l_idx, "sae_feature_weights")
+                b_enc_32 = _stage("sae_b_enc", b_enc_raw if b_enc_raw is not None else torch.zeros(w_enc_32.shape[1]), l_idx, x_slice.device, torch.float32)
+                j_thr_32 = _stage("sae_jumprelu_thr", j_thr_raw, l_idx, x_slice.device, torch.float32) if (j_thr_raw is not None and gate_mode == "sae_jumprelu") else None
+                b_dec_32 = _stage("sae_b_dec", b_dec_raw, l_idx, x_slice.device, torch.float32) if b_dec_raw is not None else None
+                if pol_w_raw is not None:
+                    pol_w_32 = _stage("sae_policy_weights", pol_w_raw, l_idx, x_slice.device, torch.float32)  # [M, R_tot]
+                elif feat_w_raw is not None:
+                    pol_w_32 = _stage("sae_feature_weights", feat_w_raw.reshape(1, -1), l_idx, x_slice.device, torch.float32)
+                else:
+                    pol_w_32 = torch.full((n_pol, w_enc_32.shape[1]), 1.0 / max(1, int(w_enc_32.shape[1])), device=x_slice.device, dtype=torch.float32)
+
+                x_f32 = x_slice.to(torch.float32)
+                valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                x_in = (x_f32 - b_dec_32) if b_dec_32 is not None else x_f32
+                pre = x_in @ w_enc_32 + b_enc_32
+                if j_thr_32 is not None:
+                    z = torch.where((pre > j_thr_32) & (pre > 0.0), pre, torch.zeros_like(pre)) * valid
+                else:
+                    z = torch.relu(pre) * valid
+
+                if x_slice.ndim == 3 and x_slice.shape[1] > 1:
+                    z_cmax = torch.cummax(z, dim=1).values
+                    sae_prefix_state[l_idx] = z_cmax[:, -1, :].detach()
+                elif x_slice.ndim == 3 and x_slice.shape[1] == 1:
+                    z_step = z[:, 0, :]
+                    st_z = sae_prefix_state.get(l_idx)
+                    if st_z is not None and st_z.shape[0] == z_step.shape[0] and st_z.device == z_step.device:
+                        z_cur = torch.maximum(st_z, z_step)
+                    else:
+                        z_cur = z_step
+                    sae_prefix_state[l_idx] = z_cur.detach()
+                    z_cmax = z_cur.unsqueeze(1)
+                else:
+                    z_cmax = z
+
+                scores = z_cmax @ pol_w_32.T  # [..., M]
+                gates = torch.clamp(torch.relu(scores - thr_f32) / ramp_f32, 0.0, 1.0)
+                shared_sae_gates["gates"] = gates
+                shared_sae_gates["shape"] = x_slice.shape[:-1]
+            elif (
+                gate_mode in ("sae_jumprelu", "sae_relu")
+                and "gates" in shared_sae_gates
+                and shared_sae_gates.get("shape") == x_slice.shape[:-1]
+            ):
+                cached_g = shared_sae_gates["gates"]
+                if cached_g.shape[-1] == n_pol:
+                    gates = cached_g.to(device=x_slice.device)
+
+            if gates is None:
+                if x_slice.ndim == 3 and x_slice.shape[1] > 1:
+                    x_f32 = x_slice.to(torch.float32)
+                    valid = (torch.linalg.norm(x_f32, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                    csum = torch.cumsum(x_f32 * valid, dim=1)
+                    ccnt = torch.cumsum(valid, dim=1).clamp(min=1.0)
+                    prefix_state[l_idx] = {"sum": csum[:, -1, :].detach(), "cnt": ccnt[:, -1, :].detach()}
+                    mean_pref = csum / ccnt
+                    x_unit = mean_pref / torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
+                elif x_slice.ndim == 3 and x_slice.shape[1] == 1:
+                    x_step = x_slice[:, 0, :].to(torch.float32)
+                    valid = (torch.linalg.norm(x_step, dim=-1, keepdim=True) > 1e-12).to(torch.float32)
+                    st = prefix_state.get(l_idx)
+                    if st is not None and st["sum"].shape[0] == x_step.shape[0] and st["sum"].device == x_step.device:
+                        new_sum = st["sum"] + x_step * valid
+                        new_cnt = st["cnt"] + valid
+                    else:
+                        new_sum = x_step * valid
+                        new_cnt = valid
+                    prefix_state[l_idx] = {"sum": new_sum.detach(), "cnt": new_cnt.detach()}
+                    mean_pref = (new_sum / new_cnt.clamp(min=1.0)).unsqueeze(1)
+                    x_unit = mean_pref / torch.linalg.norm(mean_pref, dim=-1, keepdim=True).clamp(min=1e-12)
+                else:
+                    x_unit = causal_prefix_unit_mean(x_slice)
+
+                if g_gens_raw is not None:
+                    sens_raw = self._aux_for_layer(l_idx, "gauge_sensors")
+                    sens_src = sens_raw if sens_raw is not None else u_mat[:, :n_pol].T.contiguous()
+                else:
+                    c_vec = self._aux_for_layer(l_idx, "cond_vec")
+                    sens_src = (c_vec if c_vec is not None else u_mat[:, 0]).unsqueeze(0)
+
+                sens_f32 = _stage("gauge_sensors", sens_src, l_idx, x_slice.device, torch.float32)
+                sens_f32 = sens_f32 / torch.linalg.norm(sens_f32, dim=-1, keepdim=True).clamp(min=1e-12)
+                scores = x_unit @ sens_f32.T  # [..., M]
+                if gate_mode == "hard_deadband":
+                    eff_ramp = ramp_f32 if (ramp_raw is not None if g_gens_raw is not None else r_raw is not None) else (1.0 / sh_f32.clamp(min=1.0))
+                    gates = torch.clamp(torch.relu(scores - thr_f32) / eff_ramp.clamp(min=1e-6), 0.0, 1.0)
+                else:
+                    gates = torch.sigmoid(sh_f32 * (scores - thr_f32))  # [..., M]
+
             n_pol = int(gates.shape[-1])
-            ctrl.gate_telemetry[f"gauge_layer_{l_idx}"] = [
-                round(float(v), 5) for v in gates.reshape(-1, n_pol).mean(dim=0).tolist()
-            ]
+            if bool(self.spec.custom_params.get("record_gate_telemetry", True)):
+                ctrl.gate_telemetry[f"gauge_layer_{l_idx}"] = [
+                    round(float(v), 5) for v in gates.reshape(-1, n_pol).mean(dim=0).tolist()
+                ]
 
             is_scalar_base = isinstance(base_cur_s, (int, float)) or (
                 isinstance(base_cur_s, torch.Tensor) and base_cur_s.ndim == 0
@@ -782,17 +899,23 @@ class ControllerPipelineKnob(InterventionKnob):
                     cg_64 = cg_64.unsqueeze(1)
                 dose_pos = dose_pos * cg_64
 
-            coeff_64 = dose_pos.reshape(-1, 1) * gates.reshape(-1, n_pol).to(device=f64_dev, dtype=torch.float64)  # [N, M]
-            omega_64 = torch.einsum("nm,mij->nij", coeff_64, gens_64)  # [N, K_eff, K_eff]
-            active_64 = torch.amax(torch.abs(omega_64), dim=(-2, -1)) > 1e-12
+            gates_flat = gates.reshape(-1, n_pol)  # [N, M]
+            gate_nz = torch.amax(gates_flat, dim=-1) > 1e-12
+            if not bool(torch.any(gate_nz).item()):
+                return x_slice
+            dose_flat_64 = dose_pos.reshape(-1)
+            active_64 = gate_nz.to(device=f64_dev) & (torch.abs(dose_flat_64) > 1e-12)
             if not bool(torch.any(active_64).item()):
                 return x_slice
+
+            coeff_act_64 = dose_flat_64[active_64].unsqueeze(1) * gates_flat.to(device=f64_dev, dtype=torch.float64)[active_64]  # [N_act, M]
+            omega_act_64 = torch.einsum("nm,mij->nij", coeff_act_64, gens_64)  # [N_act, K_eff, K_eff]
 
             coeffs = x_slice @ u_mat  # [..., K_eff]
             k_eff = int(coeffs.shape[-1])
             coeffs_flat = coeffs.reshape(-1, k_eff)
             rot_coeffs_flat = coeffs_flat.clone()
-            rot_active = torch.matrix_exp(omega_64[active_64]).to(device=x_slice.device, dtype=x_slice.dtype)
+            rot_active = torch.matrix_exp(omega_act_64).to(device=x_slice.device, dtype=x_slice.dtype)
             active_dev = active_64.to(device=x_slice.device)
             rot_coeffs_flat[active_dev] = torch.bmm(
                 coeffs_flat[active_dev].unsqueeze(1),

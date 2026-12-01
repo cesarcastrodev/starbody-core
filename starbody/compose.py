@@ -157,6 +157,8 @@ def compose_cartridges(
     bch_commutator_norm_by_layer: Dict[int, float] = {}
     baseline_energy_by_layer: Dict[str, float] = {}
     baseline_rel_spread_by_layer: Dict[str, float] = {}
+    sae_layers_present: List[int] = []
+    sae_latent_indices_by_source: Dict[str, List[int]] = {}
     max_generator_recon_err = 0.0
 
     for l_idx in sorted_layers:
@@ -248,6 +250,16 @@ def compose_cartridges(
             sens_list: List[torch.Tensor] = []
             thr_list: List[float] = []
             sh_list: List[float] = []
+            ramp_list: List[float] = []
+
+            sae_w_list: List[torch.Tensor] = []
+            sae_b_list: List[torch.Tensor] = []
+            sae_j_list: List[torch.Tensor] = []
+            sae_fw_list: List[torch.Tensor] = []
+            sae_idx_list: List[torch.Tensor] = []
+            sae_bdec_list: List[torch.Tensor] = []
+            all_have_sae = True
+
             for src_idx, _, u_i, _, _ in ordered_active:
                 ver = verified_sources[src_idx]
                 cond = ver.tensors.get(f"layer_{l_idx}.cond_vec")
@@ -264,13 +276,60 @@ def compose_cartridges(
                 thr_val = float(thr_t.reshape(-1)[0].item()) if thr_t is not None else float(c_gate.get("threshold", 0.15))
                 sh_t = ver.tensors.get(f"layer_{l_idx}.sensor_sharpness")
                 sh_val = float(sh_t.reshape(-1)[0].item()) if sh_t is not None else float(c_gate.get("sharpness", 20.0))
+                ramp_t = ver.tensors.get(f"layer_{l_idx}.sensor_ramp")
+                ramp_val = float(ramp_t.reshape(-1)[0].item()) if ramp_t is not None else float(c_gate.get("ramp", 0.05))
                 thr_list.append(thr_val)
                 sh_list.append(sh_val)
+                ramp_list.append(max(1e-6, ramp_val))
+
+                sw = ver.tensors.get(f"layer_{l_idx}.sae_w_enc")
+                if sw is not None:
+                    sb = ver.tensors.get(f"layer_{l_idx}.sae_b_enc")
+                    sj = ver.tensors.get(f"layer_{l_idx}.sae_jumprelu_thr")
+                    sbdec = ver.tensors.get(f"layer_{l_idx}.sae_b_dec")
+                    sfw = ver.tensors.get(f"layer_{l_idx}.sae_feature_weights")
+                    sidx = ver.tensors.get(f"layer_{l_idx}.sae_latent_indices")
+                    r_m = int(sw.shape[1])
+                    sae_w_list.append(sw.detach().cpu().to(torch.float32))
+                    sae_b_list.append(sb.detach().cpu().to(torch.float32).reshape(-1) if sb is not None else torch.zeros(r_m, dtype=torch.float32))
+                    sae_j_list.append(sj.detach().cpu().to(torch.float32).reshape(-1) if sj is not None else torch.zeros(r_m, dtype=torch.float32))
+                    if sfw is not None:
+                        fw_vec = sfw.detach().cpu().to(torch.float32).reshape(-1)
+                    else:
+                        fw_vec = torch.full((r_m,), 1.0 / max(1, r_m), dtype=torch.float32)
+                    sae_fw_list.append(fw_vec)
+                    if sidx is not None:
+                        idx_vec = sidx.detach().cpu().to(torch.float32).reshape(-1)
+                        sae_idx_list.append(idx_vec)
+                        sae_latent_indices_by_source[f"src_{src_idx}_L{l_idx}"] = [int(round(v)) for v in idx_vec.tolist()]
+                    if sbdec is not None:
+                        sae_bdec_list.append(sbdec.detach().cpu().to(torch.float32).reshape(-1))
+                else:
+                    all_have_sae = False
 
             composed_tensors[f"layer_{l_idx}.gauge_generators"] = torch.stack(projected_gens_64, dim=0).to(torch.float32).contiguous()
             composed_tensors[f"layer_{l_idx}.gauge_sensors"] = torch.stack(sens_list, dim=0).to(torch.float32).contiguous()
             composed_tensors[f"layer_{l_idx}.gauge_thresholds"] = torch.tensor(thr_list, dtype=torch.float32).contiguous()
             composed_tensors[f"layer_{l_idx}.gauge_sharpness"] = torch.tensor(sh_list, dtype=torch.float32).contiguous()
+            composed_tensors[f"layer_{l_idx}.gauge_ramps"] = torch.tensor(ramp_list, dtype=torch.float32).contiguous()
+
+            if all_have_sae and len(sae_w_list) == len(ordered_active):
+                total_r = sum(int(w.shape[1]) for w in sae_w_list)
+                pol_w_mat = torch.zeros((len(sae_w_list), total_r), dtype=torch.float32)
+                col_off = 0
+                for p_i, fw in enumerate(sae_fw_list):
+                    r_p = int(sae_w_list[p_i].shape[1])
+                    pol_w_mat[p_i, col_off : col_off + r_p] = fw[:r_p]
+                    col_off += r_p
+                composed_tensors[f"layer_{l_idx}.sae_w_enc"] = torch.cat(sae_w_list, dim=1).contiguous()
+                composed_tensors[f"layer_{l_idx}.sae_b_enc"] = torch.cat(sae_b_list, dim=0).contiguous()
+                composed_tensors[f"layer_{l_idx}.sae_jumprelu_thr"] = torch.cat(sae_j_list, dim=0).contiguous()
+                composed_tensors[f"layer_{l_idx}.sae_policy_weights"] = pol_w_mat.contiguous()
+                if sae_bdec_list:
+                    composed_tensors[f"layer_{l_idx}.sae_b_dec"] = sae_bdec_list[0].contiguous()
+                if sae_idx_list:
+                    composed_tensors[f"layer_{l_idx}.sae_latent_indices"] = torch.cat(sae_idx_list, dim=0).contiguous()
+                sae_layers_present.append(l_idx)
 
         base_vecs = [entry[4] for entry in active if entry[4] is not None]
         if base_vecs:
@@ -329,16 +388,47 @@ def compose_cartridges(
         },
         "composed_from": sorted(s["manifest_sha256"] for s in source_meta),
     }
+    resolved_gate_mode = "sigmoid"
+    sae_anchor_layer: Optional[int] = None
     if selective_gauge:
+        src_modes = [
+            str(((v.manifest.get("controller_spec") or {}).get("custom_params") or {}).get("gate_mode", "sigmoid")).lower().strip()
+            for v in verified_sources
+        ]
+        if sae_layers_present:
+            resolved_gate_mode = "sae_relu" if all(m == "sae_relu" for m in src_modes) else "sae_jumprelu"
+            sae_anchor_layer = min(sae_layers_present)
+        elif any(m == "hard_deadband" for m in src_modes):
+            resolved_gate_mode = "hard_deadband"
+
+        c_params: Dict[str, Any] = {"gate_mode": resolved_gate_mode}
+        if any(
+            not bool(((v.manifest.get("controller_spec") or {}).get("custom_params") or {}).get("record_gate_telemetry", True))
+            for v in verified_sources
+        ):
+            c_params["record_gate_telemetry"] = False
+        if sae_anchor_layer is not None:
+            c_params["sae_anchor_layer"] = int(sae_anchor_layer)
         manifest["controller_spec"] = ControllerSpec(
             operator="selective_gauge_so_k",
             normalize_by_layers=normalize_by_layers,
+            custom_params=c_params,
         ).to_dict()
+    protocol_lbl = "SMP v3.3 Composed Cartridge"
+    if selective_gauge:
+        protocol_lbl = (
+            "SMP v3.9 SAE Selective Gauge Cartridge"
+            if sae_layers_present
+            else "SMP v3.8 Selective Gauge Composed Cartridge"
+        )
     receipt: Dict[str, Any] = {
-        "protocol": "SMP v3.8 Selective Gauge Composed Cartridge" if selective_gauge else "SMP v3.3 Composed Cartridge",
+        "protocol": protocol_lbl,
         "composition": {
             "source_cartridges": source_meta,
             "selective_gauge": bool(selective_gauge),
+            "gate_mode": resolved_gate_mode if selective_gauge else "static",
+            "sae_anchor_layer": sae_anchor_layer,
+            "sae_latent_indices_by_source": sae_latent_indices_by_source,
             "effective_rank_by_layer": {str(k): v for k, v in effective_rank_by_layer.items()},
             "max_interference_cos_by_layer": {str(k): v for k, v in max_interference_cos_by_layer.items()},
             "interference_matrix_by_layer": {str(k): v for k, v in interference_matrix_by_layer.items()},

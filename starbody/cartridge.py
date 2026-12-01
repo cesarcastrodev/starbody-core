@@ -412,7 +412,13 @@ class AttachedCartridgeHandle:
 
     def detach(self) -> None:
         if not self._detached:
-            self._ctx_manager.__exit__(None, None, None)
+            if self._ctx_manager is not None:
+                self._ctx_manager.__exit__(None, None, None)
+                self._ctx_manager = None
+            if getattr(self.model, "starbody_detach", None) == self.detach:
+                delattr(self.model, "starbody_detach")
+            if hasattr(self.model, "_starbody_guard_state"):
+                delattr(self.model, "_starbody_guard_state")
             self._detached = True
 
 

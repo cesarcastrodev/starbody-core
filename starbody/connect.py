@@ -496,14 +496,22 @@ class StarbodyConnection:
         canaries: Optional[Sequence[Any]] = None,
         intervention: Optional[Union[str, ControllerSpec]] = None,
         serving_dtype: Optional[Union[str, torch.dtype]] = None,
+        hook_target: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Updates target pairs, canaries, intervention knob, or serving dtype and clears stale calibration."""
+        """Updates target pairs, canaries, intervention knob, serving dtype, or hook target and clears stale calibration."""
         if target_pairs is not None:
             self.target_pairs = [(p[0], p[1]) for p in target_pairs if len(p) >= 2]
         if canaries is not None:
             self.canaries = list(canaries)
         if intervention is not None:
             self._set_intervention(intervention)
+        if hook_target is not None:
+            ht = str(hook_target).lower().strip()
+            if self.controller_spec is None:
+                base_op = self.intervention_kind if self.intervention_kind in ("geodesic_so_k", "selective_gauge_so_k", "householder", "leace_erase", "affine_loreft", "slerp") else "geodesic_so_k"
+                self.controller_spec = ControllerSpec(operator=base_op, hook_target=ht)
+            else:
+                self.controller_spec = ControllerSpec.from_dict({**self.controller_spec.to_dict(), "hook_target": ht})
         if serving_dtype is not None:
             self.serving_dtype_name = str(serving_dtype)
             self.serving_dtype = _parse_serving_dtype(serving_dtype)
@@ -522,6 +530,7 @@ class StarbodyConnection:
             "target_pairs": [[a if isinstance(a, str) else "<tensor>", b if isinstance(b, str) else "<tensor>"] for a, b in self.target_pairs],
             "canaries": [c if isinstance(c, str) else "<tensor>" for c in self.canaries],
             "intervention": self.intervention_kind,
+            "hook_target": self.controller_spec.hook_target if self.controller_spec is not None else "residual",
             "serving_dtype": self.serving_dtype_name,
             "num_layers": self.adapter.num_layers,
             "d_model": self.adapter.d_model,

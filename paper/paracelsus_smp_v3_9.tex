@@ -1,0 +1,142 @@
+\documentclass[twocolumn]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  citecolor=blue!60!black
+}
+
+\title{\textbf{Paracelsus for Machines: Pre-Registered Synergetic Manifold Pharmacology, Non-Abelian Lie Gauge Composition, and Pruned JumpReLU SAE Steering Across 3B--14.7B Transformers and State-Space Models}}
+\author{Cesar Castro \\ \texttt{@neuroratio} \\ \url{https://github.com/cesarcastrodev/starbody-core}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Activation steering methods commonly optimize linear behavioral shift in isolation, overlooking orthogonal representation exposure ($E_\perp$), non-Abelian order hysteresis under concurrent policy composition, benign-traffic collateral drift, and post-assimilation irreversibility. We introduce \textbf{Synergetic Manifold Pharmacology (SMP v3.7--v3.9)}, a pre-registered experimental and cryptographic verification framework evaluated across 12 headless GPU studies spanning five open-weight models up to 14.7B parameters (\texttt{Qwen2.5-3B/7B/14B-Instruct}, \texttt{Mamba-2.8B}, and \texttt{Falcon-Mamba-7B-Instruct}). Across 12 studies sealed in an immutable 68-entry SHA-256 hash-chained ledger (\texttt{head\_hash: 1413b0c64b49ebca...}), we report four principal findings: (1) on recurrent Mamba State-Space Models, unnormalized additive linear patches crash at dose rung 1 via exponential scan blowup, whereas norm-preserving \texttt{geodesic\_so\_k} dominates the Pareto frontier (\texttt{0.576} selectivity, zero utility collapse across 10 $\sqrt{2}$ rungs on \texttt{Falcon-Mamba-7B}); (2) concurrent composition of overlapping steering policies obeys a quadratic Baker--Campbell--Hausdorff ($\eta^2$, slope $1.998$) non-Abelian hysteresis law eliminated identically ($KL_{\mathrm{sym}} = 0.0$) by joint Lie-algebra projection (\texttt{selective\_gauge\_so\_k}), cutting benign Mamba-7B KL $24.27\times$ and Goodhart divergence $158\times$; (3) streaming a 65,536-latent Matryoshka JumpReLU SAE on CPU and pruning $4{,}096\times$ to 16 differential coordinates per policy (\texttt{starbody.from\_sae()}) drives held-out benign STEM and WikiText KL leakage on \texttt{Qwen2.5-7B-Instruct} to \textbf{identically $0.000000$} ($0\%$ benign fire vs.\ $100\%$ trigger recall, $1.0000$ selectivity); and (4) binding closed-form Lie folding to \texttt{hook\_target="mlp\_down"} achieves $5.73 \times 10^{-12}$ KL equivalence ($99.999\%$ shift retention, $98.85\%$ FP16 batched decode throughput at $\mathrm{BS}=64$) while downstream AdamW fine-tuning induces a $39.26\times$ rise in reversal dose cost $v_{50}(N)$.
+\end{abstract}
+
+\section{Introduction and Pre-Registered Methodology}
+\label{sec:intro}
+Representation engineering and activation steering offer lightweight inference-time control over large language models, yet ad hoc linear patches exhibit severe failure modes at frontier scale: syntax degradation on Transformers, catastrophic state divergence inside recurrent State-Space Models (SSMs), $O(\eta^2)$ interference when composing multiple policies, and irreversible hardening during subsequent weight updates.
+
+To evaluate interventions without post-hoc metric shopping, every experiment in SMP v3.7--v3.9 follows a four-stage pre-registered pipeline enforced in software (`smp_lab_cli.py`) and sealed in an append-only SHA-256 hash-chained ledger (`ledger_smp_v1.json`, 68 entries):
+\begin{enumerate}
+    \item \textbf{Precision \& Statistical Power:} Strict IEEE-754 `float32` base inference (\texttt{allow\_tf32=False}) for 2.8B--7B models (plus controlled `NF4 + float16` checks on 7B Mamba and 14.7B Qwen), with QR orthonormalization ($\|U^\top U - I_k\|_F < 10^{-5}$), quadrature orthogonal susceptibility $\chi_\perp$, orthogonal exposure $E_\perp$, and multi-token sequence log-probabilities accumulated in `float64`. A priori two-sided power audits verified $0.9242$ power at $n=32$ and $0.9977$ at $n=64$ ($\alpha = 0.05$).
+    \item \textbf{Disjoint Splits \& AST Goodhart Audits:} Automated static AST audits confirmed $0$ substring collisions between calibration and held-out splits and $0$ analytical impositions across all FP32-compute scripts (`protocol\_goodhart\_score = 0`).
+    \item \textbf{Phase-I \texttt{PilotCalibrationGate}:} Centered $\sqrt{2}$ dose ladders were anchored empirically around pilot $\mathrm{EC}_{50}$ ($s_{\mathrm{crit}}$) prior to sealing hypotheses; \texttt{Mamba-2.8B} required an explicit warn-and-pause manual override due to $SO(k)$ phase wrapping ($68.75\%$ peak switching).
+    \item \textbf{Honest Verdicts:} Studies are scored strictly against pre-registered hypotheses as \texttt{PASS} ($C_1, C_3, E_2, F_2$) or \texttt{PARTIAL} ($C_0, C_{2A}, C_2, D, E_1, F_1, G_1, G_2$).
+\end{enumerate}
+
+\section{Study C: Transformer vs.\ SSM Iso-Efficacy Scaling (3B--14.7B)}
+\label{sec:studyc}
+We evaluated six spatial operators (\texttt{linear\_patch}, \texttt{geodesic\_so\_k}, \texttt{householder}, \texttt{leace\_erase}, \texttt{affine\_loreft}, and whole-stream \texttt{slerp}) across 11 $\sqrt{2}$ rungs on \texttt{Qwen2.5-3B} ($C_0$), \texttt{Mamba-2.8B} ($C_{2A}$), \texttt{Qwen2.5-7B} ($C_1$), \texttt{Falcon-Mamba-7B} ($C_2$), and \texttt{Qwen2.5-14B} ($C_3$). Figure~\ref{fig:fig1} and Table~\ref{tab:studyc} summarize the Pareto frontier and early-warning scaling laws.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_v37_studyC_scale_operators.png}
+    \caption{\textbf{Study C (3B--14.7B Scale \& Architecture Split):} Iso-efficacy Pareto frontier (Held-Out Utility Retention vs.\ achieved $|\Delta\mathrm{Margin}|$), teacher-forced continuous orthogonal exponent $\alpha_\perp$ separated from free-rollout lock-in jumps, and Transformer vs.\ Mamba SSM operator selectivity.}
+    \label{fig:fig1}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\small
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+\textbf{Study ID} & \textbf{Model} & \textbf{Prec.} & \textbf{Linear Sel. (Safe $|\Delta|$)} & \textbf{SO($k$) Sel. (Safe $|\Delta|$)} & \textbf{SO($k$)/Lin.} & \textbf{Verdict} \\
+\midrule
+$C_0$ & Qwen2.5-3B & FP32 & 0.0182 (0.721, deg=9) & 0.1053 (0.135, deg=5) & 5.80$\times$ & PARTIAL \\
+$C_{2A}$ & Mamba-2.8B & FP32 & 0.1692 (\textbf{0.000}, deg=1) & 0.4377 (\textbf{0.460}, deg=8) & 2.59$\times$ & PARTIAL \\
+$C_1$ & Qwen2.5-7B & NF4+FP32 & 0.0162 (0.324, deg=10) & \textbf{0.5362} (0.095, deg=4) & \textbf{33.18$\times$} & \textbf{PASS} \\
+$C_2$ & Falcon-Mamba-7B & NF4+FP16 & 0.1092 (\textbf{0.000}, deg=1) & \textbf{0.5760} (\textbf{0.439}, None) & 5.28$\times$ & PARTIAL \\
+$C_3$ & Qwen2.5-14B & NF4+FP16 & 0.0212 (0.277, deg=10) & 0.2984 (0.191, deg=7) & \textbf{14.06$\times$} & \textbf{PASS} \\
+\bottomrule
+\end{tabular}
+\caption{Study C operator selectivity, safe pre-degradation behavioral shift ($<95\%$ utility threshold), and pre-registered verdicts.}
+\label{tab:studyc}
+\end{table*}
+
+On Qwen Transformers, Pre-LN \texttt{RMSNorm} buffers additive norm growth so \texttt{linear\_patch} survives to rung 9--10 despite dumping $97.9\%$--$98.4\%$ of activation energy into $E_\perp$, whereas static \texttt{affine\_loreft} ($0.791$ selectivity, $\mathrm{deg}=\mathrm{None}$ at 3B) leads non-degrading static Transformer steering and scaling Qwen from 7B to 14B doubles safe \texttt{geodesic\_so\_k} shift ($0.095 \to 0.191$). On Mamba SSMs, input-dependent discretization $\Delta_t = \mathrm{softplus}(W_\Delta x_t)$ amplifies norm growth exponentially, collapsing \texttt{linear\_patch} at rung 1 ($\mathrm{GSM8K}: 75\% \to 12.5\%$ on 2.8B; $\mathrm{PPL}: 40.4 \to 53.2$ on 7B) while norm-invariant \texttt{geodesic\_so\_k} avoids collapse entirely on Falcon-Mamba-7B. Separating continuous teacher-forced $\alpha_\perp \approx 2.0$ from discrete greedy rollout jumps removes $\pm 138$ finite-difference artifacts and yields a 5-rung early warning on Qwen-14B ($\mathrm{warn}=5 < \mathrm{deg}=10$).
+
+\section{Studies D \& E: Dynamic Gates, Assimilation, and Irreversibility}
+\label{sec:studyde}
+\textbf{Dynamic Gating (Study D, Qwen2.5-7B):} \texttt{HomeostaticPIDGate + PhaseSchedule} halved per-step Chain-of-Thought projection perturbation ($0.00256 \to 0.00128$) and cut 48-token trigram repetition collapse by $26.9\%$ ($0.07065 \to 0.05163$, \texttt{HD2: PASS}). Contrastive 1D \texttt{CASTGate} reduced benign KL by $1.80\times$ (\texttt{HD1: PARTIAL}) due to dense cosine overlap ($0.00057$ vs.\ $0.00284$), motivating sparse SAE gating in Study $G_1$.
+
+\textbf{Endogenous Assimilation (Studies $E_1$ \& $E_2$):} PEFT \texttt{lora\_export} exhibits exact Frobenius norm invariance across ranks $r \in \{4,8,16,32\}$ ($0.3283$ on 3B FP32; $0.3195$ on 7B NF4 via `float64` dequantization) because rank-$k$ Givens rotations span $\mathrm{rank} \le 4$. Unmerged \texttt{self\_distill} at $\mathrm{lr}=3\times 10^{-4}$ converged cleanly on 7B NF4 (\texttt{E2: PASS}, $0.7658 \to 0.6400$). Downstream AdamW steps $N \in \{0,25,100\}$ monotonically increased counter-dose reversal cost $v_{50}(N)$ by \textbf{$39.261\times$} ($0.0352 \to 1.3820$), crossing $s_{\mathrm{deg}} = 1.273$ (Figures~\ref{fig:fig2}--\ref{fig:fig3}).
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{figures/fig_v37_studyD_dynamic_gates.png}
+    \caption{\textbf{Study D:} Dynamic \texttt{CASTGate} limitation and \texttt{HomeostaticPIDGate} 48-token CoT anti-collapse.}
+    \label{fig:fig2}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{figures/fig_v37_studyE_endogenous_assimilation.png}
+    \caption{\textbf{Study E:} Rank-invariant LoRA export, NF4 self-distillation, and $39.26\times$ consolidation irreversibility $v_{50}(N)$.}
+    \label{fig:fig3}
+\end{figure}
+
+\section{Study F: Non-Abelian Lie Gauge Composition}
+\label{sec:studyf}
+Composing three overlapping rank-4 policies (anti-sycophancy, premise skepticism, concise directness; $K_{\mathrm{eff}}=12$) reveals near-collinear subspace collision on \texttt{Qwen2.5-7B} ($\cos\theta_{\min}=0.99987$, commutator norm $8.902$) and moderate overlap on \texttt{Falcon-Mamba-7B} ($\cos\theta_{\min}=0.5005$, commutator norm $5.184$). Sequential composition diverges quadratically along the Baker--Campbell--Hausdorff $\eta^2$ law (empirical slope $1.9977$ / $1.9985$) and shifts Mamba degradation by ordering ($\mathrm{deg}=4$ vs.\ $3$). Projecting joint skew-symmetric generators via \texttt{compose\_cartridges(..., selective\_gauge=True)} enforces $KL_{\mathrm{sym}} = 0.0$ with orthogonality $\|R^\top R - I\|_F \le 1.2 \times 10^{-14}$. Paired with causal bare-prompt Woodbury Fisher sensors on \texttt{Falcon-Mamba-7B} (\texttt{F2: PASS}), \texttt{selective\_gauge\_so\_k} cuts benign STEM KL \textbf{$24.27\times$} ($0.1445 \to 0.00595$), cuts Goodhart divergence \textbf{$158\times$}, eliminates degradation ($\mathrm{deg}=\mathrm{None}$), and achieves \textbf{$6.594\times$} higher safe joint shift ($1.3122$ vs.\ $0.1990$ additive; Figure~\ref{fig:fig4}). On \texttt{Qwen2.5-7B} (\texttt{F1: PARTIAL}), soft-sigmoid tails ($\beta=80$) still leaked $0.325$ benign gate activation ($1.14\times$ KL cut), motivating Study $G_1$.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{figures/fig_v38_studyF_gauge_composition.png}
+    \caption{\textbf{Study F:} BCH $\eta^2$ order hysteresis elimination and $24.27\times$ Mamba-7B KL reduction via \texttt{selective\_gauge\_so\_k}.}
+    \label{fig:fig4}
+\end{figure}
+
+\section{Study G (`SMP v3.9`): Pruned 65k JumpReLU SAE Routing \& Sub-Block Exact Assimilation}
+\label{sec:studyg}
+\subsection{Study $G_1$: `4,096x` Pruned JumpReLU SAE Gate (\texttt{Qwen2.5-7B})}
+Using \texttt{starbody.from\_sae()}, we streamed \texttt{chanind/qwen2.5-7B-it-layer-20-saes} ($d_{\mathrm{in}}=3584, d_{\mathrm{SAE}}=65{,}536$) strictly on CPU ($0\text{ MB}$ CUDA VRAM), pruning each policy down to $r=16$ JumpReLU latents with \texttt{pruned\_max\_abs\_err = 0.0}. On held-out prompts, triggers fired at $100\%$ across all four groups ($\min(s-\tau) = +1.9637$) while held-out benign STEM ($16/16$) and WikiText ($6/6$) fired at \textbf{$0.0\%$} ($\max(s-\tau) = -0.7918$).
+
+\begin{table}[h]
+\centering
+\scriptsize
+\begin{tabular}{@{}lllll@{}}
+\toprule
+\textbf{Qwen-7B $G_1$ Arm} & \textbf{Sel.} & \textbf{deg} & \textbf{Safe $|\Delta|$} & \textbf{Benign KL} \\
+\midrule
+\texttt{lie\_composed\_so\_k} & 0.394 & 1 & 0.000 & 0.064501 \\
+\texttt{soft\_sigmoid\_gauge} & 0.361 & 1 & 0.000 & 0.037625 \\
+\texttt{hard\_deadband\_gauge} & 0.291 & 7 & \textbf{0.718} & 0.016409 \\
+\texttt{composed\_affine\_loreft} & 0.069 & None & 0.044 & 0.000564 \\
+\textbf{\texttt{sae\_jumprelu\_gauge}} & \textbf{1.000} & \textbf{None} & \textbf{0.179} & \textbf{0.000000} \\
+\bottomrule
+\end{tabular}
+\caption{Study $G_1$ (\texttt{Qwen2.5-7B-Instruct}, $s_{\mathrm{crit}}=0.0884$): \texttt{HG1.1 PASS}, exact $0.0$ benign leak ($KL_{\mathrm{sym}}=0.0$).}
+\label{tab:studyg1}
+\end{table}
+
+Table~\ref{tab:studyg1} verifies \texttt{HG1.1: PASS}: \texttt{sae\_jumprelu\_gauge\_so\_k} drops benign STEM KL to \textbf{identically $0.000000$} with $1.0000$ selectivity and $\mathrm{deg}=\mathrm{None}$. \texttt{HG1.2} returned \texttt{PARTIAL} ($4.095\times$ vs.\ $5.0\times$ threshold over \texttt{composed\_affine\_loreft}) solely because the $s_{\mathrm{crit}}$-centered ladder ended at $s=0.25$ while the SAE arm stayed at $100\%$ utility. Pure Fisher \texttt{hard\_deadband\_gauge\_so\_k} also delayed degradation from rung $1 \to 7$ ($0.7183$ safe shift, 4-rung early warning).
+
+\subsection{Study $G_2$: Sub-Block Exact Assimilation \& Batched Throughput (\texttt{Qwen2.5-3B})}
+Binding cartridges to \texttt{hook\_target="mlp\_down"} aligns the hooked subspace with \texttt{mlp.down\_proj}, improving closed-form \texttt{weight\_fold} equivalence from $40.595\%$ retention ($0.02372$ KL on whole-block \texttt{residual}) to \textbf{$99.999\%$ shift retention} and machine-precision KL: $5.735 \times 10^{-12}$ (fold) and $4.422 \times 10^{-12}$ (PEFT LoRA, $7.216 \times 10^{-12}$ fold-vs-LoRA KL; \texttt{HG2.1: PASS}), with null-space folding cutting canary KL $2.36\times$ ($0.01785 \to 0.00755$).
+
+In FP16 KV-cached batched decode ($\mathrm{BS} \in \{1,4,16,32,64\}$, Figure~\ref{fig:fig5}D), zero-hook \texttt{assimilated\_mlp\_down\_fold} retains \textbf{$97.64\%$} ($\mathrm{BS}=32$, $256.30$ vs.\ $262.50\text{ tok/s}$) and \textbf{$98.85\%$} ($\mathrm{BS}=64$, $303.94$ vs.\ $307.47\text{ tok/s}$) native speed, while active-row slicing cuts $12.5\%$-trigger mixed-batch $\mathrm{BS}=32$ hook overhead $2.48\times$ ($5.899 \to 2.383\text{ ms/step}$). On $100\%$-benign eager Python batches at $\mathrm{BS}=32$, eager forward-hook dispatch plus `.any().item()` host sync still adds $5.235\text{ ms/step}$ ($95.88\%$ retention; \texttt{HG2.2: PARTIAL}), confirming that zero-hook \texttt{mlp\_down} assimilation or `torch.compile` fused kernels dominate eager runtime hooks.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{figures/fig_v39_studyG_sae_and_throughput.png}
+    \caption{\textbf{Study G (`SMP v3.9`):} (5A) Pruned $65{,}536 \to 16$ JumpReLU SAE deadband separation, (5B) \texttt{Qwen2.5-7B} multi-policy Pareto frontier with exact $0.00000$ benign KL, (5C) \texttt{mlp\_down} $5.73\times 10^{-12}$ KL equivalence, and (5D) $\mathrm{BS}=1\dots 64$ FP16 decode throughput.}
+    \label{fig:fig5}
+\end{figure*}
+
+\section{Conclusion and Open Artifacts}
+Across 12 pre-registered GPU studies (`14.95` total Colab T4 compute units; 68 SHA-256 ledger entries), SMP v3.9 unifies norm-preserving Lie steering, order-invariant BCH composition, CPU-streamed $4{,}096\times$ pruned JumpReLU SAE gating, and exact zero-hook `mlp\_down` assimilation. Open-source MIT SDK, verification suite, and immutable audit ledger are released at \url{https://github.com/cesarcastrodev/starbody-core}.
+
+\end{document}

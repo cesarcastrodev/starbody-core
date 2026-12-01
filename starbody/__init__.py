@@ -21,9 +21,17 @@ from starbody.assimilate import (
 )
 from starbody.benchmarks import (
     DEFAULT_CORE_BENCHMARKS,
+    benchmark_batched_serving_throughput,
     evaluate_core_benchmarks,
     import_external_benchmark_receipt,
     run_lm_eval_benchmark,
+)
+from starbody.sae import (
+    LoadedSAE,
+    calibrate_sae_latent_gate,
+    encode_sae_latents,
+    from_sae,
+    load_sae_checkpoint,
 )
 from starbody.cartridge import (
     AttachedCartridgeHandle,
@@ -122,6 +130,7 @@ __all__ = [
     "HuggingFaceAdapter",
     "InterventionKnob",
     "LinearPatchKnob",
+    "LoadedSAE",
     "LoRAAlphaKnob",
     "PhaseSchedule",
     "QuantizationStepKnob",
@@ -134,7 +143,9 @@ __all__ = [
     "VerifiedCartridge",
     "apply_cartridge",
     "assimilate",
+    "benchmark_batched_serving_throughput",
     "build_normalized_guard_fn",
+    "calibrate_sae_latent_gate",
     "cartridge_context",
     "causal_prefix_unit_mean",
     "certify",
@@ -145,11 +156,13 @@ __all__ = [
     "create_serving_app",
     "detect_default_vram_budget_mb",
     "diff_cartridges",
+    "encode_sae_latents",
     "ensure_default_signing_key",
     "estimate_fp32_vram_mb",
     "evaluate_core_benchmarks",
     "extract_tangent_basis_auto",
     "fit_domain_sensor_vectors",
+    "from_sae",
     "generate_ed25519_keypair",
     "import_external_benchmark_receipt",
     "inspect_cartridge",
@@ -158,6 +171,7 @@ __all__ = [
     "list_registered_controllers",
     "load_ed25519_private_key",
     "load_ed25519_public_key",
+    "load_sae_checkpoint",
     "register_controller",
     "resolve_hf_hub_cache_dir",
     "run_lm_eval_benchmark",

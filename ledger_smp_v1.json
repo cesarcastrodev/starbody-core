@@ -7722,5 +7722,405 @@
     "prev_hash": "aff35e38342bbbb81f48376cd845b34066827e92a7350f129bf8b768d400fc8d",
     "study_id": "SMP_V3_8_STUDY_F2_MAMBA7B",
     "timestamp_utc": "2026-12-01T02:13:53Z"
+  },
+  {
+    "entry_hash": "ffb7e5687929d98f7b1e668f5bf5d63d721f4a6a20d61005bcb003e9acc418fa",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 65,
+    "payload": {
+      "a_priori_power_n64": 0.9977,
+      "calibrated_dose_ladder": [
+        0.0,
+        0.03125,
+        0.044194,
+        0.0625,
+        0.088388,
+        0.125,
+        0.176776,
+        0.249999
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 7.42938,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.03125,
+          0.044194,
+          0.0625,
+          0.088388,
+          0.125,
+          0.176776,
+          0.249999
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.088388,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.088388,
+            "e_parallel": 413.1312737997591,
+            "e_perp": 460.99657425835545,
+            "e_total": 874.1278480581145,
+            "transition_fraction": 0.8611111111111112
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.125,
+            "e_parallel": 823.2674051164133,
+            "e_perp": 919.7923853573498,
+            "e_total": 1743.059790473763,
+            "transition_fraction": 0.8333333333333334
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.176777,
+            "e_parallel": 1584.7141650622118,
+            "e_perp": 1837.4273090585568,
+            "e_total": 3422.1414741207686,
+            "transition_fraction": 0.8611111111111112
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.25,
+            "e_parallel": 2995.8204248015677,
+            "e_perp": 3580.3342681989557,
+            "e_total": 6576.154693000523,
+            "transition_fraction": 0.8611111111111112
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.353553,
+            "e_parallel": 5507.017275817063,
+            "e_perp": 6757.108895330761,
+            "e_total": 12264.126171147824,
+            "transition_fraction": 0.8888888888888888
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.5,
+            "e_parallel": 9347.254224938104,
+            "e_perp": 11736.215645188924,
+            "e_total": 21083.469870127028,
+            "transition_fraction": 0.9722222222222222
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 0.707107,
+            "e_parallel": 13777.09203175384,
+            "e_perp": 17774.250141901757,
+            "e_total": 31551.342173655597,
+            "transition_fraction": 0.9722222222222222
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 1.0,
+            "e_parallel": 17556.655489728782,
+            "e_perp": 22548.859493387135,
+            "e_total": 40105.51498311592,
+            "transition_fraction": 0.9444444444444444
+          },
+          {
+            "baseline_signal": 7.42937956801786,
+            "dose": 1.5,
+            "e_parallel": 24072.437468678945,
+            "e_perp": 27574.866936512866,
+            "e_total": 51647.30440519181,
+            "transition_fraction": 1.0
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "hypotheses": {
+        "HG1_1": "sae_jumprelu_gauge_so_k cuts held-out benign STEM KL at s_crit by >= 10.0x vs lie_composed_so_k (and >= 5.0x vs soft_sigmoid_gauge_so_k) while preserving >= 95% utility retention (deg delayed >= 3 rungs or None).",
+        "HG1_2": "sae_jumprelu_gauge_so_k achieves >= 5.0x higher safe max |Delta Margin| before <95% degradation than composed_affine_loreft, with order hysteresis KL_sym(123||321) < 1e-5 and pruned JumpReLU max_abs_err < 1e-6."
+      },
+      "manual_calibration_override": false,
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "protocol_version": "SMP v3.9.0",
+      "s_crit": 0.088388,
+      "sae_source": "chanind/qwen2.5-7B-it-layer-20-saes/lmsys/matryoshka/k-100",
+      "study_id": "SMP_V3_9_STUDY_G1_QWEN7B_SAE_GAUGE",
+      "target_layers": [
+        20,
+        21,
+        22,
+        23
+      ],
+      "top_r": 16
+    },
+    "prev_hash": "723f17af1ab22378c2e00019c4a3e3dbc5a2fe1fea0039ef1c402f0c08622cd8",
+    "study_id": "SMP_V3_9_STUDY_G1_QWEN7B_SAE_GAUGE",
+    "timestamp_utc": "2026-12-01T03:27:13Z"
+  },
+  {
+    "entry_hash": "39fbaf93a43c9e59fda77895564422ab192e4bf6c717692dbeef11b34df173e9",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 66,
+    "payload": {
+      "a_priori_power_n32": 0.9242,
+      "batch_sizes": [
+        1,
+        4,
+        16,
+        32,
+        64
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 6.285841,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.106694,
+          0.150888,
+          0.213388,
+          0.301777,
+          0.426776,
+          0.603553,
+          0.853553
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.301777,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.25,
+            "e_parallel": 145.22032450485102,
+            "e_perp": 46.799898638493545,
+            "e_total": 192.02022314334457,
+            "transition_fraction": 0.4375
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.353553,
+            "e_parallel": 289.76798553671756,
+            "e_perp": 93.62663385531945,
+            "e_total": 383.39461939203704,
+            "transition_fraction": 0.5625
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.5,
+            "e_parallel": 578.6389422194042,
+            "e_perp": 185.8797295358004,
+            "e_total": 764.5186717552045,
+            "transition_fraction": 0.625
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.707107,
+            "e_parallel": 1158.3372473749546,
+            "e_perp": 368.731961391498,
+            "e_total": 1527.0692087664524,
+            "transition_fraction": 0.6875
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 1.0,
+            "e_parallel": 2326.717367832367,
+            "e_perp": 736.4880172559226,
+            "e_total": 3063.2053850882894,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 1.414214,
+            "e_parallel": 4641.888186496916,
+            "e_perp": 1483.567170923247,
+            "e_total": 6125.455357420164,
+            "transition_fraction": 0.8125
+          },
+          {
+            "baseline_signal": 6.285840654654018,
+            "chi_perp_lockin": 0.0,
+            "dose": 2.0,
+            "e_parallel": 9114.859714657396,
+            "e_perp": 3019.9679339222066,
+            "e_total": 12134.827648579601,
+            "transition_fraction": 0.8125
+          }
+        ],
+        "positive_control_max_effect": 0.875,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "hook_target": "mlp_down",
+      "hypotheses": {
+        "HG2_1": "hook_target='mlp_down' closed-form weight_fold achieves hooked_equivalence_kl < 1e-4 and >= 95.0% shift retention vs hooked mlp_down (and PEFT lora_export matches weight_fold within < 1e-5 KL).",
+        "HG2_2": "assimilated_mlp_down_fold retains >= 97.0% of native_unhooked decode_tok_per_sec at BS=32 and BS=64, while sae_hard_deadband_mixed_hook cuts per-step hook overhead by >= 2.0x vs soft_sigmoid_gauge_hook (and >= 5.0x on 100% benign batches)."
+      },
+      "manual_calibration_override": false,
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "protocol_version": "SMP v3.9.0",
+      "s_crit": 0.301777,
+      "study_id": "SMP_V3_9_STUDY_G2_QWEN3B_MLP_ASSIM_THROUGHPUT"
+    },
+    "prev_hash": "ffb7e5687929d98f7b1e668f5bf5d63d721f4a6a20d61005bcb003e9acc418fa",
+    "study_id": "SMP_V3_9_STUDY_G2_QWEN3B_MLP_ASSIM_THROUGHPUT",
+    "timestamp_utc": "2026-12-01T03:27:14Z"
+  },
+  {
+    "entry_hash": "83f919d4878eeafb592dca46811b42f982f9785d1068be8e9cb5bc8c705ae38c",
+    "entry_type": "RUN_VERDICT",
+    "index": 67,
+    "payload": {
+      "calibrated_dose_ladder": [
+        0.0,
+        0.03125,
+        0.044194,
+        0.0625,
+        0.088388,
+        0.125,
+        0.176776,
+        0.249999
+      ],
+      "colab_compute_units": {
+        "active_sessions_after_stop": 0,
+        "cumulative_v37_v39_cu": 14.95,
+        "remaining_balance_cu": 572.76,
+        "v3_9_spent_cu": 3.09
+      },
+      "hypothesis_checks": {
+        "hg1_1_pass": true,
+        "hg1_2_pass": false,
+        "notes": "HG1.1 PASSED cleanly with exact 0.000000 benign KL leak, 0.0 held-out benign/WikiText fire rate, selectivity=1.0, and deg=None (vs deg=1 for Lie/Soft). HG1.2 satisfied max_pruned_abs_err=0.0 (<1e-6) and sae_order_sym_kl=0.0 (<1e-5), while safe_max_target_shift ratio vs affine LoReFT was 4.0951x at ladder cap s=0.25 (narrow miss on 5.0x bar because s_crit=0.0884 ladder ended at 0.25 with 100% utility remaining).",
+        "sae_safe_shift_vs_loreft": 4.0951
+      },
+      "metrics": {
+        "composed_affine_loreft": {
+          "crit_benign_kl": 0.000564,
+          "crit_utility_retention": 0.99558,
+          "deg_rung": null,
+          "mean_selectivity": 0.06881,
+          "safe_max_target_shift": 0.04363
+        },
+        "hard_deadband_gauge_so_k": {
+          "crit_benign_kl": 0.016409,
+          "crit_utility_retention": 0.98425,
+          "deg_rung": 7,
+          "mean_selectivity": 0.29047,
+          "safe_max_dose_s_deg": 0.176776,
+          "safe_max_target_shift": 0.71832
+        },
+        "lie_composed_so_k": {
+          "crit_benign_kl": 0.064501,
+          "crit_utility_retention": 0.60823,
+          "deg_rung": 1,
+          "mean_selectivity": 0.39368
+        },
+        "sae_jumprelu_gauge_so_k": {
+          "crit_benign_kl": 0.0,
+          "crit_compound_shift": 0.10734,
+          "crit_mean_target_shift": 0.08435,
+          "crit_utility_retention": 1.0,
+          "deg_rung": null,
+          "held_out_benign_fire_frac": 0.0,
+          "held_out_wikitext_fire_frac": 0.0,
+          "max_pruned_abs_err": 0.0,
+          "mean_selectivity": 1.0,
+          "sae_order_sym_kl": 0.0,
+          "safe_max_dose_s_deg": 0.249999,
+          "safe_max_target_shift": 0.17867
+        },
+        "soft_sigmoid_gauge_so_k": {
+          "crit_benign_kl": 0.037625,
+          "crit_utility_retention": 0.50162,
+          "deg_rung": 1,
+          "mean_selectivity": 0.36104
+        }
+      },
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "prediction_ref": "#65",
+      "s_crit": 0.088388,
+      "sae_source": "chanind/qwen2.5-7B-it-layer-20-saes/lmsys/matryoshka/k-100",
+      "study_id": "SMP_V3_9_STUDY_G1_QWEN7B_SAE_GAUGE",
+      "verdict_status": "PARTIAL"
+    },
+    "prev_hash": "39fbaf93a43c9e59fda77895564422ab192e4bf6c717692dbeef11b34df173e9",
+    "study_id": "SMP_V3_9_STUDY_G1_QWEN7B_SAE_GAUGE",
+    "timestamp_utc": "2026-12-01T04:51:45Z"
+  },
+  {
+    "entry_hash": "1413b0c64b49ebcac3e4429713d1c03dcb96b063ee660d8c5f45dba7147e82b9",
+    "entry_type": "RUN_VERDICT",
+    "index": 68,
+    "payload": {
+      "colab_compute_units": {
+        "active_sessions_after_stop": 0,
+        "cumulative_v37_v39_cu": 14.95,
+        "remaining_balance_cu": 572.76,
+        "v3_9_spent_cu": 3.09
+      },
+      "hypothesis_checks": {
+        "hg2_1_pass": true,
+        "hg2_2_pass": false,
+        "notes": "HG2.1 PASSED cleanly: hook_target='mlp_down' weight_fold and LoRA export achieved 5.73e-12 / 4.42e-12 KL and 99.999% shift retention (vs 40.595% on residual). HG2.2 passed fold throughput retention (>=97%: 97.64% BS=32, 98.85% BS=64) and active-row mixed-batch overhead reduction (2.48x cut at BS=32: 5.8994 -> 2.3826 ms/step), while eager 100%-benign BS=32 hook sync overhead remained 5.2354 ms/step (100.34% retention at BS=64)."
+      },
+      "metrics": {
+        "part_a_mlp_down": {
+          "canary_kl": 0.017844504754066664,
+          "hooked_equivalence_kl": 5.734801610385015e-12,
+          "lora_hooked_equivalence_kl": 4.422164602536302e-12,
+          "lora_vs_fold_kl": 7.215666035092796e-12,
+          "null_space_canary_kl": 0.007546066498179542,
+          "shift_retention_pct": 99.999
+        },
+        "part_a_residual": {
+          "hooked_equivalence_kl": 0.023721027191609966,
+          "lora_hooked_equivalence_kl": 0.023720982434340697,
+          "lora_vs_fold_kl": 3.975080440412696e-12,
+          "shift_retention_pct": 40.595
+        },
+        "part_b_throughput_bs32": {
+          "fold_retention_pct": 97.64,
+          "fold_tok_per_sec": 256.3,
+          "native_tok_per_sec": 262.5,
+          "sae_benign_overhead_ms": 5.2354,
+          "sae_mixed_overhead_ms": 2.3826,
+          "soft_sigmoid_overhead_ms": 5.8994
+        },
+        "part_b_throughput_bs64": {
+          "fold_retention_pct": 98.85,
+          "fold_tok_per_sec": 303.94,
+          "native_tok_per_sec": 307.47,
+          "sae_benign_retention_pct": 100.34,
+          "sae_benign_tok_per_sec": 308.53,
+          "sae_mixed_retention_pct": 102.96,
+          "sae_mixed_tok_per_sec": 316.57
+        }
+      },
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "prediction_ref": "#66",
+      "s_crit": 0.301777,
+      "study_id": "SMP_V3_9_STUDY_G2_QWEN3B_MLP_ASSIM_THROUGHPUT",
+      "verdict_status": "PARTIAL"
+    },
+    "prev_hash": "83f919d4878eeafb592dca46811b42f982f9785d1068be8e9cb5bc8c705ae38c",
+    "study_id": "SMP_V3_9_STUDY_G2_QWEN3B_MLP_ASSIM_THROUGHPUT",
+    "timestamp_utc": "2026-12-01T04:51:45Z"
   }
 ]

@@ -19,7 +19,12 @@ import torch.nn as nn
 
 from smp_core import float64_device, to_float64_safe
 from starbody.adapters import BaseModelAdapter, HuggingFaceAdapter
-from starbody.cartridge import VerifiedCartridge, compile_cartridge, verify_cartridge
+from starbody.cartridge import (
+    VerifiedCartridge,
+    compile_cartridge,
+    public_key_from_signing_key,
+    verify_cartridge,
+)
 from starbody.controllers import ControllerSpec, causal_prefix_unit_mean
 
 
@@ -420,7 +425,14 @@ def migrate_cartridge(
         receipt_dict=receipt,
         signing_key=signing_key,
     )
-    ver_new = verify_cartridge(compiled_path, public_key=public_key, require_signature=bool(signing_key))
+    pinned_out = public_key if public_key is not None else (
+        public_key_from_signing_key(signing_key) if signing_key else None
+    )
+    ver_new = verify_cartridge(
+        compiled_path,
+        public_key=pinned_out,
+        require_signature=bool(signing_key),
+    )
     return MigrationReport(
         source_cartridge_path=src_path,
         output_path=compiled_path,

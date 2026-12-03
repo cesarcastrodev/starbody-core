@@ -170,6 +170,15 @@ def ensure_default_signing_key(
     return load_ed25519_private_key(priv_p), load_ed25519_public_key(pub_p), priv_p, pub_p
 
 
+def public_key_from_signing_key(signing_key: Any) -> Any:
+    """Return the Ed25519 public key that matches ``signing_key`` (object or PEM path)."""
+    if isinstance(signing_key, (str, Path)):
+        signing_key = load_ed25519_private_key(signing_key)
+    if hasattr(signing_key, "public_key") and callable(signing_key.public_key):
+        return signing_key.public_key()
+    raise StarbodyIntegrityError("Cannot derive a pinned Ed25519 public key from the signing key.")
+
+
 def _sign_bytes(data: bytes, signing_key: Any) -> bytes:
     if isinstance(signing_key, (str, Path)):
         signing_key = load_ed25519_private_key(signing_key)
@@ -309,7 +318,8 @@ def verify_cartridge(
     Verifies a `.starbody` cartridge fail-closed:
       1. Confirms archive contains `manifest.json`, `receipt.json`, `tensors.safetensors`.
       2. Checks SHA-256 digests of `tensors.safetensors` & `receipt.json` against `manifest.json`.
-      3. Verifies optional Ed25519 signature if requested or public_key provided.
+      3. Verifies an Ed25519 signature when a pinned public key is supplied.
+         require_signature=True with no pinned public key raises.
       4. Loads safetensors weights & asserts float64 orthogonality (<1e-5) and skew-symmetry (<1e-6).
     """
     path = Path(cartridge_path)
@@ -359,6 +369,10 @@ def verify_cartridge(
 
     sig_present = sig_bytes is not None and bool(manifest.get("signature_present", False))
     sig_valid: Optional[bool] = None
+    if require_signature and public_key is None:
+        raise StarbodyIntegrityError(
+            "Ed25519 verification was required but no pinned public key was supplied."
+        )
     if require_signature and not sig_present:
         raise StarbodyIntegrityError("Cartridge signature required, but `signature.ed25519` is absent.")
     if sig_present and public_key is not None and sig_bytes is not None:
@@ -548,6 +562,11 @@ def apply_cartridge(
     """
     Verifies and attaches a `.starbody` cartridge directly onto `model`, attaching
     `model.starbody_detach()` and live orthogonal drift attenuation (`guard=True`).
+
+    ``verify_signature`` defaults to False. Callers that apply unsigned cartridges,
+    or that have not configured a pinned key, keep working. Pass
+    ``verify_signature=True`` together with ``public_key`` to check Ed25519.
+    ``verify_signature=True`` without a key raises.
     """
     verified = verify_cartridge(cartridge_path, public_key=public_key, require_signature=verify_signature)
     adapter = HuggingFaceAdapter(model)

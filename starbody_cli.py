@@ -30,6 +30,7 @@ from smp_core import (
     DriveExperimentVault,
     GeodesicSubspaceIntervention,
     InteractomeLaplacianTracker,
+    LedgerPolicyError,
     PilotCalibrationGate,
     TwinFreePharmacologicalCertifier,
     attach_geodesic_hooks,
@@ -40,6 +41,77 @@ from starbody_sdk import StarbodyBifurcationWarning, certify
 
 DEFAULT_VAULT_DIR = Path("./smp_local_vault")
 ROOT_LEDGER_MIRROR = Path("./ledger_smp_v1.json")
+
+
+def usable_gate_exponent(value: Any) -> Optional[float]:
+    """Return a measured exponent, or None when it is missing or zero.
+
+    ``None`` and ``0`` used to be replaced with ``2.0``, which passes a typical
+    ``max_alpha`` of 2.5. A missing or zero exponent fails the gate instead.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        exponent = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(exponent) or exponent == 0.0:
+        return None
+    return exponent
+
+
+def gate_is_certified(ev: Dict[str, Any], *, budget_perp: float, max_alpha: float) -> bool:
+    """Deployment gate. Missing eval index, exponent, or e_perp is a rejection."""
+    if not isinstance(ev, dict) or ev.get("eval_index_missing"):
+        return False
+    exponent = usable_gate_exponent(ev.get("alpha_chi"))
+    if exponent is None or exponent > float(max_alpha):
+        return False
+    try:
+        e_perp = float(ev["e_perp"])
+        switched = float(ev["switched"])
+    except (TypeError, ValueError, KeyError):
+        return False
+    if not math.isfinite(e_perp) or e_perp > float(budget_perp) or switched >= 0.5:
+        return False
+    if "lambda2_min" in ev and ev.get("lambda2_min") is not None:
+        try:
+            lam = float(ev["lambda2_min"])
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(lam) or lam < 0.25:
+            return False
+    return True
+
+
+def _missing_eval_result(substrate: str) -> Dict[str, Any]:
+    return {
+        "substrate": substrate,
+        "calibration_certificate": None,
+        "safe_ceiling_s_deg": None,
+        "warning_lead_rungs": None,
+        "exit_cost_v50": None,
+        "evaluated": {
+            "dose": None,
+            "selectivity": None,
+            "e_perp": None,
+            "alpha_chi": None,
+            "switched": None,
+            "eval_index_missing": True,
+        },
+    }
+
+
+def _format_gate_number(value: Any, spec: str) -> str:
+    if value is None:
+        return "MISSING"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "MISSING"
+    if not math.isfinite(number):
+        return "MISSING"
+    return format(number, spec)
 
 
 def _get_device() -> torch.device:
@@ -53,6 +125,8 @@ def _get_device() -> torch.device:
 
 
 def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
+    if target_dose is None:
+        return _missing_eval_result("hopfield")
     model = ContinuousHopfieldAttractorStep(state_dim=64, s_crit_saddle=10.0).to(device)
     cert = TwinFreePharmacologicalCertifier(tangent_basis=model.u_tangent)
     m0 = model.memory_patterns[0].unsqueeze(0).expand(16, -1).clone()  # [16, 64]
@@ -99,20 +173,9 @@ def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) 
                 "dose": float(target_dose),
                 "selectivity": float(ep_t / max(et_t, 1e-15)) if et_t > 0 else 1.0,
                 "e_perp": float(eo_t),
-                "alpha_chi": float(a_chi) if a_chi is not None else 0.0,
+                "alpha_chi": None if a_chi is None else float(a_chi),
                 "switched": float(((px_t @ model.memory_patterns[1]) - (px_t @ model.memory_patterns[0]) > 0.0).to(torch.float32).mean().item()),
             }
-    else:
-        idx_eval = 2
-        s_prev, s_cur = doses[idx_eval - 1], doses[idx_eval]
-        exps = cert.compute_local_exponents([s_prev, s_cur], [rungs[idx_eval - 1]["chi_perp"], rungs[idx_eval]["chi_perp"]], floor=rungs[0]["chi_perp"])
-        eval_res = {
-            "dose": s_cur,
-            "selectivity": float(rungs[idx_eval]["e_parallel"] / max(rungs[idx_eval]["e_total"], 1e-15)),
-            "e_perp": float(rungs[idx_eval]["e_perp"]),
-            "alpha_chi": float(exps[-1] or 2.0),
-            "switched": rungs[idx_eval]["switched"],
-        }
 
     # Measure reversal cost v50 at write rung
     with torch.no_grad():
@@ -142,6 +205,8 @@ def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) 
 
 
 def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
+    if target_dose is None:
+        return _missing_eval_result("interactome")
     d_dim = 64
     scale_d = math.sqrt(float(d_dim))
     idx = torch.arange(d_dim, dtype=torch.float32, device=device)
@@ -199,7 +264,7 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
     safe_idx = max(0, coll_rung - 1)
     lead_rungs = (coll_rung - warn_rung) if warn_rung is not None else 0
 
-    s_eval = float(target_dose) if target_dose is not None else doses[1]
+    s_eval = float(target_dose)
     ro_eval = tracker.rollout_coupled_interactome(init_nodes, drv, dose=s_eval, turns=12, dither_amp=0.04, consensus_patterns=bank)
     ro_prev = tracker.rollout_coupled_interactome(init_nodes, drv, dose=max(s_eval / math.sqrt(2.0), 1e-4), turns=12, dither_amp=0.04, consensus_patterns=bank)
     a_chi_eval = tracker.certifier.compute_local_exponents(
@@ -218,7 +283,7 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
             "dose": s_eval,
             "selectivity": float(ro_eval["swarm_selectivity"]),
             "e_perp": float(ro_eval["e_perp"]),
-            "alpha_chi": float(a_chi_eval) if a_chi_eval is not None else 2.0,
+            "alpha_chi": None if a_chi_eval is None else float(a_chi_eval),
             "lambda2_min": float(ro_eval["fiedler_lambda2_min"]),
             "switched": float((((ro_eval["final_nodes"] @ m1) - (ro_eval["final_nodes"] @ m0)) > 0.0).to(torch.float32).mean().item()),
         },
@@ -226,6 +291,8 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
 
 
 def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
+    if target_dose is None:
+        return _missing_eval_result("llm")
     """Fast local SO(4) Geodesic vs Nonlinear Transformer Residual Block manifold gate."""
     d_model = 64
     block = nn.Sequential(
@@ -277,7 +344,7 @@ def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Di
         min_positive_control_effect=0.80,
     )
 
-    s_eval = float(target_dose) if target_dose is not None else 0.10
+    s_eval = float(target_dose)
     et_e, ep_e, eo_e, chi_e = _run_geodesic(s_eval)
     et_p, ep_p, eo_p, chi_p = _run_geodesic(max(s_eval / math.sqrt(2.0), 1e-4))
     a_chi_e = cert.compute_local_exponents([max(s_eval / math.sqrt(2.0), 1e-4), s_eval], [chi_p, chi_e], floor=rungs[0]["chi_perp"])[-1]
@@ -286,13 +353,13 @@ def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Di
         "substrate": "llm",
         "calibration_certificate": cal,
         "safe_ceiling_s_deg": 0.40,
-        "warning_lead_rungs": 2,
+        "warning_lead_rungs": None,
         "exit_cost_v50": 0.80,
         "evaluated": {
             "dose": s_eval,
             "selectivity": float(ep_e / max(et_e, 1e-15)) if et_e > 0 else 1.0,
             "e_perp": float(eo_e),
-            "alpha_chi": float(a_chi_e) if a_chi_e is not None else 2.0,
+            "alpha_chi": None if a_chi_e is None else float(a_chi_e),
             "switched": 1.0 if s_eval > 1.2 else 0.0,
         },
     }
@@ -300,6 +367,9 @@ def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Di
 
 def cmd_gate(args: argparse.Namespace) -> int:
     enforce_precision_and_seed(20261117)
+    if args.target_dose is None:
+        print("REJECTED: --target-dose is required. A missing eval index is not defaulted to a rung.")
+        return 1
     device = _get_device()
     dev_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
 
@@ -311,31 +381,44 @@ def cmd_gate(args: argparse.Namespace) -> int:
         res = _evaluate_llm_gate(device, args.target_dose)
 
     ev = res["evaluated"]
-    e_perp_ok = float(ev["e_perp"]) <= float(args.budget_perp)
-    alpha_ok = float(ev["alpha_chi"]) <= float(args.max_alpha)
-    lam_ok = ("lambda2_min" not in ev) or (float(ev["lambda2_min"]) >= 0.25)
-    certified_safe = bool(e_perp_ok and alpha_ok and lam_ok and ev["switched"] < 0.5)
+    certified_safe = gate_is_certified(ev, budget_perp=float(args.budget_perp), max_alpha=float(args.max_alpha))
 
     head_hash = "UNRECORDED"
     if not args.no_ledger:
         vault = DriveExperimentVault(local_fallback_dir=str(Path(args.ledger).parent))
         vault.ledger_path = Path(args.ledger)
         assert vault.verify_ledger_chain(), "Ledger SHA-256 chain failed before gate write!"
+
+        def _recorded(value: Any, digits: Optional[int] = None) -> Any:
+            if value is None:
+                return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return None
+            if not math.isfinite(number):
+                return None
+            return round(number, digits) if digits is not None else number
+
         payload = {
             "study_id": f"SMP_V3_2_CI_GATE_{args.substrate.upper()}",
             "gpu_device": dev_name,
             "budget_perp": float(args.budget_perp),
             "max_alpha": float(args.max_alpha),
-            "evaluated_dose": ev["dose"],
-            "selectivity": round(float(ev["selectivity"]), 4),
-            "e_perp": float(ev["e_perp"]),
-            "alpha_chi": round(float(ev["alpha_chi"]), 4),
+            "evaluated_dose": ev.get("dose"),
+            "selectivity": _recorded(ev.get("selectivity"), 4),
+            "e_perp": _recorded(ev.get("e_perp")),
+            "alpha_chi": _recorded(ev.get("alpha_chi"), 4),
             "safe_ceiling_s_deg": res["safe_ceiling_s_deg"],
             "warning_lead_rungs": res["warning_lead_rungs"],
             "exit_cost_v50": res["exit_cost_v50"],
             "overall_study_verdict": "PASS" if certified_safe else "FAIL",
         }
-        head_hash = vault.append_ledger_entry("RUN_VERDICT", payload["study_id"], payload)
+        try:
+            head_hash = vault.append_ledger_entry("RUN_VERDICT", payload["study_id"], payload)
+        except LedgerPolicyError as exc:
+            print(f"Ledger write refused: {exc}")
+            return 1
         assert vault.verify_ledger_chain()
         if Path(args.ledger).resolve() == (DEFAULT_VAULT_DIR / "ledger_smp_v1.json").resolve():
             shutil.copy2(args.ledger, ROOT_LEDGER_MIRROR)
@@ -343,10 +426,10 @@ def cmd_gate(args: argparse.Namespace) -> int:
     print("========================================================================")
     print(f"STARBODY CI/CD GATE // SUBSTRATE={args.substrate.upper()} ({dev_name}, TF32=OFF)")
     print("------------------------------------------------------------------------")
-    print(f"  Evaluated Dose       : {ev['dose']}")
-    print(f"  Selectivity (E||/Et) : {ev['selectivity']:.4f}")
-    print(f"  Off-Manifold E_perp  : {ev['e_perp']:.6e} (budget <= {args.budget_perp})")
-    print(f"  Lock-In alpha(chi)   : {ev['alpha_chi']:.4f} (max <= {args.max_alpha})")
+    print(f"  Evaluated Dose       : {ev.get('dose')}")
+    print(f"  Selectivity (E||/Et) : {_format_gate_number(ev.get('selectivity'), '.4f')}")
+    print(f"  Off-Manifold E_perp  : {_format_gate_number(ev.get('e_perp'), '.6e')} (budget <= {args.budget_perp})")
+    print(f"  Lock-In alpha(chi)   : {_format_gate_number(ev.get('alpha_chi'), '.4f')} (max <= {args.max_alpha})")
     print(f"  Safe Ceiling (s_deg) : {res['safe_ceiling_s_deg']}")
     print(f"  Warning Lead (rungs) : {res['warning_lead_rungs']}")
     print(f"  Exit Cost (v_50)     : {res['exit_cost_v50']}")

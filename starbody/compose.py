@@ -26,6 +26,7 @@ from starbody.cartridge import (
     StarbodyIntegrityError,
     VerifiedCartridge,
     compile_cartridge,
+    public_key_from_signing_key,
     verify_cartridge,
 )
 from starbody.controllers import ControllerSpec
@@ -497,7 +498,12 @@ def compose_cartridges(
         signing_key=signing_key,
         ledger_path=ledger_path,
     )
-    verified_out = verify_cartridge(out_file, require_signature=bool(signing_key is not None))
+    out_public_key = public_key_from_signing_key(signing_key) if signing_key is not None else None
+    verified_out = verify_cartridge(
+        out_file,
+        public_key=out_public_key,
+        require_signature=signing_key is not None,
+    )
 
     return ComposedCartridgeReport(
         output_path=out_file,

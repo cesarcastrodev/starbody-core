@@ -8608,5 +8608,111 @@
     "prev_hash": "a0687bd7058130448a165b93a130cf67ace3b0991cecca9739b6ac9544f7efd5",
     "study_id": "SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES",
     "timestamp_utc": "2026-12-01T19:10:16Z"
+  },
+  {
+    "entry_hash": "c6b36c00bd5f57a9e6dc63559501d5d9773b937a3d28887dd7ce7512f7eeacc5",
+    "entry_type": "RETRACTED",
+    "index": 73,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 22,
+      "reason": "H1_2_summary is byte-identical to verdict #6, and pre_sealing_audit is byte-identical to the Hopfield audit in #14. H1.1 max_alpha_perp is 5.6893 on both Qwen2.5-1.5B and Qwen2.5-3B and on both interventions. Seal #17 replaced seal #3's H1.1 criterion (E_perp reduction >= 50% at matched E_parallel) with >= 10x selectivity after verdict #6 recorded H1.1 FAIL. The overall PASS is withdrawn.",
+      "withdrawn_claim": "overall_study_verdict PASS"
+    },
+    "prev_hash": "5be0f61ea30e5460db306009cfd5f7dc69191ed05df8cf604db32ff6328a63a3",
+    "study_id": "SMP_V2_STUDY1_KV_GEODESIC_LLM",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
+  },
+  {
+    "entry_hash": "6b0eb495ffe299e1b7cd31503bc60bfaa207b2e6438ffd2e8e0037b7fc8b5cd1",
+    "entry_type": "RETRACTED",
+    "index": 74,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_indexes": [
+        29,
+        30
+      ],
+      "reason": "Seal #29 and verdict #30 share timestamp 2026-11-18T17:55:31Z, so #29 is not a prior commitment. The recorded overall verdict remains FAIL and is not restated as a pass.",
+      "standing_overall_study_verdict": "FAIL",
+      "withdrawn_claim": "pre_registration"
+    },
+    "prev_hash": "c6b36c00bd5f57a9e6dc63559501d5d9773b937a3d28887dd7ce7512f7eeacc5",
+    "study_id": "SMP_V3_STUDY1_EMERGENT_LLM",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
+  },
+  {
+    "entry_hash": "9fcdf57275d6ccead6e16af81beb951bc1239df58ff4e220fceecb771637d8ed",
+    "entry_type": "RETRACTED",
+    "index": 75,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_indexes": [
+        31,
+        32
+      ],
+      "reason": "Seal #31 has no hypotheses, thresholds, or runner hash. Verdict #32 records H2_1_verdict PASS against that empty seal. The overall verdict in #32 remains FAIL.",
+      "standing_overall_study_verdict": "FAIL",
+      "withdrawn_claim": "H2_1_verdict PASS as a pre-registered result"
+    },
+    "prev_hash": "6b0eb495ffe299e1b7cd31503bc60bfaa207b2e6438ffd2e8e0037b7fc8b5cd1",
+    "study_id": "SMP_V3_LOCAL_STUDY2_HOPFIELD",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
+  },
+  {
+    "entry_hash": "c80d7058904fbca608246334d72cc44f9d6d5cc926e42a184a49ce0dc3b52e1e",
+    "entry_type": "RETRACTED",
+    "index": 76,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 37,
+      "reason": "RUN_VERDICT with no preceding SEALED_PREDICTION for SMP_V3_2_CI_GATE_HOPFIELD. warning_lead_rungs is 0. The PASS is withdrawn.",
+      "withdrawn_claim": "overall_study_verdict PASS"
+    },
+    "prev_hash": "9fcdf57275d6ccead6e16af81beb951bc1239df58ff4e220fceecb771637d8ed",
+    "study_id": "SMP_V3_2_CI_GATE_HOPFIELD",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
+  },
+  {
+    "entry_hash": "dcec6377eb8da2899fe77c2200aa7335be4d9cdb2f5cefbe6bf75edc62360c9b",
+    "entry_type": "SUPERSEDED",
+    "index": 77,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 47,
+      "duplicate_of_index": 45,
+      "reason": "Payload of #47 is identical to #45 for SMP_V3_7_STUDY_C0_QWEN3B_FP32. #47 is not an independent replication. #45 remains the standing verdict."
+    },
+    "prev_hash": "c80d7058904fbca608246334d72cc44f9d6d5cc926e42a184a49ce0dc3b52e1e",
+    "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
+  },
+  {
+    "entry_hash": "cd711a80081521848ab2b3b35a34700b1deac851d95300260f64854b95a5ad12",
+    "entry_type": "SUPERSEDED",
+    "index": 78,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 48,
+      "duplicate_of_index": 46,
+      "reason": "Payload of #48 is identical to #46 for SMP_V3_7_STUDY_E1_QWEN3B_FP32. #48 is not an independent replication. #46 remains the standing verdict."
+    },
+    "prev_hash": "dcec6377eb8da2899fe77c2200aa7335be4d9cdb2f5cefbe6bf75edc62360c9b",
+    "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
+  },
+  {
+    "entry_hash": "8482e2c85d31042866452256209e857305daa2b2b4852a4e08a1995f681185ec",
+    "entry_type": "SUPERSEDED",
+    "index": 79,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 53,
+      "reason": "Entry #53 records overall_study_verdict PASS while hc2_pass is false. Seal #50 registered HC1_1 and HC1_2. hc1_pass is true (selectivity_gain_geodesic_vs_linear 33.178). Standing overall verdict is PARTIAL. Recorded sub-metrics are not rewritten.",
+      "standing_overall_study_verdict": "PARTIAL"
+    },
+    "prev_hash": "cd711a80081521848ab2b3b35a34700b1deac851d95300260f64854b95a5ad12",
+    "study_id": "SMP_V3_7_STUDY_C1_QWEN7B",
+    "timestamp_utc": "2026-12-03T12:52:30Z"
   }
 ]

@@ -254,6 +254,10 @@ def run_eval(
 
     lin_sel = max(summary_by_op["linear_patch"]["mean_selectivity"], 1e-8)
     geo_sel = summary_by_op["geodesic_so_k"]["mean_selectivity"]
+    hc1_pass = bool((geo_sel / lin_sel) >= 10.0)
+    hc2_pass = bool(
+        summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]
+    )
     verdict = {
         "study_id": STUDY_ID,
         "model": MODEL_ID,
@@ -266,9 +270,9 @@ def run_eval(
         },
         "summary_by_operator": summary_by_op,
         "selectivity_gain_geodesic_vs_linear": round(geo_sel / lin_sel, 3),
-        "hc1_pass": bool((geo_sel / lin_sel) >= 10.0),
-        "hc2_pass": bool(summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]),
-        "overall_study_verdict": "PASS" if ((geo_sel / lin_sel) >= 10.0) else "PARTIAL",
+        "hc1_pass": hc1_pass,
+        "hc2_pass": hc2_pass,
+        "overall_study_verdict": "PASS" if (hc1_pass and hc2_pass) else ("PARTIAL" if (hc1_pass or hc2_pass) else "FAIL"),
     }
     (results_dir / f"{STUDY_ID}_verdict.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
     return verdict

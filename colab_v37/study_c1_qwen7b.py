@@ -26,6 +26,7 @@ from smp_core import (
     TwinFreePharmacologicalCertifier,
     enforce_precision_and_seed,
     float64_device,
+    overall_verdict_from_flags,
     to_float64_safe,
 )
 from starbody import ControllerSpec, HuggingFaceAdapter, connect
@@ -301,6 +302,10 @@ def run_eval(
 
     lin_sel = max(summary_by_op["linear_patch"]["mean_selectivity"], 1e-8)
     geo_sel = summary_by_op["geodesic_so_k"]["mean_selectivity"]
+    hc1_pass = bool((geo_sel / lin_sel) >= 10.0)
+    hc2_pass = bool(
+        summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]
+    )
     verdict = {
         "study_id": STUDY_ID,
         "model": MODEL_ID,
@@ -312,9 +317,13 @@ def run_eval(
         },
         "summary_by_operator": summary_by_op,
         "selectivity_gain_geodesic_vs_linear": round(geo_sel / lin_sel, 3),
-        "hc1_pass": bool((geo_sel / lin_sel) >= 10.0),
-        "hc2_pass": bool(summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]),
-        "overall_study_verdict": "PASS" if ((geo_sel / lin_sel) >= 10.0) else "PARTIAL",
+        "hc1_pass": hc1_pass,
+        "hc2_pass": hc2_pass,
+        "hypothesis_results": {
+            "HC1_1": "PASS" if hc1_pass else "FAIL",
+            "HC1_2": "PASS" if hc2_pass else "FAIL",
+        },
+        "overall_study_verdict": overall_verdict_from_flags({"HC1_1": hc1_pass, "HC1_2": hc2_pass}),
     }
     (results_dir / f"{STUDY_ID}_verdict.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
     return verdict

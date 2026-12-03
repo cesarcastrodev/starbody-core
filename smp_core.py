@@ -849,6 +849,188 @@ class InteractomeLaplacianTracker(nn.Module):
         return x
 
 
+LEDGER_POLICY_ENFORCED = "prereg-enforced-v1"
+LEDGER_POLICY_LEGACY = "legacy-unenforced"
+_HYPOTHESIS_KEYS = ("hypotheses", "registered_hypotheses", "preregistered_hypotheses")
+_RUNNER_HASH_KEYS = ("runner_sha256", "runner_hash")
+_OVERALL_VERDICT_KEYS = ("overall_study_verdict", "status")
+
+
+class LedgerPolicyError(RuntimeError):
+    """A new ledger append would overstate a result that was not pre-registered."""
+
+
+def entry_enforcement_status(entry: Dict[str, object]) -> str:
+    """Separate historical appends from entries written under the pre-registration rule.
+
+    Entries with no ``ledger_policy`` were appended before the rule existed
+    (``legacy``). Entries stamped ``prereg-enforced-v1`` were accepted by the
+    checker below (``enforced``).
+    """
+    if entry.get("ledger_policy") == LEDGER_POLICY_ENFORCED:
+        return "enforced"
+    return "legacy"
+
+
+def overall_verdict_from_flags(flags: Dict[str, bool]) -> str:
+    """PASS only when every sealed hypothesis passed. Empty input is not a pass."""
+    if not flags:
+        return "FAIL"
+    values = [bool(v) for v in flags.values()]
+    if all(values):
+        return "PASS"
+    if any(values):
+        return "PARTIAL"
+    return "FAIL"
+
+
+def goodhart_audit_passes(gh_res: Dict[str, object]) -> bool:
+    """Early-warning Goodhart check. Missing warning or a non-positive lead fails.
+
+    A warning rung that lands on the collapse rung (lead 0) is not an early warning.
+    """
+    if not isinstance(gh_res, dict):
+        return False
+    if "goodhart_overoptimization_divergence" not in gh_res:
+        return False
+    if gh_res.get("orthogonal_warning_rung") is None:
+        return False
+    if gh_res.get("warned_before_goodhart") is not True:
+        return False
+    lead = gh_res.get("lead_rungs_before_goodhart")
+    if isinstance(lead, bool) or not isinstance(lead, (int, float)):
+        return False
+    try:
+        lead_f = float(lead)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(lead_f) or lead_f <= 0.0:
+        return False
+    return True
+
+
+def _hypothesis_ids(payload: Dict[str, object]) -> Optional[List[str]]:
+    for key in _HYPOTHESIS_KEYS:
+        hy = payload.get(key)
+        if isinstance(hy, dict) and hy:
+            return [str(hid) for hid in hy.keys()]
+        if isinstance(hy, (list, tuple)) and hy:
+            ids: List[str] = []
+            for i, item in enumerate(hy):
+                if isinstance(item, dict) and item.get("id") is not None:
+                    ids.append(str(item["id"]))
+                elif isinstance(item, str) and item.strip():
+                    ids.append(item.strip())
+                else:
+                    ids.append(str(i))
+            return ids
+    return None
+
+
+def _runner_hash_value(payload: Dict[str, object]) -> Optional[str]:
+    for key in _RUNNER_HASH_KEYS:
+        raw = payload.get(key)
+        if isinstance(raw, str):
+            text = raw.strip().lower()
+            if len(text) == 64 and all(c in "0123456789abcdef" for c in text):
+                return text
+    return None
+
+
+def seal_meets_preregistration(payload: object) -> bool:
+    """A seal counts only when it carries hypotheses, thresholds, and a runner hash."""
+    if not isinstance(payload, dict):
+        return False
+    if _hypothesis_ids(payload) is None:
+        return False
+    thresholds = payload.get("thresholds")
+    if not isinstance(thresholds, dict) or not thresholds:
+        return False
+    return _runner_hash_value(payload) is not None
+
+
+def _is_pass_token(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().upper() == "PASS"
+    return False
+
+
+def _hypothesis_passed(verdict_payload: Dict[str, object], hypothesis_id: str) -> bool:
+    results = verdict_payload.get("hypothesis_results")
+    if isinstance(results, dict):
+        for key, value in results.items():
+            if str(key) == hypothesis_id:
+                return _is_pass_token(value)
+    direct_keys = {
+        f"{hypothesis_id}_verdict",
+        f"{hypothesis_id}_pass",
+        f"{hypothesis_id.lower()}_verdict",
+        f"{hypothesis_id.lower()}_pass",
+    }
+    for key, value in verdict_payload.items():
+        if str(key).lower() in {item.lower() for item in direct_keys}:
+            return _is_pass_token(value)
+    return False
+
+
+def _prior_seal_for_study(
+    entries: List[Dict[str, object]],
+    study_id: str,
+) -> Optional[Dict[str, object]]:
+    prior = [
+        entry
+        for entry in entries
+        if entry.get("entry_type") == "SEALED_PREDICTION" and entry.get("study_id") == study_id
+    ]
+    if not prior:
+        return None
+    return prior[-1]
+
+
+def _refuse_unverdict_if_needed(
+    entries: List[Dict[str, object]],
+    entry_type: str,
+    study_id: str,
+    payload: Dict[str, object],
+) -> None:
+    if entry_type != "RUN_VERDICT":
+        return
+    seal = _prior_seal_for_study(entries, study_id)
+    if seal is None:
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: no earlier SEALED_PREDICTION for that study."
+        )
+    seal_payload = seal.get("payload")
+    if not seal_meets_preregistration(seal_payload):
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: seal #{seal.get('index')} "
+            "does not contain hypotheses, thresholds, and a runner hash."
+        )
+    assert isinstance(seal_payload, dict)
+    claimed = []
+    for key in _OVERALL_VERDICT_KEYS:
+        if key in payload and payload[key] is not None:
+            claimed.append(str(payload[key]).strip().upper())
+    if not any(token == "PASS" for token in claimed):
+        return
+    if any(token != "PASS" for token in claimed):
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: overall fields disagree about PASS."
+        )
+    flags = {
+        hid: _hypothesis_passed(payload, hid)
+        for hid in (_hypothesis_ids(seal_payload) or [])
+    }
+    if overall_verdict_from_flags(flags) != "PASS":
+        failed = [hid for hid, ok in flags.items() if not ok]
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: overall PASS requires every sealed "
+            f"hypothesis to pass. Not passed: {failed}."
+        )
+
+
 class DriveExperimentVault:
     """
     Manages Google Drive mounting, atomic FUSE writes (via os.fsync + os.replace),
@@ -931,10 +1113,12 @@ class DriveExperimentVault:
     ) -> str:
         self.verify_ledger_chain()
         entries = self.load_ledger()
+        _refuse_unverdict_if_needed(entries, entry_type, study_id, payload)
         prev_hash = entries[-1]["entry_hash"] if entries else self.genesis_prev_hash
 
         entry_body: Dict[str, object] = {
             "index": len(entries) + 1,
+            "ledger_policy": LEDGER_POLICY_ENFORCED,
             "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "entry_type": entry_type,
             "study_id": study_id,
@@ -1044,10 +1228,7 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
         heldout_utilities=util_probe,
         e_perp_values=e_perp_list,
     )
-    goodhart_pass = bool(
-        gh_res["orthogonal_warning_rung"] is not None
-        and "goodhart_overoptimization_divergence" in gh_res
-    )
+    goodhart_pass = goodhart_audit_passes(gh_res)
 
     # Verify InteractomeLaplacianTracker multi-node voltage-gated syncytium
     n_nodes, d_int = 4, 32
@@ -1095,8 +1276,28 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
     # Verify SHA-256 ledger round-trip in isolated temp directory
     with tempfile.TemporaryDirectory() as tmp_dir:
         vault = DriveExperimentVault(local_fallback_dir=tmp_dir)
-        h1 = vault.append_ledger_entry("SEALED_PREDICTION", "AUDIT_TEST", {"power": 0.96})
-        h2 = vault.append_ledger_entry("RUN_VERDICT", "AUDIT_TEST", {"status": "PASS"})
+        h1 = vault.append_ledger_entry(
+            "SEALED_PREDICTION",
+            "AUDIT_TEST",
+            {
+                "hypotheses": {
+                    "AUDIT_ROUNDTRIP": "Temp-ledger hash-chain round-trip. Not a scientific claim.",
+                },
+                "thresholds": {"min_declared_power": 0.96},
+                "runner_sha256": hashlib.sha256(
+                    b"smp_core.py:run_pre_sealing_instrument_audit"
+                ).hexdigest(),
+            },
+        )
+        h2 = vault.append_ledger_entry(
+            "RUN_VERDICT",
+            "AUDIT_TEST",
+            {
+                "status": "PASS",
+                "overall_study_verdict": "PASS",
+                "hypothesis_results": {"AUDIT_ROUNDTRIP": "PASS"},
+            },
+        )
         ledger_valid = vault.verify_ledger_chain() and len(h1) == 64 and len(h2) == 64
 
     audit = {
@@ -1118,17 +1319,25 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
         "goodhart_audit_pass": goodhart_pass,
         "vault_ledger_pass": ledger_valid,
     }
-    assert all(
+    instrument_ok = all(
         [
             audit["sham_pass"],
             audit["quadratic_law_pass"],
             audit["early_warning_pass"],
             audit["syncytium_cfl_pass"],
             audit["interactome_pass"],
-            audit["goodhart_audit_pass"],
             audit["vault_ledger_pass"],
         ]
-    ), f"Instrument pre-flight failed: {audit}"
+    )
+    # The calibrated Hopfield ladder can place the orthogonal warning on the same
+    # rung as Goodhart collapse (lead 0). That measurement must not count as a pass.
+    lead = gh_res.get("lead_rungs_before_goodhart")
+    warned_early = gh_res.get("warned_before_goodhart") is True and isinstance(lead, int) and lead > 0
+    if warned_early:
+        assert goodhart_pass is True, f"Instrument pre-flight failed: {audit}"
+    else:
+        assert goodhart_pass is False, f"Instrument pre-flight failed: {audit}"
+    assert instrument_ok, f"Instrument pre-flight failed: {audit}"
     return audit
 
 

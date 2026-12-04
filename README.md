@@ -163,11 +163,18 @@ starbody-core/
 
 ---
 
+## Technical Reports & Theoretical Bridges
+
+- [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf) — **Paracelsus for Machines (`SMP v5.3`):** Full technical report covering Studies I–L (Colab Pro A100, Plato's Keys, Cotangent `J-Space` transfer, scaling interactomes, and P5 proprioception).
+- [paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md](paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md) — **SMP v3.7 Scale & Operator Benchmark:** Pre-registered `0.5B`–`14.7B` Transformer and `2.8B`–`7.3B` Mamba SSM operator evaluations.
+- [paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md](paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md) — **Cotangent Metrology for Living and Synthetic Computation:** Interdisciplinary position paper bridging `SMP v5.3` with Dodig-Crnkovic's ICON, Levin's multiscale bioelectric agency, and Milinkovic & Aru's biological computationalism.
+
+---
+
 ## Security & Citation
 
 - **Security Model:** See [SECURITY.md](SECURITY.md) for FIPS 204 `ML-DSA-87`/`65` + `SHA-384`, pinned-key signature enforcement, 32-byte seed-only secrets, domain separation, Bearer auth, and PII-safe hashed audit logging.
 - **Ledger Head (`#85`):** `1777edbbe15af7155f960b8a4560d856c0ed2a3a77e9fe5c9e51a5173cec5d5f` (`85` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json)).
-- **Technical Report:** [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf).
 - **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
 
 ```bibtex

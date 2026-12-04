@@ -679,9 +679,9 @@
     <section id="ledger">
       <div class="sec-head">
         <div class="sec-kicker">Falsifiability &amp; Radical Honesty</div>
-        <h2>85-Entry Hash-Chained Ledger (Including 7 Retractions Kept On-Chain)</h2>
+        <h2>85-Entry Hash-Chained Ledger (4 Retracted, 3 Superseded Kept On-Chain)</h2>
         <p class="sec-desc">
-          Every run in <code class="inline">ledger_smp_v1.json</code> (<code class="inline">chain_ok: true</code>, head <code class="inline">#85</code>: <code class="inline">1777edbb...</code>) seals predictions before execution. Entries <code class="inline">#79</code>–<code class="inline">#85</code> are append-only <code class="inline">RETRACTED</code>/<code class="inline">SUPERSEDED</code> corrections—and Study L records an honest overall <code class="inline">FAIL</code> alongside the breakthroughs it uncovered.
+          Every run in <code class="inline">ledger_smp_v1.json</code> (<code class="inline">chain_ok: true</code>, head <code class="inline">#85</code>: <code class="inline">1777edbb...</code>) seals predictions before execution. Entries <code class="inline">#79</code>–<code class="inline">#82</code> are append-only <code class="inline">RETRACTED</code> entries and <code class="inline">#83</code>–<code class="inline">#85</code> are <code class="inline">SUPERSEDED</code> records—and Study L records an honest overall <code class="inline">FAIL</code> alongside the breakthroughs it uncovered.
         </p>
       </div>
       <div class="table-wrap">
@@ -882,7 +882,7 @@ docker compose up -d</pre>
         <article class="card">
           <span class="pill-tag">Auditable Ledger</span>
           <h3>Immutable 85-Entry Ledger</h3>
-          <p>SHA-256 / SHA-384 chained predictions, verdicts, and `#79`–`#85` append-only retractions plus FIPS 204 ML-DSA-87 security docs.</p>
+          <p>SHA-256 / SHA-384 chained predictions, verdicts, 4 retracted and 3 superseded audit records (<code class="inline">#79</code>–<code class="inline">#85</code>) plus FIPS 204 ML-DSA-87 security docs.</p>
           <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/ledger_smp_v1.json" target="_blank" rel="noopener">Inspect ledger_smp_v1.json &rarr;</a>
         </article>
       </div>

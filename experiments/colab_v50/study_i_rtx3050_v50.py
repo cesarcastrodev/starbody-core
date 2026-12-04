@@ -35,8 +35,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-_ROOT = Path(__file__).resolve().parent.parent
-for _p in (str(_ROOT), str(_ROOT / "colab_v37"), str(_ROOT / "colab_v38"), str(_ROOT / "colab_v39")):
+_ROOT = Path(__file__).resolve().parents[2]
+for _p in (str(_ROOT), str(_ROOT / "experiments"), str(_ROOT / "experiments" / "colab_v37"), str(_ROOT / "experiments" / "colab_v38"), str(_ROOT / "experiments" / "colab_v39")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 

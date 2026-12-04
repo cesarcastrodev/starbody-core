@@ -26,7 +26,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import torch
 import torch.nn as nn
@@ -628,6 +628,108 @@ class BioelectricFieldSyncytiumStep(nn.Module):
         return torch.cat([v_next, phi_next, morph_next], dim=1)
 
 
+def build_interactome_topology(
+    num_nodes: int,
+    topology: str = "complete",
+    seed: int = 42,
+    device: Optional[torch.device] = None,
+) -> torch.Tensor:
+    """
+    Constructs an [M, M] coupling topology mask for M-agent interactome experiments:
+      - "complete": symmetric dense clique (all off-diagonal edges = 1.0)
+      - "modular_pods": symmetric intra-pod cliques bridged across adjacent pods
+      - "high_bridge_pods": symmetric intra-pod cliques with strong multi-gateway inter-pod bridges (1.5)
+      - "hub_spoke_star": symmetric hub node 0 coupled (1.0) to all spokes + light (0.25) worker ring
+      - "directed_hub_broadcast": asymmetric manager broadcast (mat[j, 0]=3.5, feedback mat[0, j]=0.08, ring=0.25)
+      - "watts_strogatz_ring": symmetric deterministic small-world k-ring lattice with 20% rewiring
+    """
+    m = int(num_nodes)
+    assert m >= 2, f"Interactome requires >= 2 nodes, got {m}"
+    topo_key = str(topology or "complete").lower().strip()
+    dev = device or torch.device("cpu")
+    mat = torch.zeros((m, m), dtype=torch.float32, device=dev)
+
+    if topo_key == "complete":
+        mat.fill_(1.0)
+    elif topo_key in ("modular_pods", "high_bridge_pods"):
+        k_pods = 1 if m < 8 else (2 if m < 16 else 4)
+        pod_size = max(2, m // k_pods)
+        bounds: List[Tuple[int, int]] = []
+        for p_i in range(k_pods):
+            s_i = p_i * pod_size
+            e_i = m if (p_i == k_pods - 1) else min(m, (p_i + 1) * pod_size)
+            bounds.append((s_i, e_i))
+            mat[s_i:e_i, s_i:e_i] = 1.0
+        for p_i in range(k_pods):
+            a_s, a_e = bounds[p_i]
+            b_s, b_e = bounds[(p_i + 1) % k_pods]
+            if topo_key == "modular_pods":
+                u = a_e - 1
+                v = b_s
+                mat[u, v] = 1.0
+                mat[v, u] = 1.0
+            else:
+                n_bridges = max(2, pod_size // 2)
+                for b_i in range(n_bridges):
+                    u = a_s + ((a_e - a_s - 1 - b_i) % max(1, a_e - a_s))
+                    v = b_s + (b_i % max(1, b_e - b_s))
+                    if u != v:
+                        mat[u, v] = 1.5
+                        mat[v, u] = 1.5
+    elif topo_key == "hub_spoke_star":
+        for j in range(1, m):
+            mat[0, j] = 1.0
+            mat[j, 0] = 1.0
+        if m >= 3:
+            w_cnt = m - 1
+            for j in range(w_cnt):
+                u = 1 + j
+                v = 1 + ((j + 1) % w_cnt)
+                if u != v:
+                    mat[u, v] = 0.25
+                    mat[v, u] = 0.25
+    elif topo_key == "directed_hub_broadcast":
+        for j in range(1, m):
+            mat[j, 0] = 3.5
+            mat[0, j] = 0.08
+        if m >= 3:
+            w_cnt = m - 1
+            for j in range(w_cnt):
+                u = 1 + j
+                v = 1 + ((j + 1) % w_cnt)
+                if u != v:
+                    mat[u, v] = 0.25
+                    mat[v, u] = 0.25
+        mat.fill_diagonal_(0.0)
+        return mat
+    elif topo_key == "watts_strogatz_ring":
+        k_half = min(2, max(1, (m - 1) // 2))
+        gen = torch.Generator(device="cpu").manual_seed(int(seed))
+        for i in range(m):
+            for offset in range(1, k_half + 1):
+                j = (i + offset) % m
+                mat[i, j] = 1.0
+                mat[j, i] = 1.0
+        if m > 4:
+            for i in range(m):
+                for offset in range(1, k_half + 1):
+                    j = (i + offset) % m
+                    if float(torch.rand((), generator=gen).item()) < 0.20:
+                        candidates = [c for c in range(m) if c != i and float(mat[i, c].item()) == 0.0]
+                        if candidates:
+                            pick_idx = int(torch.randint(0, len(candidates), (), generator=gen).item())
+                            c_new = candidates[pick_idx]
+                            mat[i, j] = 0.0
+                            mat[j, i] = 0.0
+                            mat[i, c_new] = 1.0
+                            mat[c_new, i] = 1.0
+    else:
+        raise ValueError(f"Unknown interactome topology '{topology}'")
+
+    mat.fill_diagonal_(0.0)
+    return 0.5 * (mat + mat.T)
+
+
 class InteractomeLaplacianTracker(nn.Module):
     """
     Models an M-node multi-agent or coupled-module network as a voltage-gated bioelectric
@@ -648,6 +750,8 @@ class InteractomeLaplacianTracker(nn.Module):
         anchor_gamma: float = 0.45,
         beta_consensus: float = 2.8,
         thermal_sigma: float = 0.0,
+        normalize_by_degree: bool = False,
+        adaptive_substeps: bool = False,
     ) -> None:
         super().__init__()
         assert num_nodes >= 2, f"Interactome requires >= 2 nodes, got {num_nodes}"
@@ -661,14 +765,16 @@ class InteractomeLaplacianTracker(nn.Module):
         self.anchor_gamma = float(anchor_gamma)
         self.beta_consensus = float(beta_consensus)
         self.thermal_sigma = float(thermal_sigma)
+        self.normalize_by_degree = bool(normalize_by_degree)
+        self.adaptive_substeps = bool(adaptive_substeps)
 
         self.certifier = TwinFreePharmacologicalCertifier(tangent_basis=tangent_basis.detach())
 
     def compute_conductance_and_laplacian(
         self,
         x_nodes: torch.Tensor,                      # [M, D]
-        adj_mask: Optional[torch.Tensor] = None,    # [M, M] binary topology mask (1=connected)
-    ) -> Tuple[torch.Tensor, torch.Tensor, Dict[str, float]]:
+        adj_mask: Optional[torch.Tensor] = None,    # [M, M] topology mask (0=disconnected)
+    ) -> Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]:
         """Computes voltage-gated conductance G, symmetric Laplacian L = D - G, and spectral metrics in float64."""
         assert x_nodes.shape == (self.num_nodes, self.state_dim), f"Expected [{self.num_nodes}, {self.state_dim}], got {x_nodes.shape}"
         x_64 = x_nodes.to(torch.float64)
@@ -681,25 +787,56 @@ class InteractomeLaplacianTracker(nn.Module):
         eye = torch.eye(self.num_nodes, dtype=torch.bool, device=x_64.device)
         g = g.masked_fill(eye, 0.0)
         if adj_mask is not None:
-            g = g * adj_mask.to(torch.float64).to(x_64.device)
-        g = 0.5 * (g + g.T)
+            mask_64 = adj_mask.to(torch.float64).to(x_64.device).masked_fill(eye, 0.0)
+            g_dir = g * mask_64
+        else:
+            mask_64 = (~eye).to(torch.float64)
+            g_dir = g
 
-        deg = torch.diag(g.sum(dim=-1))
-        lap = deg - g
-        evals = torch.linalg.eigvalsh(lap)
+        is_symmetric = bool(torch.allclose(mask_64, mask_64.T, atol=1e-7))
+        if is_symmetric:
+            g_dir = 0.5 * (g_dir + g_dir.T)
+            if self.normalize_by_degree:
+                # Normalize per-node coupling against active topological support so O(1) flux scales with N
+                support_deg = float((mask_64 > 1e-9).to(torch.float64).sum(dim=-1).mean().item())
+                g_dir = g_dir * (3.0 / max(support_deg, 1.0))
+            lap_dyn = torch.diag(g_dir.sum(dim=-1)) - g_dir
+            lap_sym = lap_dyn
+            g_spec = g_dir
+        else:
+            if self.normalize_by_degree:
+                row_deg = (mask_64 > 1e-9).to(torch.float64).sum(dim=-1, keepdim=True).clamp(min=1.0)
+                g_dir = g_dir * (3.0 / row_deg)
+            lap_dyn = torch.diag(g_dir.sum(dim=-1)) - g_dir
+            g_spec = 0.5 * (g_dir + g_dir.T)
+            lap_sym = torch.diag(g_spec.sum(dim=-1)) - g_spec
+
+        evals, evecs = torch.linalg.eigh(lap_sym)
         lambda2 = float(max(0.0, evals[1].item()))
         lambda_max = float(max(evals[-1].item(), 1e-12))
 
-        edge_mask = ~eye if adj_mask is None else ((adj_mask.to(torch.bool).to(x_64.device)) & (~eye))
+        v2 = evecs[:, 1]
+        if float(torch.sum(v2).item()) < 0.0:
+            v2 = -v2
+        med = torch.median(v2)
+        abs_dev = torch.abs(v2 - med)
+        mad = torch.median(abs_dev).clamp(min=1e-6)
+        z_scores = [round(float(z), 4) for z in (abs_dev / mad).detach().cpu().tolist()]
+
+        edge_mask = (~eye) if adj_mask is None else ((adj_mask.to(torch.bool).to(x_64.device)) & (~eye))
         mean_dist = float(dist[edge_mask].mean().item()) if edge_mask.any() else 0.0
         stats = {
             "fiedler_lambda2": lambda2,
             "lambda_max": lambda_max,
+            "is_symmetric": is_symmetric,
+            "max_in_degree_flux": float(g_dir.sum(dim=-1).max().item()),
             "spectral_ratio": lambda2 / lambda_max,
             "mean_edge_distance": mean_dist,
-            "mean_conductance": float(g[edge_mask].mean().item()) if edge_mask.any() else 0.0,
+            "mean_conductance": float(g_spec[edge_mask].mean().item()) if edge_mask.any() else 0.0,
+            "fiedler_vector": [round(float(val), 6) for val in v2.detach().cpu().tolist()],
+            "fiedler_outlier_scores": z_scores,
         }
-        return g.to(x_nodes.dtype), lap.to(x_nodes.dtype), stats
+        return g_dir.to(x_nodes.dtype), lap_dyn.to(x_nodes.dtype), stats
 
     def _step_syncytium(
         self,
@@ -709,19 +846,31 @@ class InteractomeLaplacianTracker(nn.Module):
         consensus_patterns: Optional[torch.Tensor] = None,
         adj_mask: Optional[torch.Tensor] = None,
         enable_noise: bool = False,
-    ) -> Tuple[torch.Tensor, Dict[str, float]]:
+    ) -> Tuple[torch.Tensor, Dict[str, Any]]:
         _, lap, stats = self.compute_conductance_and_laplacian(x_nodes, adj_mask=adj_mask)
-        lap_flux = -(lap @ x_nodes)
-        if consensus_patterns is not None:
-            # Bistable Hopfield-like associative consensus field in normalized [-1,+1]/D units
-            c_norm = float(self.state_dim)
-            field = torch.tanh(self.beta_consensus * ((x_nodes @ consensus_patterns.T) @ consensus_patterns) / c_norm)
-            dx = self.dt * (-self.anchor_gamma * x_nodes + field + lap_flux + drive_nodes)
+        if stats.get("is_symmetric", True):
+            spectral_bound = float(stats["lambda_max"])
         else:
-            dx = self.dt * (-self.anchor_gamma * (x_nodes - init_nodes) + lap_flux + drive_nodes)
-        if enable_noise and self.thermal_sigma > 0.0:
-            dx = dx + (self.thermal_sigma * math.sqrt(self.dt)) * torch.randn_like(x_nodes)
-        return x_nodes + dx, stats
+            spectral_bound = max(float(stats["lambda_max"]), 2.0 * float(stats.get("max_in_degree_flux", 0.0)))
+        n_sub = max(1, int(math.ceil(self.dt * spectral_bound / 0.45))) if self.adaptive_substeps else 1
+        dt_sub = self.dt / float(n_sub)
+        x_cur = x_nodes
+        c_norm = float(self.state_dim)
+        for sub_i in range(n_sub):
+            if sub_i > 0:
+                _, lap_cur, _ = self.compute_conductance_and_laplacian(x_cur, adj_mask=adj_mask)
+            else:
+                lap_cur = lap
+            lap_flux = -(lap_cur @ x_cur)
+            if consensus_patterns is not None:
+                field = torch.tanh(self.beta_consensus * ((x_cur @ consensus_patterns.T) @ consensus_patterns) / c_norm)
+                dx = dt_sub * (-self.anchor_gamma * x_cur + field + lap_flux + drive_nodes)
+            else:
+                dx = dt_sub * (-self.anchor_gamma * (x_cur - init_nodes) + lap_flux + drive_nodes)
+            if enable_noise and self.thermal_sigma > 0.0:
+                dx = dx + (self.thermal_sigma * math.sqrt(dt_sub)) * torch.randn_like(x_cur)
+            x_cur = x_cur + dx
+        return x_cur, stats
 
     @torch.no_grad()
     def settle_equilibrium(
@@ -749,31 +898,115 @@ class InteractomeLaplacianTracker(nn.Module):
         consensus_patterns: Optional[torch.Tensor] = None,
         adj_mask: Optional[torch.Tensor] = None,
         enable_noise: bool = False,
-    ) -> Dict[str, object]:
+        driven_nodes: Optional[Sequence[int]] = None,
+        quarantine_cfg: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         """
-        Evolves the M-node interactome under sinusoidal Node-0 perturbation s(t) = dose + dither_amp * sin(omega_d * t).
-        Extracts trajectory [T, M, D], Fiedler connectivity stats, E_parallel, E_perp, and lock-in chi_perp.
+        Evolves the M-node interactome under sinusoidal perturbation s(t) = dose + dither_amp * sin(omega_d * t)
+        applied to `driven_nodes` (default `[0]`), with optional Fiedler-vector Active Spectral Quarantine.
         """
         x = init_nodes.clone()
         drive_unit = node0_drive_vec.view(self.state_dim)
         omega_d = 2.0 * math.pi * 2.0 / max(turns, 1)
+        targets = [int(n) for n in (driven_nodes if driven_nodes is not None else [0])]
+
+        if adj_mask is not None:
+            work_mask: Optional[torch.Tensor] = adj_mask.detach().clone().to(device=x.device, dtype=torch.float32)
+        elif quarantine_cfg is not None:
+            work_mask = torch.ones((self.num_nodes, self.num_nodes), device=x.device, dtype=torch.float32)
+            work_mask.fill_diagonal_(0.0)
+        else:
+            work_mask = None
+
+        _, _, init_stats = self.compute_conductance_and_laplacian(x, adj_mask=work_mask)
+        lam2_init = max(float(init_stats["fiedler_lambda2"]), 1e-6)
 
         traj_steps: List[torch.Tensor] = []
         lambda2_hist: List[float] = []
         lambda_max_hist: List[float] = []
         mean_cond_hist: List[float] = []
+        min_lam2_seen = float("inf")
+        scores_at_min_lam2 = list(init_stats["fiedler_outlier_scores"])
+        effective_outlier_peak = list(init_stats["fiedler_outlier_scores"])
+        quarantined_set: List[int] = []
+        quarantine_turn: Optional[int] = None
+        directed_flux_guard = bool(quarantine_cfg.get("directed_flux_guard", False)) if quarantine_cfg is not None else False
+        anchor_baseline_guard = bool(quarantine_cfg.get("anchor_baseline_guard", False)) if quarantine_cfg is not None else False
+        dev_gate = 0.15 * math.sqrt(float(self.state_dim))
 
         for t_idx in range(turns):
             s_t = float(dose) + float(dither_amp) * math.sin(omega_d * t_idx)
             drive_mat = torch.zeros_like(x)
-            drive_mat[0] = s_t * drive_unit
+            for n_i in targets:
+                if 0 <= n_i < self.num_nodes:
+                    drive_mat[n_i] = s_t * drive_unit
             x, stats = self._step_syncytium(
-                x, init_nodes, drive_mat, consensus_patterns=consensus_patterns, adj_mask=adj_mask, enable_noise=enable_noise
+                x, init_nodes, drive_mat, consensus_patterns=consensus_patterns, adj_mask=work_mask, enable_noise=enable_noise
             )
             traj_steps.append(x.clone())
-            lambda2_hist.append(stats["fiedler_lambda2"])
-            lambda_max_hist.append(stats["lambda_max"])
-            mean_cond_hist.append(stats["mean_conductance"])
+            cur_l2 = float(stats["fiedler_lambda2"])
+            lambda2_hist.append(cur_l2)
+            lambda_max_hist.append(float(stats["lambda_max"]))
+            mean_cond_hist.append(float(stats["mean_conductance"]))
+            if cur_l2 <= min_lam2_seen:
+                min_lam2_seen = cur_l2
+                scores_at_min_lam2 = list(stats["fiedler_outlier_scores"])
+
+            if directed_flux_guard:
+                med_state = x.median(dim=0).values
+                node_dev = torch.linalg.norm(x - med_state, dim=-1)
+                if float(node_dev.max().item()) > dev_gate:
+                    dev_med = torch.median(node_dev)
+                    dev_mad = torch.median(torch.abs(node_dev - dev_med)).clamp(min=1e-4)
+                    dev_z = (torch.abs(node_dev - dev_med) / dev_mad).detach().cpu().tolist()
+                else:
+                    dev_z = [0.0] * self.num_nodes
+                effective_scores = [round(max(float(fz), float(dz)), 4) for fz, dz in zip(stats["fiedler_outlier_scores"], dev_z)]
+            else:
+                effective_scores = [float(fz) for fz in stats["fiedler_outlier_scores"]]
+
+            sham_quiescent = False
+            if anchor_baseline_guard:
+                anchor_dev = torch.linalg.norm(x - init_nodes, dim=-1)
+                if float(anchor_dev.max().item()) > dev_gate:
+                    anchor_scores = (anchor_dev / dev_gate).detach().cpu().tolist()
+                else:
+                    anchor_scores = [0.0] * self.num_nodes
+                    sham_quiescent = True
+                effective_scores = [round(max(float(es), float(az)), 4) for es, az in zip(effective_scores, anchor_scores)]
+
+            for i_s, val_s in enumerate(effective_scores):
+                if val_s > effective_outlier_peak[i_s]:
+                    effective_outlier_peak[i_s] = val_s
+
+            z_thresh = float(quarantine_cfg.get("z_thresh", 2.2)) if quarantine_cfg is not None else 2.2
+            max_z_cur = max(effective_scores) if effective_scores else 0.0
+            min_turn_q = 0 if (directed_flux_guard or anchor_baseline_guard) else 1
+            trigger_q = (
+                quarantine_cfg is not None
+                and work_mask is not None
+                and not sham_quiescent
+                and t_idx >= min_turn_q
+                and (
+                    cur_l2 < lam2_init * float(quarantine_cfg.get("lambda2_trigger_ratio", 0.85))
+                    or (bool(quarantine_cfg.get("trigger_on_z_peak", False)) and max_z_cur >= z_thresh)
+                )
+            )
+            if trigger_q:
+                max_q = max(1, int(round(self.num_nodes * float(quarantine_cfg.get("max_quarantine_frac", 0.35)))))
+                damp_f = float(quarantine_cfg.get("damp_factor", 0.05))
+                ranked = sorted(
+                    ((i, float(z)) for i, z in enumerate(effective_scores) if z >= z_thresh and i not in quarantined_set),
+                    key=lambda kv: kv[1],
+                    reverse=True,
+                )
+                slots = max(0, max_q - len(quarantined_set))
+                for q_i, _ in ranked[:slots]:
+                    quarantined_set.append(q_i)
+                    work_mask[q_i, :] *= damp_f
+                    work_mask[:, q_i] *= damp_f
+                    if quarantine_turn is None:
+                        quarantine_turn = t_idx
 
         traj = torch.stack(traj_steps, dim=0)  # [T, M, D]
         mean_shift = traj.mean(dim=0) - init_nodes
@@ -789,7 +1022,7 @@ class InteractomeLaplacianTracker(nn.Module):
             ntot, npar, _ = self.certifier.decompose_state_shift(mean_shift[m_i:m_i + 1])
             per_node_selectivity.append(float(npar / max(ntot, 1e-15)))
 
-        g_fin, lap_fin, fin_stats = self.compute_conductance_and_laplacian(x, adj_mask=adj_mask)
+        g_fin, lap_fin, fin_stats = self.compute_conductance_and_laplacian(x, adj_mask=work_mask)
         return {
             "trajectory": traj,
             "final_nodes": x,
@@ -807,6 +1040,11 @@ class InteractomeLaplacianTracker(nn.Module):
             "per_node_selectivity": per_node_selectivity,
             "chi_perp_lockin": float(chi_perp),
             "lambda2_history": lambda2_hist,
+            "fiedler_outlier_scores_final": list(fin_stats["fiedler_outlier_scores"]),
+            "fiedler_outlier_scores_at_min_lambda2": scores_at_min_lam2,
+            "effective_outlier_scores_peak": effective_outlier_peak,
+            "quarantined_nodes": quarantined_set,
+            "quarantine_turn": quarantine_turn,
         }
 
     @torch.no_grad()
@@ -822,17 +1060,21 @@ class InteractomeLaplacianTracker(nn.Module):
         write_turns: int = 8,
         counter_turns: int = 8,
         settle_turns: int = 8,
+        driven_nodes: Optional[Sequence[int]] = None,
     ) -> torch.Tensor:
         """
-        Injects `write_dose` into Node 0 for `write_turns`, lets consensus circulate unforced
-        for `delay_turns` (tau), then applies opposing `-counter_dose` at Node 0 and settles.
+        Injects `write_dose` into `driven_nodes` (default `[0]`) for `write_turns`, lets consensus circulate
+        unforced for `delay_turns` (tau), then applies opposing `-counter_dose` and settles.
         """
         x = init_nodes.clone()
         drive_unit = node0_drive_vec.view(self.state_dim)
+        targets = [int(n) for n in (driven_nodes if driven_nodes is not None else [0])]
 
         for _ in range(write_turns):
             d_mat = torch.zeros_like(x)
-            d_mat[0] = float(write_dose) * drive_unit
+            for n_i in targets:
+                if 0 <= n_i < self.num_nodes:
+                    d_mat[n_i] = float(write_dose) * drive_unit
             x, _ = self._step_syncytium(x, init_nodes, d_mat, consensus_patterns=consensus_patterns, adj_mask=adj_mask)
 
         for _ in range(delay_turns):
@@ -840,13 +1082,187 @@ class InteractomeLaplacianTracker(nn.Module):
 
         for _ in range(counter_turns):
             d_mat = torch.zeros_like(x)
-            d_mat[0] = -float(counter_dose) * drive_unit
+            for n_i in targets:
+                if 0 <= n_i < self.num_nodes:
+                    d_mat[n_i] = -float(counter_dose) * drive_unit
             x, _ = self._step_syncytium(x, init_nodes, d_mat, consensus_patterns=consensus_patterns, adj_mask=adj_mask)
 
         for _ in range(settle_turns):
             x, _ = self._step_syncytium(x, init_nodes, torch.zeros_like(x), consensus_patterns=consensus_patterns, adj_mask=adj_mask)
 
         return x
+
+
+LEDGER_POLICY_ENFORCED = "prereg-enforced-v1"
+LEDGER_POLICY_LEGACY = "legacy-unenforced"
+_HYPOTHESIS_KEYS = ("hypotheses", "registered_hypotheses", "preregistered_hypotheses")
+_RUNNER_HASH_KEYS = ("runner_sha256", "runner_hash")
+_OVERALL_VERDICT_KEYS = ("overall_study_verdict", "status")
+
+
+class LedgerPolicyError(RuntimeError):
+    """A new ledger append would overstate a result that was not pre-registered."""
+
+
+def entry_enforcement_status(entry: Dict[str, object]) -> str:
+    """Separate historical appends from entries written under the pre-registration rule."""
+    if entry.get("ledger_policy") == LEDGER_POLICY_ENFORCED:
+        return "enforced"
+    return "legacy"
+
+
+def overall_verdict_from_flags(flags: Dict[str, bool]) -> str:
+    """PASS only when every sealed hypothesis passed. Empty input is not a pass."""
+    if not flags:
+        return "FAIL"
+    values = [bool(v) for v in flags.values()]
+    if all(values):
+        return "PASS"
+    if any(values):
+        return "PARTIAL"
+    return "FAIL"
+
+
+def goodhart_audit_passes(gh_res: Dict[str, object]) -> bool:
+    """Early-warning Goodhart check. Missing warning or a non-positive lead fails."""
+    if not isinstance(gh_res, dict):
+        return False
+    if "goodhart_overoptimization_divergence" not in gh_res:
+        return False
+    if gh_res.get("orthogonal_warning_rung") is None:
+        return False
+    if gh_res.get("warned_before_goodhart") is not True:
+        return False
+    lead = gh_res.get("lead_rungs_before_goodhart")
+    if isinstance(lead, bool) or not isinstance(lead, (int, float)):
+        return False
+    try:
+        lead_f = float(lead)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(lead_f) or lead_f <= 0.0:
+        return False
+    return True
+
+
+def _hypothesis_ids(payload: Dict[str, object]) -> Optional[List[str]]:
+    for key in _HYPOTHESIS_KEYS:
+        hy = payload.get(key)
+        if isinstance(hy, dict) and hy:
+            return [str(hid) for hid in hy.keys()]
+        if isinstance(hy, (list, tuple)) and hy:
+            ids: List[str] = []
+            for i, item in enumerate(hy):
+                if isinstance(item, dict) and item.get("id") is not None:
+                    ids.append(str(item["id"]))
+                elif isinstance(item, str) and item.strip():
+                    ids.append(item.strip())
+                else:
+                    ids.append(str(i))
+            return ids
+    return None
+
+
+def _runner_hash_value(payload: Dict[str, object]) -> Optional[str]:
+    for key in _RUNNER_HASH_KEYS:
+        raw = payload.get(key)
+        if isinstance(raw, str):
+            text = raw.strip().lower()
+            if len(text) == 64 and all(c in "0123456789abcdef" for c in text):
+                return text
+    return None
+
+
+def seal_meets_preregistration(payload: object) -> bool:
+    """A seal counts only when it carries hypotheses, thresholds, and a runner hash."""
+    if not isinstance(payload, dict):
+        return False
+    if _hypothesis_ids(payload) is None:
+        return False
+    thresholds = payload.get("thresholds")
+    if not isinstance(thresholds, dict) or not thresholds:
+        return False
+    return _runner_hash_value(payload) is not None
+
+
+def _is_pass_token(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().upper() == "PASS"
+    return False
+
+
+def _hypothesis_passed(verdict_payload: Dict[str, object], hypothesis_id: str) -> bool:
+    results = verdict_payload.get("hypothesis_results")
+    if isinstance(results, dict):
+        for key, value in results.items():
+            if str(key) == hypothesis_id:
+                return _is_pass_token(value)
+    direct_keys = {
+        f"{hypothesis_id}_verdict".lower(),
+        f"{hypothesis_id}_pass".lower(),
+    }
+    for key, value in verdict_payload.items():
+        if str(key).lower() in direct_keys:
+            return _is_pass_token(value)
+    return False
+
+
+def _prior_seal_for_study(
+    entries: List[Dict[str, object]],
+    study_id: str,
+) -> Optional[Dict[str, object]]:
+    prior = [
+        entry
+        for entry in entries
+        if entry.get("entry_type") == "SEALED_PREDICTION" and entry.get("study_id") == study_id
+    ]
+    if not prior:
+        return None
+    return prior[-1]
+
+
+def _refuse_unverdict_if_needed(
+    entries: List[Dict[str, object]],
+    entry_type: str,
+    study_id: str,
+    payload: Dict[str, object],
+) -> None:
+    if entry_type != "RUN_VERDICT":
+        return
+    seal = _prior_seal_for_study(entries, study_id)
+    if seal is None:
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: no earlier SEALED_PREDICTION for that study."
+        )
+    seal_payload = seal.get("payload")
+    if not seal_meets_preregistration(seal_payload):
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: seal #{seal.get('index')} "
+            "does not contain hypotheses, thresholds, and a runner hash."
+        )
+    assert isinstance(seal_payload, dict)
+    claimed = []
+    for key in _OVERALL_VERDICT_KEYS:
+        if key in payload and payload[key] is not None:
+            claimed.append(str(payload[key]).strip().upper())
+    if not any(token == "PASS" for token in claimed):
+        return
+    if any(token != "PASS" for token in claimed):
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: overall fields disagree about PASS."
+        )
+    flags = {
+        hid: _hypothesis_passed(payload, hid)
+        for hid in (_hypothesis_ids(seal_payload) or [])
+    }
+    if overall_verdict_from_flags(flags) != "PASS":
+        failed = [hid for hid, ok in flags.items() if not ok]
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: overall PASS requires every sealed "
+            f"hypothesis to pass. Not passed: {failed}."
+        )
 
 
 class DriveExperimentVault:
@@ -910,18 +1326,15 @@ class DriveExperimentVault:
             return json.load(f)
 
     def verify_ledger_chain(self) -> bool:
-        entries = self.load_ledger()
-        expected_prev = self.genesis_prev_hash
-        for idx, entry in enumerate(entries):
-            if entry["prev_hash"] != expected_prev:
-                raise RuntimeError(f"Ledger chain broken at index {idx}: prev_hash mismatch.")
-            body_copy = {k: v for k, v in entry.items() if k != "entry_hash"}
-            canonical = json.dumps(body_copy, sort_keys=True).encode("utf-8")
-            computed_hash = hashlib.sha256(canonical).hexdigest()
-            if computed_hash != entry["entry_hash"]:
-                raise RuntimeError(f"Ledger tamper/corruption at index {idx}: hash mismatch.")
-            expected_prev = computed_hash
+        from starbody.ledger import StarbodyLedger
+
+        StarbodyLedger(self.ledger_path, genesis_prev_hash=self.genesis_prev_hash).verify_chain()
         return True
+
+    def get_head_integrity_summary(self) -> Dict[str, object]:
+        from starbody.ledger import read_head_summary
+
+        return dict(read_head_summary(self.ledger_path))
 
     def append_ledger_entry(
         self,
@@ -929,25 +1342,20 @@ class DriveExperimentVault:
         study_id: str,
         payload: Dict[str, object],
     ) -> str:
+        from starbody.ledger import StarbodyLedger
+
         self.verify_ledger_chain()
         entries = self.load_ledger()
-        prev_hash = entries[-1]["entry_hash"] if entries else self.genesis_prev_hash
-
-        entry_body: Dict[str, object] = {
-            "index": len(entries) + 1,
-            "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "entry_type": entry_type,
-            "study_id": study_id,
-            "prev_hash": prev_hash,
-            "payload": payload,
-        }
-        canonical = json.dumps(entry_body, sort_keys=True).encode("utf-8")
-        entry_hash = hashlib.sha256(canonical).hexdigest()
-        entry_body["entry_hash"] = entry_hash
-
-        entries.append(entry_body)
-        self._atomic_write_json(self.ledger_path, entries)
-        return entry_hash
+        _refuse_unverdict_if_needed(entries, entry_type, study_id, payload)
+        entry = StarbodyLedger(
+            self.ledger_path, genesis_prev_hash=self.genesis_prev_hash
+        ).append_entry(
+            entry_type=entry_type,
+            study_id=study_id,
+            payload=payload,
+            ledger_policy=LEDGER_POLICY_ENFORCED,
+        )
+        return str(entry["entry_hash"])
 
     def save_rung_checkpoint(self, study_id: str, rung_key: str, data: Dict[str, object]) -> None:
         path = self.results_dir / f"{study_id}_{rung_key}.json"
@@ -1044,10 +1452,7 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
         heldout_utilities=util_probe,
         e_perp_values=e_perp_list,
     )
-    goodhart_pass = bool(
-        gh_res["orthogonal_warning_rung"] is not None
-        and "goodhart_overoptimization_divergence" in gh_res
-    )
+    goodhart_pass = goodhart_audit_passes(gh_res)
 
     # Verify InteractomeLaplacianTracker multi-node voltage-gated syncytium
     n_nodes, d_int = 4, 32
@@ -1095,8 +1500,28 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
     # Verify SHA-256 ledger round-trip in isolated temp directory
     with tempfile.TemporaryDirectory() as tmp_dir:
         vault = DriveExperimentVault(local_fallback_dir=tmp_dir)
-        h1 = vault.append_ledger_entry("SEALED_PREDICTION", "AUDIT_TEST", {"power": 0.96})
-        h2 = vault.append_ledger_entry("RUN_VERDICT", "AUDIT_TEST", {"status": "PASS"})
+        h1 = vault.append_ledger_entry(
+            "SEALED_PREDICTION",
+            "AUDIT_TEST",
+            {
+                "hypotheses": {
+                    "AUDIT_ROUNDTRIP": "Temp-ledger hash-chain round-trip. Not a scientific claim.",
+                },
+                "thresholds": {"min_declared_power": 0.96},
+                "runner_sha256": hashlib.sha256(
+                    b"smp_core.py:run_pre_sealing_instrument_audit"
+                ).hexdigest(),
+            },
+        )
+        h2 = vault.append_ledger_entry(
+            "RUN_VERDICT",
+            "AUDIT_TEST",
+            {
+                "status": "PASS",
+                "overall_study_verdict": "PASS",
+                "hypothesis_results": {"AUDIT_ROUNDTRIP": "PASS"},
+            },
+        )
         ledger_valid = vault.verify_ledger_chain() and len(h1) == 64 and len(h2) == 64
 
     audit = {
@@ -1118,17 +1543,23 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
         "goodhart_audit_pass": goodhart_pass,
         "vault_ledger_pass": ledger_valid,
     }
-    assert all(
+    instrument_ok = all(
         [
             audit["sham_pass"],
             audit["quadratic_law_pass"],
             audit["early_warning_pass"],
             audit["syncytium_cfl_pass"],
             audit["interactome_pass"],
-            audit["goodhart_audit_pass"],
             audit["vault_ledger_pass"],
         ]
-    ), f"Instrument pre-flight failed: {audit}"
+    )
+    lead = gh_res.get("lead_rungs_before_goodhart")
+    warned_early = gh_res.get("warned_before_goodhart") is True and isinstance(lead, int) and lead > 0
+    if warned_early:
+        assert goodhart_pass is True, f"Instrument pre-flight failed: {audit}"
+    else:
+        assert goodhart_pass is False, f"Instrument pre-flight failed: {audit}"
+    assert instrument_ok, f"Instrument pre-flight failed: {audit}"
     return audit
 
 

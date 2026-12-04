@@ -77,6 +77,8 @@ def compose_cartridges(
     max_interference_cos: float = 1.0,
     ledger_path: Optional[Union[str, Path]] = None,
     selective_gauge: bool = False,
+    signing_profile: Optional[str] = None,
+    policy: Optional[str] = None,
 ) -> ComposedCartridgeReport:
     """
     Verifies and orthogonalizes `cartridge_paths` into a joint `.starbody` cartridge
@@ -113,7 +115,7 @@ def compose_cartridges(
     union_layers: set[int] = set()
 
     for idx, (cpath, pk) in enumerate(zip(cartridge_paths, pub_list)):
-        ver = verify_cartridge(cpath, public_key=pk, require_signature=require_signatures)
+        ver = verify_cartridge(cpath, public_key=pk, require_signature=require_signatures, policy=policy)
         u_map, a_map, base_map = _extract_layer_maps(ver.tensors)
         if not u_map:
             raise StarbodyIntegrityError(f"Source cartridge '{cpath}' has no layer tangent bases.")
@@ -396,7 +398,7 @@ def compose_cartridges(
     model_name = src_models[0] if len(set(src_models)) == 1 else f"composed({len(verified_sources)})"
 
     manifest: Dict[str, Any] = {
-        "format_version": "starbody.v1",
+        "format_version": "2.0.0",
         "model_name": model_name,
         "hook_path": ref_hook_path,
         "d_model": ref_d_model,
@@ -489,6 +491,8 @@ def compose_cartridges(
         },
     }
 
+    from starbody.cartridge import public_key_from_signing_key
+
     out_file = compile_cartridge(
         output_path=output_path,
         manifest_dict=manifest,
@@ -496,8 +500,14 @@ def compose_cartridges(
         receipt_dict=receipt,
         signing_key=signing_key,
         ledger_path=ledger_path,
+        signing_profile=signing_profile,
     )
-    verified_out = verify_cartridge(out_file, require_signature=bool(signing_key is not None))
+    out_public_key = public_key_from_signing_key(signing_key) if signing_key is not None else None
+    verified_out = verify_cartridge(
+        out_file,
+        public_key=out_public_key,
+        require_signature=bool(signing_key is not None),
+    )
 
     return ComposedCartridgeReport(
         output_path=out_file,

@@ -210,8 +210,14 @@ class StarbodyServingRuntime:
         cartridge_path: Union[str, Path],
         public_key: Any = None,
         require_signature: bool = False,
+        policy: Optional[str] = None,
     ) -> VerifiedCartridge:
-        ver = verify_cartridge(cartridge_path, public_key=public_key, require_signature=require_signature)
+        ver = verify_cartridge(
+            cartridge_path,
+            public_key=public_key,
+            require_signature=require_signature,
+            policy=policy,
+        )
         expected_d = ver.manifest.get("d_model")
         if expected_d is not None and int(expected_d) != self.adapter.d_model:
             raise StarbodyIntegrityError(

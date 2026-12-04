@@ -12,6 +12,7 @@ hf_cache/
 .env.*
 *token*
 *.pem
+*.seed
 *.key
 *.starbody
 smp_local_vault/keys/
@@ -20,8 +21,9 @@ smp_local_vault/registry/
 smp_local_vault/checkpoints/
 smp_local_vault/results/
 
-# Caches, virtualenvs & IDE artifacts
+# Caches, agent rules, virtualenvs & IDE artifacts
 .git/
+.agent/
 __pycache__/
 *.py[cod]
 .pytest_cache/

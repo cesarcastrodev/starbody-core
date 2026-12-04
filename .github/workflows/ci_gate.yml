@@ -18,15 +18,38 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CPU PyTorch and dependencies
+      - name: Install CPU PyTorch and PQC dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install numpy safetensors cryptography pytest
+          pip install numpy safetensors "cryptography>=50.0.0" pytest
           pip install --no-deps --no-build-isolation -e .
 
-      - name: Run SMP v3.7 Pre-Sealing Instrument Audit
-        run: python smp_core.py
+      - name: Run SMP Pre-Sealing Instrument Audit & Ledger Check
+        run: |
+          python smp_core.py
+          python starbody_cli.py ledger verify --ledger ledger_smp_v1.json
 
-      - name: Run Automated SDK and CLI Tests
+      - name: Run Automated SDK, PQC, and CLI Tests
         run: pytest -v
+
+  verify-pqc-fallback:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU PyTorch with cryptography + pure-Python mldsa-py fallback
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install numpy safetensors "cryptography>=50.0.0" "mldsa>=1.0.1" pytest
+          pip install --no-deps --no-build-isolation -e .
+
+      - name: Verify PQC Cartridge, mldsa-py Fallback & Ledger Tests
+        run: pytest tests/test_v20_pqc_crypto_and_ledger.py -v

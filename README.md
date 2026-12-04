@@ -1,163 +1,181 @@
-# starbody-core — Synergetic Manifold Pharmacology (SMP v5.0)
+# starbody-core v5.3.0
 
-> **CUDA-Graph captured Paterson-Stockmeyer Taylor `SO(k)` decode kernels (`taylor_so_k_exp`), closed-loop `AutopilotGate` + Lyapunov brake + spectral phase clamp (`autopilot_so_k`), target-stabilized `O(dm^2)` Orthogonal Procrustes checkpoint migration (`nullspace_stabilize=True`), CPU-streamed `4,096×` pruned JumpReLU SAE gating (`starbody.from_sae()`), order-invariant BCH Lie composition (`selective_gauge_so_k`), exact `mlp_down` weight & LoRA assimilation (`assimilate()`), batched throughput benchmarking, and Ed25519-signed `.starbody` cartridges.**
+[![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
+[![Release](https://img.shields.io/badge/release-v5.3.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.3.0)
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
+[![PQC: FIPS 204 ML-DSA-87](https://img.shields.io/badge/crypto-FIPS%20204%20ML--DSA--87%20%7C%20SHA--384-6366f1)](SECURITY.md)
 
-`starbody-core` bridges mechanistic interpretability and production inference engineering: instead of brittle additive steering vectors that inflate residual-stream norms or expensive full fine-tuning runs, Starbody measures pre-bifurcation manifold safety ($E_\parallel, E_\perp, \chi_\perp, v_{50}$), executes varied composable controllers (`ControllerSpec`, `sae_gauge_so_k`, `hard_gauge_so_k`, `selective_gauge_so_k`), compiles **zero-`pickle` Ed25519-signed `.starbody` cartridges**, and **assimilates** them directly into `mlp.down_proj` weights (`5.73e-12` KL) or PEFT LoRA adapters for zero-hook serving (`98.85%` `BS=64` FP16 throughput).
+Additive activation steering silently explodes residual-stream norms, collapses state-space models like Mamba, and ships unverified `pickle` weights with zero runtime guardrails. `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, pre-collapse lock-in telemetry, and post-quantum signed `.starbody` cartridges you can compile, assimilate, or serve in 3 lines of Python.
+
+![SMP v5.3 Study L: Cross-Architecture J-Space Transfer, Susceptibility Scaling & 32-Node 1.00 AUROC Quarantine](figures/fig_v53_studyL_platonic_jspace.png)
+
+*Above: **Study L (`#78`, A100-SXM4-40GB)** — zero-shot cotangent J-Space transfer from `Qwen-3B` / `Falcon-Mamba-7B` into `Qwen-7B`, quadrature susceptibility scaling (`alpha_chi = 1.96–2.00`), and `1.0000` AUROC 32-node heterogeneous swarm quarantine. Full technical report: [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf).*
+
+---
+
+## What's New in `v5.3.0`
+
+- **Post-Quantum Signed Cartridges & Ledger Sealing (`v2.0.0` Crypto Layer):** Signature-free canonical `manifest.json` (`SHA-384` primary digests, `allow_nan=False`) signed directly over raw UTF-8 bytes via detached `signatures.json` (`ML-DSA-87` / `ML-DSA-65` NIST FIPS 204 + `Ed25519` Hybrid CNSA 2.0), runtime OpenSSL capability probe with `mldsa-py` fallback, 32-byte seed-only secrets, and detached `ML-DSA-87` ledger checkpoints.
+- **Cross-Architecture J-Space Transfer & Proprioceptive Quarantine (Study L, `#78`):** On A100, rectangular Stiefel Procrustes cotangent (`J-Space`) migration from both `Qwen2.5-3B` (`+0.1509` margin @ `s_crit`) and `Falcon-Mamba-7B` (`+0.1450`) transfers steering directionally into `Qwen2.5-7B` (`cos = 0.9671`), while anchor-guarded interactome quarantine reaches `1.0000` AUROC on 32-node heterogeneous swarms.
+- **Directed-Hub Hijack & Fiedler Blind Spot Discovery (Study K, `#76`):** Exposed `100%` broadcast contagion vs. `0%` symmetric-star contagion and proved symmetrized Laplacian `v2` is blind to central broadcast hubs (`AUROC = 0.0159`), motivating directed discrepancy + anchor-baseline detection (`1.0000` AUROC in `N=16` 62.5%-collusion tests).
+- **CUDA-Graph `SO(k)` Decode & Closed-Loop `AutopilotGate` (Study I, `#72`):** Branchless 6th-order Paterson-Stockmeyer `taylor_so_k_exp` cuts `BS=32` decode hook overhead `1.982×` (`7.533 -> 3.800 ms/step`, `KL = 0.0`) with `96.67%` `BS=64` retention, Lyapunov spectral clamping (`-37.9%` CoT repetition), and target-stabilized Procrustes recovery (`100.0%` Wiki).
+- **Fail-Closed Pre-Registration Ledger (`#85`):** Every new `RUN_VERDICT` requires a prior `SEALED_PREDICTION` (hypotheses, thresholds, runner hash), CLI gate refuses missing `--target-dose` or zero `alpha_chi`, `verify_cartridge(..., require_signature=True)` refuses `public_key=None`, and `7` `RETRACTED`/`SUPERSEDED` audit records (`#79`–`#85`) preserve an unbroken chain from genesis `#1`.
+
+### 3-Line Quickstart
+
+```python
+import starbody
+
+conn = starbody.connect("HuggingFaceTB/SmolLM2-135M", intervention="autopilot_so_k", model_dtype="bfloat16")
+hyb = starbody.generate_hybrid_keypair()  # NIST FIPS 204 ML-DSA-87 + Ed25519
+conn.compile("policy.starbody", signing_key=hyb, signing_profile="hybrid-cnsa-2.0")
+```
 
 ```mermaid
 flowchart LR
-  A["1. Connect (FP32 / BF16 / 4-bit / device_map / MPS)"] --> B["2. Choose Controller (SO(k) / CAST / PID / Householder / LEACE / Slerp / @register)"]
+  A["1. Connect (FP32 / BF16 / 4-bit / MPS / device_map)"] --> B["2. Choose Controller (SO(k) / Autopilot / SAE / CAST / LEACE)"]
   B --> C["3. Calibrate & Sweep (s_min vs s_cert, E_par, E_perp, chi_perp)"]
-  C --> D["4. Compile Signed Archive (.starbody safetensors + SHA-256 + Ed25519)"]
-  D --> E["5a. Serve Multi-Tenant Proxy (/v1/* + SSE + Guard)"]
-  D --> F["5b. Endogenous Assimilation (weight_fold / lora_export / self_distill)"]
+  C --> D["4. Compile Archive (.starbody v2.0.0 safetensors + SHA-384 + ML-DSA-87/Ed25519)"]
+  D --> E["5a. Serve Multi-Tenant Proxy (/v1/* + SSE + Policy Gate)"]
+  D --> F["5b. Assimilate (mlp_down weight_fold / PEFT lora_export / self_distill)"]
 ```
 
 ---
 
-## Why Frontier AI Labs Use Starbody vs. Legacy Steering & Tuning
+## Why Teams Use `starbody-core` `v5.3.0` vs. Legacy Steering & Tuning
 
-| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v3.6`)** |
+| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v5.3.0`)** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Residual-Stream Norm Preservation** | No (additive drift explodes RMSNorm) | N/A (weight update) | Partial | **Exact `SO(k)` Lie rotation (`< 1e-5` L2 drift)** |
-| **Bifurcation / Goodhart Early Warning** | No | No (post-hoc evals) | No | **Twin-free quadrature lock-in ($\chi_\perp, \alpha_\perp > 2.5$)** |
-| **Multi-Concept Interference Check** | Ad-hoc addition | Weight-merging heuristics | Feature collisions | **Exact $O(d K^2)$ Grassmannian angles + Lie projection** |
+| **Bifurcation / Goodhart Early Warning** | No | No (post-hoc evals) | No | **Twin-free lock-in ($\chi_\perp, \alpha_\perp$) + Fiedler $\lambda_2$** |
+| **Multi-Concept Interference Check** | Ad-hoc addition | Weight-merging heuristics | Feature collisions | **Exact $O(d K^2)$ Grassmannian angles + BCH Lie gauge** |
 | **Per-Request Multi-Tenancy** | Rarely batched | Adapter hot-load / LoRAX | Static hook | **Zero-copy shared backbone (`[batch]` per-row `dose_s`)** |
 | **Runtime Off-Manifold Safety Guard** | None | None | Clamping only | **Energy-normalized `E_perp` guard w/ 50% dose decay** |
-| **Artifact Supply-Chain Security** | `pickle` / `.pt` | Safetensors | Custom weights | **Zero-`pickle` `safetensors` + SHA-256 + Ed25519 + Ledger** |
+| **Artifact Supply-Chain Security** | `pickle` / `.pt` | Safetensors | Custom weights | **Zero-`pickle` `.starbody` v2.0.0 (`SHA-384` + FIPS 204 `ML-DSA-87` / Hybrid CNSA 2.0 + 85-entry Ledger)** |
 
 ---
 
-## Universal Hardware, Precision & Architecture Support (`v3.6`)
+## Universal Hardware, Precision & Architecture Support (`v5.3.0`)
 
-Starbody decouples **high-precision calibration metrology** (`float64` QR/SVD/exposure accumulators) from **production inference hardware**, scaling from laptops to multi-GPU clusters:
+Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumulators) from **production inference hardware**, scaling from laptops to multi-GPU clusters:
 
 | Environment / Backbone | Status | Notes |
 | :--- | :--- | :--- |
-| **Data-Center NVIDIA (`A100` / `H100`, `40–80 GB`)** | Supported | Native `dtype="bfloat16"` / `"float16"` / `"auto"` serving + auto-detected VRAM budget |
+| **Data-Center NVIDIA (`A100` / `H100`, `40–80 GB`)** | Tier-1 Verified | Native `dtype="bfloat16"` / `"float16"` / `"auto"` serving + auto-detected VRAM budget |
 | **Multi-GPU Pipeline Sharding (`device_map="auto"`)** | Supported | Preserves `hf_device_map`; `GeodesicSOKKnob` stages caches per `(layer_idx, device, dtype)` |
-| **Quantized Backbones (`4-bit` / `8-bit` `bitsandbytes`, AWQ, GPTQ)** | Supported | Detects quantized modules & preserves packed weights without forced `float32` casts |
-| **Consumer / Workstation NVIDIA GPUs (`4–24 GB`)** | Tier-1 Verified | Tested live on `RTX 3050` (`4 GB`) in both strict `float32` (`allow_tf32=False`) and `bfloat16` |
-| **Apple Silicon (`mps` — M1/M2/M3/M4)** | Supported | Auto-selects `mps` and transparently stages `float64` linear algebra & `matrix_exp` on CPU |
-| **CPU-Only / Air-Gapped Linux & Windows CI** | Tier-1 Verified | Zero external calls; respects `HF_HUB_CACHE`, `HF_HOME`, and `STARBODY_MAX_VRAM_MB` |
+| **Quantized Backbones (`4-bit` / `8-bit` `bitsandbytes`, AWQ, GPTQ)** | Tier-1 Verified | Detects quantized modules & preserves packed weights without forced `float32` casts |
+| **Consumer / Workstation NVIDIA GPUs (`4–24 GB`)** | Tier-1 Verified | Tested live on `RTX 3050` (`4 GB`) in strict `float32` (`allow_tf32=False`) and `bfloat16` |
+| **Apple Silicon (`mps` — M1/M2/M3/M4)** | Supported | Auto-selects `mps` and stages `float64` linear algebra & `matrix_exp` on CPU |
+| **CPU-Only / Air-Gapped Linux & Windows CI** | Tier-1 Verified | Zero external calls; honors `HF_HUB_CACHE`, `HF_HOME`, and `STARBODY_MAX_VRAM_MB` |
 | **Supported Model Topologies** | Broad Auto-Detection | Llama, Qwen2, Mistral, Gemma, Phi, SmolLM2 (`model.model.layers`), Pythia (`gpt_neox.layers`), GPT-2 (`transformer.h`), OPT/BART (`model.decoder.layers`), MPT/DBRX (`transformer.blocks`), **`peft.PeftModel`** (`get_base_model()`), **Multimodal VLMs** (`language_model.model.layers`), **Mamba / RWKV** (`backbone.layers`, `rwkv.blocks`) |
 
 ---
 
-## Mathematical & Cryptographic Guarantees
+## Mathematical & Cryptographic Guarantees (`v5.3.0`)
 
-1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ strictly inside orthonormal $U_\parallel \in \mathbb{R}^{d \times k}$ (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}` in `float64`) without materializing $d \times d$ matrices.
-2. **Scale-Invariant Floor & Energy-Normalized Guard ([connect.py](starbody/connect.py), [cartridge.py](starbody/cartridge.py)):** Computes relative RMS quantization floor $s_{\min}$ independent of hidden-state magnitude, and normalizes runtime orthogonal residuals against per-layer `baseline_energy_by_layer` and canary dispersion so decode steps never suffer false attenuation while off-manifold OOD drift triggers bounded 50% dose decay.
-3. **Zero-`pickle` Supply Chain & Atomic Registry ([registry.py](starbody/registry.py)):** Every `.starbody` archive binds `tensors.safetensors`, `receipt.json`, `manifest.json`, optional `signature.ed25519`, and hash-chained `ledger_smp_v1.json` head `#70` (`22b16594419328a0831045e2c28b22520c9cacb06072586798a5dc5d297d2c06`) via SHA-256 and deterministic ZIP timestamps.
-4. **Pure-Emergent Multi-Agent Syncytium ([adapters.py](starbody/adapters.py)):** `AgentProxyAdapter` evaluates multi-agent turn logs via `InteractomeLaplacianTracker` for Fiedler algebraic connectivity ($\lambda_2$), fracture risk (`NOMINAL` / `TREMOR_WARNING` / `FRACTURE_IMMINENT`), and emergent reversal cost $v_{50}(\tau)$.
+1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py), [cudagraph.py](starbody/cudagraph.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ via 6th-order Paterson-Stockmeyer Taylor `taylor_so_k_exp` or `float64` `matrix_exp` (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}`) without materializing $d \times d$ matrices.
+2. **Crypto-Agile FIPS 204 PQC + Hybrid Signatures ([crypto.py](starbody/crypto.py), [cartridge.py](starbody/cartridge.py)):**
+   - **Signature-Free `manifest.json`:** Serialized once with `allow_nan=False`, compact UTF-8 ASCII JSON (`sort_keys=True`), carrying `SHA-384` + `SHA-256` digests and an explicit `signing_policy`.
+   - **Raw-Byte Detached Signatures (`signatures.json`):** Signs and verifies exact raw UTF-8 bytes of `manifest.json` via `ML-DSA-87` (2,592 B pub / 4,627 B sig, CNSA 2.0), `ML-DSA-65` (1,952 B pub / 3,309 B sig), `Ed25519` (32 B pub / 64 B sig), or `hybrid-cnsa-2.0` (`ML-DSA-87` + `Ed25519`). Passing `require_signature=True` without a pinned public key fails closed (`StarbodySignatureError`).
+   - **Runtime Capability Probe & `mldsa-py` Verify Fallback:** Probes native OpenSSL `cryptography` via `MLDSA87PrivateKey.generate()` (never `__version__`), falls back cleanly to pure-Python `mldsa>=1.0.1` for verification, stores private keys strictly as 32-byte seeds or seed-only PKCS#8 PEMs, and enforces mode-specific domain separation (`b"starbody.cartridge.v2.ml-dsa-87"`, `b"starbody.cartridge.v2.hybrid-ed25519-ml-dsa-87"`, `b"starbody.ledger.v2.ml-dsa-87"`).
+   - **Legacy `starbody.v1` & 85-Entry Ledger Continuity ([ledger.py](starbody/ledger.py)):** Verifies legacy `starbody.v1` bundles (`signature.ed25519`) when no strict v2 `policy` is requested, verifies all `85` unbroken entries in [ledger_smp_v1.json](ledger_smp_v1.json) (including the `7` `RETRACTED`/`SUPERSEDED` audit records `#79`–`#85`), computes rolling cumulative `SHA-384` digests, and seals/verifies detached `ML-DSA-87` checkpoints.
+3. **Pure-Emergent Multi-Agent Syncytium ([adapters.py](starbody/adapters.py), [smp_core.py](smp_core.py)):** `AgentProxyAdapter` evaluates multi-agent turn logs via `InteractomeLaplacianTracker` for Fiedler algebraic connectivity ($\lambda_2$), anchor-baseline / MAD z-score outlier localization, active spectral quarantine (`quarantine_cfg`), and emergent reversal cost $v_{50}(\tau)$.
 
 ---
 
-## Pre-Registered Empirical Validation (0.5B–14.7B Transformers & Mamba SSMs, SMP v3.7–v4.0)
+## Pre-Registered Empirical Validation (0.5B–14.7B Transformers & Mamba SSMs)
 
-Executed headlessly on Google Colab Pro (Tesla T4) and local NVIDIA RTX 3050 GPU (`Study H`), accumulated in `float64` across 13 pre-registered studies (`4 PASS`, `8 PARTIAL`, `1 FAIL`; `14.95` total CU) in `ledger_smp_v1.json`:
+Executed on Google Colab Pro (`Tesla T4`, `A100-SXM4-40GB`) and local `RTX 3050`, accumulated in `float64` across pre-registered studies in [ledger_smp_v1.json](ledger_smp_v1.json) (`#1`–`#85`, including post-hoc retractions `#79`–`#85` correcting historical overstated rows without rewriting history):
 
-| Study ID | Backbone | Precision | `s_crit` | Linear Patch Sel. (Safe `\|Δ\|`) | Geodesic `SO(k)` Sel. (Safe `\|Δ\|`) | `SO(k)` / Linear Gain | Pre-Deg Early Warning | Verdict |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `SMP_V3_7_STUDY_C0_QWEN3B_FP32` | `Qwen/Qwen2.5-3B-Instruct` | `float32` | `0.45` | `0.01816` (`0.721`, `deg=9`) | `0.10532` (`0.135`, `loreft=0.79099`, `0.232`, `deg=None`) | `5.800×` (`loreft 43.6×`) | Yes (`warn=6 < deg=9`) | `PARTIAL` |
-| `SMP_V3_7_STUDY_C2A_MAMBA2_8B_FP32` | `state-spaces/mamba-2.8b-hf` | `float32` | `2.00` | `0.16915` (**`0.000`**, `deg=1`) | `0.43772` (**`0.460`**, `deg=8`) | `2.588×` | Yes (`warn=7 < deg=8`) | `PARTIAL` |
-| `SMP_V3_7_STUDY_C1_QWEN7B` | `Qwen/Qwen2.5-7B-Instruct` | `NF4 + FP32` | `0.25` | `0.01616` (`0.324`, `deg=10`) | **`0.53616`** (`0.095`, `loreft=0.47988`, `0.154`, `deg=None`) | **`33.178×`** | Mixed (`householder`: `3 < 5`) | **`PASS`** |
-| `SMP_V3_7_STUDY_C2_MAMBA7B` | `tiiuae/falcon-mamba-7b-instruct` | `NF4 + FP16` | `0.90` | `0.10918` (**`0.000`**, `deg=1`) | **`0.57597`** (**`0.439`**, `deg=None`) | `5.275×` | Yes (`warn=5`, `deg=None`) | `PARTIAL` |
-| `SMP_V3_7_STUDY_C3_QWEN14B` | `Qwen/Qwen2.5-14B-Instruct` | `NF4 + FP16` | `0.25` | `0.02122` (`0.277`, `deg=10`) | `0.29835` (`0.191`, `deg=7`) | **`14.060×`** | Yes (`warn=2 < deg=7`, 5-rung lead) | **`PASS`** |
+![SMP v3.7 Study C: Transformer vs Mamba Iso-Efficacy Pareto & Continuous Early Warning](figures/fig_v37_studyC_scale_operators.png)
 
-- **Transformer vs. Mamba Pareto Split:** On Transformers, Pre-LN `RMSNorm` shields additive `linear_patch` norm growth (`safe |Δ|=0.324–0.721`) while `affine_loreft` leads static non-degrading Pareto efficiency (`deg=None`, `0.791` sel. at 3B). On Mamba SSMs (`backbone.layers`), additive `linear_patch` perturbs input-dependent discretization steps and collapses at rung 1 (`safe |Δ|=0.000`), whereas norm-preserving `geodesic_so_k` dominates (`safe |Δ|=0.439–0.460`, `deg=None` at 7B).
-- **Study D (`SMP_V3_7_STUDY_D_DYNAMIC_GATES`, Qwen2.5-7B NF4, `PARTIAL`):** `CASTGate` cut benign KL `1.796×` and `E_⊥` drift `2.132×` at `67.42%` retention (motivating SAE/probe triggers via `starbody.from_sae()` over 1D dense cosine); `HomeostaticPIDGate + PhaseSchedule` damped CoT perturbation `2.0×` (`0.00256 -> 0.00128`) and cut 48-token repetition `26.9%` (`0.07065 -> 0.05163`, `hd2_pass: true`).
-- **Studies E1 & E2 (`Qwen2.5-3B` FP32 `PARTIAL` / `Qwen2.5-7B` NF4 `PASS`):** Tier-1 weight folding stayed below `< 1.5e-5` canary KL; 4-bit `bitsandbytes` dequantization (`_extract_linear_weight_f64`) exported `20` PEFT tensors across `r ∈ {4,8,16,32}` with expected intrinsic rank-4 invariance (`max ||ΔW||_F = 0.319539`) and converged unmerged `self_distill` at `lr=3e-4`; downstream AdamW steps raised consolidation exit cost $v_{50}(N)$ by **`39.261×`** (`0.0352 -> 1.3820`).
-- **Study F (`SMP v3.8` Multi-Policy Lie Gauge Composition — `F1` `Qwen2.5-7B` `PARTIAL` / `F2` `Falcon-Mamba-7B` `PASS`):** Composing 3 overlapping epistemic/style policies (`K_eff=12`) revealed quadratic BCH non-commutativity (`slope = 1.998`, sequential `KL_sym = 0.3103` on Qwen-7B; order-flipped `deg = 4 vs 3` on Mamba-7B) eliminated to **`0.0`** by `compose_cartridges(..., selective_gauge=True)` (`||R^T R - I||_F <= 1.2e-14`). On `Falcon-Mamba-7B` (`F2: PASS`), bare-prompt shrinkage Fisher sensors cut benign STEM KL **`24.27×`** (`0.1445 -> 0.0060`), dropped Goodhart divergence **`158×`** (`0.2060 -> 0.0013`), eliminated degradation (`deg=None`), and raised safe multi-policy shift to **`1.3122`** (**`6.594×`** vs `additive_stack`); on `Qwen2.5-7B` (`F1`), tight Fisher tail margin (`-0.0091` at `β=80`) leaked `σ≈0.33`.
-- **Study G (`SMP v3.9` Pruned 65k JumpReLU SAE Gauge, Exact `mlp_down` Assimilation & Batched Throughput — `G1`/`G2` `PARTIAL`, `HG1.1`/`HG2.1` `PASS`):**
-  - **`G1` (`Qwen2.5-7B`, `chanind/qwen2.5-7B-it-layer-20-saes`):** `starbody.from_sae()` streams all `65,536` JumpReLU latents on CPU and prunes `4,096×` to `16` differential coordinates per policy (`pruned_max_abs_err = 0.0`). On held-out prompts, `sae_jumprelu_gauge_so_k` delivered **identically `0.000000` benign STEM KL leak** (`0.0%` fire across all 22 benign/WikiText prompts vs `100%` trigger recall), `1.0000` selectivity, `deg=None`, and `4.095×` higher safe shift than `composed_affine_loreft` (`HG1.1: PASS`). Fisher `hard_deadband_gauge_so_k` independently shifted degradation from rung `1 -> 7` (`0.7183` safe shift).
-  - **`G2` (`Qwen2.5-3B`):** Binding cartridges to `hook_target="mlp_down"` yielded **`5.735e-12` KL** folded equivalence (`99.999%` shift retention vs `40.595%` on `residual`) and **`4.422e-12` KL** PEFT LoRA equivalence (`HG2.1: PASS`); batched `FP16` zero-hook decode retained **`97.64%` (`BS=32`)** and **`98.85%` (`BS=64`, `303.94 tok/s`)** native throughput, while active-row slicing cut `12.5%`-trigger mixed-batch `BS=32` hook overhead `2.48×` (`5.90 -> 2.38 ms/step`).
-- **Study H (`SMP v4.0`, Local RTX 3050, `Qwen2.5-0.5B` Base -> Instruct — Honest `FAIL` `#70`):** `pade_so_k_exp` (`sync_free=True`) matched `float64` `matrix_exp` (`pade_vs_exact_kl = 0.0`, `sae_order_sym_kl = 0.0`, `pruned_max_abs_err = 0.0` at `128×` pruning), kept **`0.000000` benign KL** across all `7` rungs (`s` up to `1.561` rad, `99.84%` utility), cut `BS=32` decode hook overhead **`42.4%`** (`8.24 -> 4.75 ms/step`), and `assimilated_mlp_down_fold` retained **`109.55%` (`BS=32`)** and **`103.29%` (`BS=64`)** native speed; zero-label 32-anchor `migrate_cartridge()` cut Base->Instruct Procrustes residual error **`1.628×`** (`cos: 0.9786 -> 0.9921`) and **`1.690×`** (`0.9916 -> 0.9974`) with `<= 3.40e-15` ortho error. Pre-registered `0.5B` threshold gates failed honestly (`1.175× < 3.0×` vs LoReFT; `93.71% < 97%` Wiki ret.; `90.97% < 97%` `BS=32` eager hook ret. on fast `48 ms/step` decode).
+| Study (Ledger) | Backbone / Substrate | Precision | Key Measured Result | Standing Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| `C0` (`#45`, `#47` sup. `#83`) | `Qwen/Qwen2.5-3B-Instruct` | `float32` | `SO(k)` `0.10532` vs `linear` `0.01816` (`5.800×`); `loreft` `0.79099` (`deg=None`) | `PARTIAL` |
+| `C2A` (`#49`) | `state-spaces/mamba-2.8b-hf` | `float32` | `SO(k)` `0.43772` (`warn=7 < 8`, safe `0.460`); `linear` collapses @ rung 1 | `PARTIAL` |
+| `C1` (`#53`, corr. `#85`) | `Qwen/Qwen2.5-7B-Instruct` | `NF4 + FP32` | `SO(k)` **`0.53616`** vs `linear` `0.01616` (**`33.178×`**, `hc1_pass=true`, `hc2_pass=false`) | **`PARTIAL`** *(corr. `#85`)* |
+| `C2` (`#51`) | `tiiuae/falcon-mamba-7b-instruct` | `NF4 + FP16` | `SO(k)` **`0.57597`**, `deg=None` (`0.439`); `linear` collapses @ rung 1 (`0.000`) | `PARTIAL` |
+| `C3` (`#55`) | `Qwen/Qwen2.5-14B-Instruct` | `NF4 + FP16` | `SO(k)` `0.29835` vs `linear` `0.02122` (**`14.060×`**), `warn=2 < deg=7` (5-rung lead) | **`PASS`** |
+| `D` (`#58`) | `Qwen2.5-7B` (`CAST` + `PID`) | `NF4 + FP32` | `CAST` cuts benign KL `1.796×`; PID cuts CoT repetition `26.9%` | `PARTIAL` |
+| `E1` / `E2` (`#60`, `#62`) | `Qwen2.5-3B` / `Qwen2.5-7B` | `FP32` / `NF4` | `<1.5e-5` canary KL; `v_50` exit cost **`39.261×`**; 7B `self_distill` `PASS` | `PARTIAL` / **`PASS`** |
+| `F1` / `F2` (`#64`, `#66`) | `Qwen-7B` / `Falcon-Mamba-7B` | `NF4` | BCH `KL_sym: 0.3103 -> 0.0`; `F2: PASS` (`24.27×` KL cut, **`1.3122`** shift) | `PARTIAL` / **`PASS`** |
+| `G1` / `G2` (`#68`) | `from_sae()` `Qwen-7B` / `3B` | `NF4` / `FP16` | **`0.000000`** benign KL / **`5.735e-12`** `mlp_down` KL (`98.85%` `BS=64` fold) | `PARTIAL` |
+| `H` (`#70`) | `Qwen2.5-0.5B` (RTX 3050) | `FP32` / `FP16` | Padé `[2/2]` `-42.4%` `BS=32` OH, `1.63×`–`1.69×` Procrustes; `0.5B` gates missed | `FAIL` |
+| `I` (`#72`) | `Qwen2.5-0.5B` (RTX 3050) | `FP32` / `FP16` | CUDA-Graph `1.982×` OH cut (`KL=0.0`), `BS=64` `96.67%`, `-37.9%` CoT rep | **`FAIL`** |
+| `J` (`#74`) | `Qwen2.5-0.5B` Interactomes | `float32` | `N=4..64` Fiedler AUROC >= `0.9167` (`HJ1: PASS`); live 16-agent `AUROC=0.9375` | `PARTIAL` |
+| `K` (`#76`) | `Qwen2.5-0.5B` Directed Swarm | `float32` | `directed_hub_broadcast`: `100%` vs `0%` star (`HK1: PASS`); Fiedler hub blindspot `0.0159` | `PARTIAL` |
+| `L` (`#78`) | `Qwen-3B/7B` + `Mamba-7B` (`A100`) | `BF16` / `FP32` | `3B->7B` `cos=0.9671`, `J-Space` `+0.151` margin, 32-node hetero `AUROC=1.0000` | **`FAIL`** |
 
 ---
 
 ## Quickstart & CLI (`starbody_cli.py`)
 
 ```bash
-# 1. Install CPU or CUDA PyTorch + editable package
-pip install -e ".[dev]"
+# 1. Install CPU/CUDA package (plus optional PQC signing or verify-only extras)
+pip install -e ".[pqc,dev]"         # Full NIST FIPS 204 ML-DSA-87 / ML-DSA-65 + Ed25519
+pip install -e ".[pqc-verify,dev]"  # Pure-Python mldsa-py verify fallback on older OpenSSL
 
-# 2. Run the Pre-Sealing Instrument Audit & Test Suite
+# 2. Run the Pre-Sealing Instrument Audit, 85-Entry Ledger Verification & Test Suite
 python smp_core.py
+python starbody_cli.py ledger verify --ledger ledger_smp_v1.json
 pytest -v
 ```
 
-### 3-Line Python SDK, Custom Controllers & Endogenous Assimilation
-
-```python
-import starbody
-
-# 1. Conditional CAST / Householder / LEACE / Slerp / PID or custom @register_controller
-spec = starbody.ControllerSpec(
-    operator="geodesic_so_k",              # or "householder" | "leace_erase" | "affine_loreft" | "slerp"
-    cast_gate=starbody.CASTGate(threshold=0.2, sharpness=15.0),
-    hook_target="mlp_down",                # "residual" | "attn_o_proj" | "mlp_down"
-    layer_schedule="gaussian_mid_band",
-)
-conn = starbody.connect("HuggingFaceTB/SmolLM2-135M", intervention=spec, model_dtype="bfloat16")
-conn.compile("conditional.starbody")
-
-# 1b. Zero-leak JumpReLU SAE Gauge (streams 65k SAE on CPU, prunes 4,096x -> 16 latents)
-conn_sae = starbody.from_sae(
-    model, "chanind/qwen2.5-7B-it-layer-20-saes",
-    trigger_prompts=bare_triggers, benign_prompts=benign_mix,
-    target_pairs=pairs, sae_layer=20, top_r=16,
-)
-conn_sae.compile("sae_policy.starbody")
-
-# 2. Optional zero-hook endogenous assimilation (weight_fold | lora_export | self_distill)
-report = starbody.assimilate(
-    conn.model,
-    "conditional.starbody",
-    mode="lora_export",                    # writes PEFT adapter_model.safetensors + adapter_config.json
-    output_dir="./peft_steer",
-    null_space_canaries=conn.canaries,     # preserves canary subspace via thin SVD projection
-)
-```
-
-### Registry, Composition, Assimilation, Proxy Serving & Docker
+### PQC Keygen, Policy Inspection, Assimilation & Proxy Serving
 
 ```bash
-# Inspect, Grassmannian-diff, compose & publish cartridges
-python starbody_cli.py inspect conditional.starbody
-python starbody_cli.py diff a.starbody b.starbody
-python starbody_cli.py compose --cartridges a.starbody b.starbody --output composed.starbody
-python starbody_cli.py registry publish --cartridge composed.starbody --name policy --tag v1
+# Generate Hybrid CNSA 2.0 keys (ML-DSA-87 + Ed25519) or 32-byte seed-only PQC keys
+python starbody_cli.py keygen --out-dir ./keys
+python starbody_cli.py keygen --alg ml-dsa-87 --raw-seed --out-dir ./keys
 
-# Assimilate directly into native weights or PEFT LoRA for vLLM
+# Inspect, compose, publish & seal detached ML-DSA-87 ledger checkpoints
+python starbody_cli.py inspect policy.starbody --public-key ./keys/starbody_hybrid_pub.json --require-signature --policy hybrid-cnsa-2.0
+python starbody_cli.py compose --cartridges a.starbody b.starbody --output composed.starbody --signing-key ./keys/starbody_mldsa87.pem --signing-profile cnsa-2.0
+python starbody_cli.py ledger seal --ledger ledger_smp_v1.json --signing-key ./keys/starbody_mldsa87.seed --output ./ledger.checkpoint.json
+python starbody_cli.py ledger verify --ledger ledger_smp_v1.json --checkpoint ./ledger.checkpoint.json --public-key ./keys/starbody_mldsa87.pub.pem
+
+# Assimilate into native weights / PEFT LoRA, or serve OpenAI-compatible SSE proxy
 python starbody_cli.py assimilate --model HuggingFaceTB/SmolLM2-135M --cartridge composed.starbody --mode lora_export --output-dir ./peft_steer --dtype bfloat16 --local-only
-
-# Serve OpenAI-compatible multi-tenant proxy with true SSE streaming, Bearer auth & Prometheus /metrics
-python starbody_cli.py serve \
-  --model HuggingFaceTB/SmolLM2-135M \
-  --dtype bfloat16 \
-  --cartridge policy=composed.starbody \
-  --api-key "$STARBODY_API_KEY" \
-  --host 0.0.0.0 --port 8080
+python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16 --cartridge policy=composed.starbody --public-key ./keys/starbody_mldsa87.pub.pem --require-signature --policy cnsa-2.0 --api-key "$STARBODY_API_KEY" --host 0.0.0.0 --port 8080
 
 # Or build & run via non-root Dockerfile
-docker build -t starbody-core:3.6.0 .
-docker run --rm -p 8080:8080 -e STARBODY_API_KEY="secret" starbody-core:3.6.0
+docker build -t starbody-core:5.3.0 .
+docker run --rm -p 8080:8080 -e STARBODY_API_KEY="secret" starbody-core:5.3.0
+```
+
+---
+
+## Repository Structure
+
+```text
+starbody-core/
+├── starbody/            # SDK, FIPS 204 PQC crypto, v2 cartridges, controllers, assimilate, serve
+├── tests/               # Offline pytest suite (PQC, pre-registration ledger, kernels, proxy, swarm)
+├── experiments/         # Pre-registered Colab / RTX 3050 scripts (colab_v37 through colab_v53)
+├── paper/               # LaTeX sources & compiled SMP v5.3 Technical Report (PDF)
+├── figures/             # Publication figures (Studies 1–3 & C–L)
+├── ledger_smp_v1.json   # Unbroken 85-entry SHA-256/SHA-384 experimental audit ledger
+├── smp_core.py          # Core instrumentation, Hopfield/Interactome ODEs & pre-registration policy
+├── starbody_cli.py      # Unified CLI (gate, keygen, ledger, inspect, compose, assimilate, migrate, serve)
+└── starbody_sdk.py      # Hook context manager (`starbody.certify`) & WebSocket telemetry streamer
 ```
 
 ---
 
 ## Security & Citation
 
-- **Security Model:** See [SECURITY.md](SECURITY.md) for archive verification guarantees, Ed25519 signature enforcement, Bearer auth, and PII-safe hashed audit logging.
+- **Security Model:** See [SECURITY.md](SECURITY.md) for FIPS 204 `ML-DSA-87`/`65` + `SHA-384`, pinned-key signature enforcement, 32-byte seed-only secrets, domain separation, Bearer auth, and PII-safe hashed audit logging.
+- **Ledger Head (`#85`):** `1777edbbe15af7155f960b8a4560d856c0ed2a3a77e9fe5c9e51a5173cec5d5f` (`85` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json)).
+- **Technical Report:** [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf).
 - **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
 
 ```bibtex
 @software{castro2026starbody,
   author = {Castro, C{\'e}sar},
-  title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Varied Controllers, Endogenous Assimilation, and Signed Cartridges},
+  title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {3.9.0},
+  version = {5.3.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

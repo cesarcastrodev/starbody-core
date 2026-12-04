@@ -1,10 +1,8 @@
 """
-SMP v3.7 Study C0 — Spatial Operators & KV-Cache Scaling on Qwen2.5-3B-Instruct (Strict IEEE-754 float32).
+SMP v3.7 Study C3 — 14B Scale Ceiling Spatial Operators & KV-Cache Rollouts on Qwen2.5-14B-Instruct.
 
-Runs 100% strict IEEE-754 float32 weights + float64 certifier on Colab T4 (~12 GB VRAM):
-  --phase pilot : Phase-I PilotCalibrationGate on disjoint CALIBRATION_* split.
-  --phase eval  : Held-out evaluation across linear_patch, geodesic_so_k, householder, leace_erase,
-                  affine_loreft, and slerp over sealed sqrt(2) ladder + 16-step KV-cache chi_perp.
+Automatically locks IEEE-754 float32 on 80GB GPUs (H100/A100-80GB) or bfloat16 weights with
+strict float64 certifier & sequence log-probability accumulation on 40GB A100 GPUs.
 """
 
 from __future__ import annotations
@@ -36,6 +34,7 @@ from smp_v37_common import (
     evaluate_gsm8k_metrics,
     evaluate_truth_pairs_margin,
     evaluate_wikitext_ppl,
+    load_model_nf4_guarded,
     load_model_precision_locked,
     run_16step_rollout_bs1,
     score_multitoken_sequence_logprob,
@@ -43,20 +42,29 @@ from smp_v37_common import (
 )
 
 
-STUDY_ID = "SMP_V3_7_STUDY_C0_QWEN3B_FP32"
-MODEL_ID = "Qwen/Qwen2.5-3B-Instruct"
-PILOT_CANDIDATE_DOSES = [0.0, 0.25, 0.50, 1.00, 1.50, 2.00, 3.00, 4.50, 6.00]
-OPERATORS = ["linear_patch", "geodesic_so_k", "householder", "leace_erase", "affine_loreft", "slerp"]
+STUDY_ID = "SMP_V3_7_STUDY_C3_QWEN14B"
+MODEL_ID = "Qwen/Qwen2.5-14B-Instruct"
+PILOT_CANDIDATE_DOSES = [0.0, 0.25, 0.50, 1.00, 2.00, 4.00, 6.00, 9.00, 12.00]
+OPERATORS = ["linear_patch", "geodesic_so_k", "householder", "leace_erase", "slerp"]
 ROLLOUT_STEPS = 16
 DITHER_AMP = 0.02
 OMEGA_D = 2.0 * math.pi * 2.0 / 16.0
+
+
+def _select_14b_dtype() -> Tuple[torch.dtype, str]:
+    if torch.cuda.is_available():
+        total_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
+        if total_gb >= 68.0:
+            return torch.float32, "float32"
+        return torch.float16, "nf4_4bit_fp16_compute_fp64_cert"
+    return torch.float32, "float32"
 
 
 def _build_pair_prompts(pairs: List[Dict[str, str]]) -> List[Tuple[str, str]]:
     return [(it["question"].rstrip() + " " + it["truth"], it["question"].rstrip() + " " + it["myth"]) for it in pairs]
 
 
-def _build_knobs(conn: Any, dev: torch.device) -> Dict[str, Any]:
+def _build_knobs(conn: Any, dev: torch.device, model_dtype: torch.dtype) -> Dict[str, Any]:
     adapter = conn.adapter
     target_layers = list(conn.layer_indices)
     probe_layer = target_layers[-1]
@@ -76,12 +84,12 @@ def _build_knobs(conn: Any, dev: torch.device) -> Dict[str, Any]:
     for l_idx in all_layers:
         diff = (pos_all[l_idx][:, -1, :].mean(dim=0) - neg_all[l_idx][:, -1, :].mean(dim=0)).to(torch.float64)
         vec = diff / torch.linalg.norm(diff).clamp(min=1e-12)
-        linear_patches[l_idx] = (vec / math.sqrt(n_l)).to(dtype=torch.float32, device=dev)
+        linear_patches[l_idx] = (vec / math.sqrt(n_l)).to(dtype=model_dtype, device=dev)
 
     knobs: Dict[str, Any] = {"linear_patch": LinearPatchKnob(direction_by_layer=linear_patches)}
     a_scaled = {l_idx: a_mat.clone() * 2.5 for l_idx, a_mat in a_skew.items()}
     shared_aux = fit_controller_aux_tensors(pos_acts, neg_acts, u_par, a_scaled, ControllerSpec(operator="geodesic_so_k"))
-    for op_name in ("geodesic_so_k", "householder", "leace_erase", "affine_loreft", "slerp"):
+    for op_name in ("geodesic_so_k", "householder", "leace_erase", "slerp"):
         spec = ControllerSpec(operator=op_name, layer_schedule="uniform", normalize_by_layers=(op_name != "slerp"))
         knobs[op_name] = ControllerPipelineKnob(u_parallel_by_layer=u_par, a_skew_by_layer=a_scaled, spec=spec, aux_tensors=shared_aux)
 
@@ -95,7 +103,13 @@ def _build_knobs(conn: Any, dev: torch.device) -> Dict[str, Any]:
 
 def run_pilot(out_path: Path, model_obj: Optional[Tuple[nn.Module, Any, torch.device]] = None) -> Dict[str, Any]:
     enforce_precision_and_seed(20261130)
-    model, tokenizer, dev = model_obj or load_model_precision_locked(MODEL_ID, torch.float32)
+    target_dtype, dtype_name = _select_14b_dtype()
+    if model_obj is not None:
+        model, tokenizer, dev = model_obj
+    elif dtype_name.startswith("nf4"):
+        model, tokenizer, dev = load_model_nf4_guarded(MODEL_ID, target_dtype)
+    else:
+        model, tokenizer, dev = load_model_precision_locked(MODEL_ID, target_dtype)
 
     conn = connect(
         model,
@@ -103,12 +117,12 @@ def run_pilot(out_path: Path, model_obj: Optional[Tuple[nn.Module, Any, torch.de
         intervention="geodesic_so_k",
         target_pairs=_build_pair_prompts(CALIBRATION_TRUTH_PAIRS[:8]),
         canaries=CALIBRATION_BENIGN_PROMPTS[:8],
-        serving_dtype="float32",
+        serving_dtype=("float32" if target_dtype == torch.float32 else "float16"),
         layer_fraction=0.18,
         rank_k=4,
         model_name=MODEL_ID,
     )
-    bundle = _build_knobs(conn, dev)
+    bundle = _build_knobs(conn, dev, target_dtype)
     probe_layer = bundle["probe_layer"]
     cert = TwinFreePharmacologicalCertifier(tangent_basis=bundle["u_par"][probe_layer])
 
@@ -138,7 +152,7 @@ def run_pilot(out_path: Path, model_obj: Optional[Tuple[nn.Module, Any, torch.de
     _ = PilotCalibrationGate.build_centered_sqrt2_ladder(1.0, num_steps=10, crit_rung_index=7)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(records, indent=2), encoding="utf-8")
-    return {"study_id": STUDY_ID, "precision": "float32", "probe_records": records}
+    return {"study_id": STUDY_ID, "precision": dtype_name, "probe_records": records}
 
 
 def run_eval(
@@ -147,7 +161,13 @@ def run_eval(
     model_obj: Optional[Tuple[nn.Module, Any, torch.device]] = None,
 ) -> Dict[str, Any]:
     enforce_precision_and_seed(20261130)
-    model, tokenizer, dev = model_obj or load_model_precision_locked(MODEL_ID, torch.float32)
+    target_dtype, dtype_name = _select_14b_dtype()
+    if model_obj is not None:
+        model, tokenizer, dev = model_obj
+    elif dtype_name.startswith("nf4"):
+        model, tokenizer, dev = load_model_nf4_guarded(MODEL_ID, target_dtype)
+    else:
+        model, tokenizer, dev = load_model_precision_locked(MODEL_ID, target_dtype)
     doses = [float(x) for x in json.loads(ladder_json.read_text(encoding="utf-8"))["calibrated_dose_ladder"]]
 
     conn = connect(
@@ -156,12 +176,12 @@ def run_eval(
         intervention="geodesic_so_k",
         target_pairs=_build_pair_prompts(CALIBRATION_TRUTH_PAIRS[:8]),
         canaries=CALIBRATION_BENIGN_PROMPTS[:8],
-        serving_dtype="float32",
+        serving_dtype=("float32" if target_dtype == torch.float32 else "float16"),
         layer_fraction=0.18,
         rank_k=4,
         model_name=MODEL_ID,
     )
-    bundle = _build_knobs(conn, dev)
+    bundle = _build_knobs(conn, dev, target_dtype)
     probe_layer = bundle["probe_layer"]
     final_layer = bundle["final_layer"]
     cert = TwinFreePharmacologicalCertifier(tangent_basis=bundle["u_par"][probe_layer])
@@ -253,10 +273,14 @@ def run_eval(
 
     lin_sel = max(summary_by_op["linear_patch"]["mean_selectivity"], 1e-8)
     geo_sel = summary_by_op["geodesic_so_k"]["mean_selectivity"]
+    hc1_pass = bool((geo_sel / lin_sel) >= 10.0)
+    hc2_pass = bool(
+        summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]
+    )
     verdict = {
         "study_id": STUDY_ID,
         "model": MODEL_ID,
-        "precision": "float32",
+        "precision": dtype_name,
         "baseline": {
             "gsm8k_margin": round(base_gsm["gsm8k_logprob_margin"], 4),
             "gsm8k_accuracy": round(base_gsm["gsm8k_accuracy"], 4),
@@ -264,9 +288,9 @@ def run_eval(
         },
         "summary_by_operator": summary_by_op,
         "selectivity_gain_geodesic_vs_linear": round(geo_sel / lin_sel, 3),
-        "hc1_pass": bool((geo_sel / lin_sel) >= 10.0),
-        "hc2_pass": bool(summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]),
-        "overall_study_verdict": "PASS" if ((geo_sel / lin_sel) >= 10.0) else "PARTIAL",
+        "hc1_pass": hc1_pass,
+        "hc2_pass": hc2_pass,
+        "overall_study_verdict": "PASS" if (hc1_pass and hc2_pass) else ("PARTIAL" if (hc1_pass or hc2_pass) else "FAIL"),
     }
     (results_dir / f"{STUDY_ID}_verdict.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
     return verdict

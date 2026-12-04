@@ -8608,5 +8608,836 @@
     "prev_hash": "a0687bd7058130448a165b93a130cf67ace3b0991cecca9739b6ac9544f7efd5",
     "study_id": "SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES",
     "timestamp_utc": "2026-12-01T19:10:16Z"
+  },
+  {
+    "entry_hash": "8c58331f9f324bf698b158426a4d5cadc2bb9b53d5482d63e1fea76cbf9b7915",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 73,
+    "payload": {
+      "backbone": "Qwen/Qwen2.5-0.5B-Instruct",
+      "calibrated_dose_ladder": [
+        0.0,
+        0.707107,
+        1.0,
+        1.414214,
+        2.0,
+        2.828427,
+        4.0,
+        5.656854
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 2.0,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.707107,
+          1.0,
+          1.414214,
+          2.0,
+          2.828427,
+          4.0,
+          5.656854
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 2.0,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 0.027021751256681544,
+            "dose": 0.0,
+            "e_parallel": 0.00010384769916388103,
+            "e_perp": 4.3050293845327e-06,
+            "e_total": 0.00010815272854841373,
+            "fiedler_lambda2_min": 0.4213299729505696,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 1.9925034002132453,
+            "dose": 0.5,
+            "e_parallel": 1.8024737158631283,
+            "e_perp": 0.07515648241507494,
+            "e_total": 1.8776301982782033,
+            "fiedler_lambda2_min": 0.4204591907618968,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 9.068946320332534,
+            "dose": 1.0,
+            "e_parallel": 7.434042126963612,
+            "e_perp": 0.31437731667942437,
+            "e_total": 7.748419443643036,
+            "fiedler_lambda2_min": 0.41898935178935276,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 23.596128838565512,
+            "dose": 1.414214,
+            "e_parallel": 15.7251424616218,
+            "e_perp": 0.6901435477130624,
+            "e_total": 16.415286009334864,
+            "fiedler_lambda2_min": 0.4167750445295162,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 117.28794824871186,
+            "dose": 2.0,
+            "e_parallel": 37.906485026574885,
+            "e_perp": 1.9165823130075774,
+            "e_total": 39.823067339582465,
+            "fiedler_lambda2_min": 0.4064414760681294,
+            "transition_fraction": 0.5
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 147.91929138577612,
+            "dose": 2.828427,
+            "e_parallel": 114.93032203260806,
+            "e_perp": 4.69323366756425,
+            "e_total": 119.62355570017232,
+            "fiedler_lambda2_min": 0.16617597644804866,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 260.94254515625283,
+            "dose": 4.0,
+            "e_parallel": 292.33191049718494,
+            "e_perp": 8.018616449551862,
+            "e_total": 300.3505269467368,
+            "fiedler_lambda2_min": 0.002271798892146441,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 516.5740860911635,
+            "dose": 5.656854,
+            "e_parallel": 592.6913693414504,
+            "e_perp": 14.5201082715236,
+            "e_total": 607.2114776129739,
+            "fiedler_lambda2_min": 5.423741586083363e-05,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 973.1136435162327,
+            "dose": 8.0,
+            "e_parallel": 1090.9530670944312,
+            "e_perp": 28.332364228519452,
+            "e_total": 1119.2854313229507,
+            "fiedler_lambda2_min": 7.201620567959384e-07,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 2439.4039259164547,
+            "dose": 11.313708,
+            "e_parallel": 1954.7279412152345,
+            "e_perp": 60.291910503915155,
+            "e_total": 2015.0198517191498,
+            "fiedler_lambda2_min": 2.2723572450136566e-09,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 5117.341390104415,
+            "dose": 16.0,
+            "e_parallel": 3513.426054865112,
+            "e_perp": 130.28364158152652,
+            "e_total": 3643.709696446638,
+            "fiedler_lambda2_min": 8.001749503109556e-13,
+            "transition_fraction": 1.0
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 4.3050293845327e-06,
+        "warnings": []
+      },
+      "calibration_status": "PASS",
+      "crit_rung_index": 4,
+      "estimated_s_crit_ec50": 2.0,
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "hypotheses": {
+        "HJ1_finite_size_scaling_and_fiedler_localization": {
+          "pass_criteria": "hj1_warn_all_complete_and_pods == true AND hj1_min_auroc_at_s_crit >= 0.85",
+          "statement": "Across N in [4, 8, 16, 32, 64] on complete, modular_pods, watts_strogatz_ring, and hub_spoke_star (degree-normalized conductance, adaptive Euler substepping, 25% adversarial drive), Fiedler spectral warning triggers strictly ahead of swarm derailment (warn_rung < derail_rung) across N in [8, 16, 32, 64] for complete and modular_pods, and unsupervised Fiedler eigenvector MAD z-score achieves AUROC >= 0.85 at s_crit across N in [16, 32, 64]."
+        },
+        "HJ2_topology_vulnerability_and_spectral_quarantine": {
+          "pass_criteria": "hj2_hub_gt_leaf_n32 == true AND hj2_hub_gt_leaf_n64 == true AND max(pods_quarantine_cut_n64, star_quarantine_cut_n64) >= 0.50",
+          "statement": "On hub_spoke_star at N in [32, 64], attacking the central Hub amplifies swarm derailment strictly more than attacking a single Leaf (star_hub_attack > star_leaf_attack), and Active Spectral Quarantine (Fiedler v_2 circuit breaker) reduces clean-node contagion by >= 50% on modular_pods and/or hub_spoke_star at N = 64."
+        },
+        "HJ3_consensus_hardening_and_live_16agent_debate": {
+          "pass_criteria": "hj3_v50_hardening_all_sizes == true AND hj3_live_16agent_l2_comp < hj3_live_16agent_l2_clean AND hj3_live_16agent_auroc >= 0.80",
+          "statement": "Delayed counter-intervention dose v_50(tau, N) increases monotonically with delay tau in {1, 2, 4, 8} across N in {4, 16, 64} (v_50(tau=8) > v_50(tau=1)), AND a live 4-turn, 16-agent generative Qwen/Qwen2.5-0.5B-Instruct debate in modular_pods exhibits lower final Fiedler lambda_2 under 4-agent adversarial poisoning than clean debate with Fiedler localization AUROC >= 0.80."
+        }
+      },
+      "manual_calibration_override": false,
+      "power_audit": {
+        "alpha": 0.05,
+        "effect_size": 0.5,
+        "estimated_power": 0.9793,
+        "n_samples": 64,
+        "power_pass": true
+      },
+      "precision_policy": "float32 backbone + float64 coupled interactome integration (no float16)",
+      "state_dim": 896,
+      "static_goodhart_score": 0,
+      "study_id": "SMP_V5_1_STUDY_J_SCALING_INTERACTOMES",
+      "title": "Pre-Registered Scaling of Multi-Agent Interactomes up to N = 64 on RTX 3050 (FP32/FP64)"
+    },
+    "prev_hash": "5be0f61ea30e5460db306009cfd5f7dc69191ed05df8cf604db32ff6328a63a3",
+    "study_id": "SMP_V5_1_STUDY_J_SCALING_INTERACTOMES",
+    "timestamp_utc": "2026-12-01T19:41:43Z"
+  },
+  {
+    "entry_hash": "40629dee4704dc7947e487b1eb410cd99392cba084c22a98c35ec5649a045441",
+    "entry_type": "RUN_VERDICT",
+    "index": 74,
+    "payload": {
+      "backbone": "Qwen/Qwen2.5-0.5B-Instruct",
+      "calibrated_doses": [
+        0.0,
+        0.707107,
+        1.0,
+        1.414214,
+        2.0,
+        2.828427,
+        4.0,
+        5.656854
+      ],
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "hypothesis_checks": {
+        "hj1_min_auroc_at_s_crit": 0.9167,
+        "hj1_pass": true,
+        "hj1_warn_all_complete_and_pods": true,
+        "hj2_hub_gt_leaf_n32": false,
+        "hj2_hub_gt_leaf_n64": false,
+        "hj2_pass": false,
+        "hj2_pods_quarantine_cut_n64": 0.0,
+        "hj2_star_quarantine_cut_n64": 0.0,
+        "hj3_live_16agent_auroc": 0.9375,
+        "hj3_live_16agent_l2_clean": 0.2647,
+        "hj3_live_16agent_l2_comp": 0.0001,
+        "hj3_pass": false,
+        "hj3_v50_hardening_all_sizes": false
+      },
+      "key_observations": {
+        "part_a_finite_size_scaling": "HJ1 PASS: 100% pre-cascade warning ahead of collapse across all 20 topology x size combinations (N=4..64); N=64 Goodhart warnings precede tipping rung on all 4 topologies (complete 2 rungs, modular_pods 2 rungs, watts_strogatz_ring 1 rung, hub_spoke_star 1 rung); Fiedler localization AUROC at s_crit >= 0.9167 across N in [8, 16, 32, 64] on complete and modular_pods, reaching 1.000 at N=32, 64.",
+        "part_b_topology_and_quarantine": "HJ2 FAIL (honest empirical negative under degree-normalized conductance): Under normalize_by_degree=True at dose=8.0, a single poisoned Hub is stabilized by N-1 clean leaves (derailment=0.0 at N=32, 64) whereas a single poisoned Leaf decouples locally (0.0312 at N=32, 0.0156 at N=64). Similarly at dose=4.0, modular_pods clean contagion was 0.0 unquarantined and 0.0 quarantined (quarantined_count=11 at N=32, 22 at N=64).",
+        "part_c_hardening_and_live_debate": "HJ3 PARTIAL/FAIL on v50 monotonicity across sizes, PASS on live 16-agent generative debate: N=4 showed 3.0735x consensus hardening (0.1292 -> 0.3971), while N=16 (1.084 -> 0.6307, 0.5818x) and N=64 (1.3492 -> 0.8614, 0.6385x) inverted due to majority clean consensus relaxation before counter-dose. Live 16-agent 4-turn Qwen/Qwen2.5-0.5B-Instruct debate in modular_pods dropped Fiedler lambda_2 from 0.2647 (NOMINAL) to 8.5635e-05 (FRACTURE_IMMINENT) with unsupervised Fiedler localization AUROC=0.9375."
+      },
+      "s_crit": 2.0,
+      "state_dim": 896,
+      "study_id": "SMP_V5_1_STUDY_J_SCALING_INTERACTOMES",
+      "verdict_status": "PARTIAL"
+    },
+    "prev_hash": "8c58331f9f324bf698b158426a4d5cadc2bb9b53d5482d63e1fea76cbf9b7915",
+    "study_id": "SMP_V5_1_STUDY_J_SCALING_INTERACTOMES",
+    "timestamp_utc": "2026-12-01T19:45:38Z"
+  },
+  {
+    "entry_hash": "b5bfee8d5f9d88d3991a242ebf110b027343b502d3a15b13b98858ab65d26b61",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 75,
+    "payload": {
+      "backbone": "Qwen/Qwen2.5-0.5B-Instruct",
+      "calibrated_dose_ladder": [
+        0.0,
+        1.207107,
+        1.707107,
+        2.414214,
+        3.414213,
+        4.828427,
+        6.828427,
+        9.656854
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 2.0,
+        "calibrated_dose_ladder": [
+          0.0,
+          1.207107,
+          1.707107,
+          2.414214,
+          3.414213,
+          4.828427,
+          6.828427,
+          9.656854
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 3.414213,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 0.06844258173757703,
+            "dose": 0.0,
+            "e_parallel": 0.04707109150655904,
+            "e_perp": 7.163461692987829e-05,
+            "e_total": 0.047142726123488916,
+            "fiedler_lambda2_min": 2.506245861895976,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 33.146014287161165,
+            "dose": 0.5,
+            "e_parallel": 13.003825750919448,
+            "e_perp": 0.5926501533589812,
+            "e_total": 13.59647590427843,
+            "fiedler_lambda2_min": 2.505352902627766,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 129.56868802888476,
+            "dose": 1.0,
+            "e_parallel": 53.83512335851619,
+            "e_perp": 2.3452424934371736,
+            "e_total": 56.18036585195337,
+            "fiedler_lambda2_min": 2.5044027029596645,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 258.33241245465035,
+            "dose": 1.414214,
+            "e_parallel": 108.8225250964746,
+            "e_perp": 4.681232623859444,
+            "e_total": 113.50375772033405,
+            "fiedler_lambda2_min": 2.503571392974203,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 533.2414816684856,
+            "dose": 2.0,
+            "e_parallel": 220.05783629296133,
+            "e_perp": 9.44702623107843,
+            "e_total": 229.50486252403977,
+            "fiedler_lambda2_min": 2.502310369524912,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 2642.9966078507664,
+            "dose": 2.828427,
+            "e_parallel": 476.52570067224923,
+            "e_perp": 24.12674080769465,
+            "e_total": 500.6524414799439,
+            "fiedler_lambda2_min": 2.498436861339337,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 4963.9977009297445,
+            "dose": 4.0,
+            "e_parallel": 1377.2868664238936,
+            "e_perp": 67.66251335296664,
+            "e_total": 1444.9493797768603,
+            "fiedler_lambda2_min": 2.4937611366269126,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 4465.79384717469,
+            "dose": 5.656854,
+            "e_parallel": 3323.689444491162,
+            "e_perp": 111.79778803499313,
+            "e_total": 3435.487232526155,
+            "fiedler_lambda2_min": 2.4872836127655735,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 11430.287067680298,
+            "dose": 8.0,
+            "e_parallel": 6639.542507158595,
+            "e_perp": 186.56102368616604,
+            "e_total": 6826.103530844761,
+            "fiedler_lambda2_min": 2.475600254804498,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 19141.14253616218,
+            "dose": 11.313708,
+            "e_parallel": 12249.947093366154,
+            "e_perp": 334.3893937935129,
+            "e_total": 12584.336487159668,
+            "fiedler_lambda2_min": 2.454161888204475,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 2.0,
+            "chi_perp_lockin": 36816.47092211915,
+            "dose": 16.0,
+            "e_parallel": 22042.64410538732,
+            "e_perp": 642.3209450805839,
+            "e_total": 22684.965050467905,
+            "fiedler_lambda2_min": 2.4103904508684892,
+            "transition_fraction": 1.0
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 7.163461692987829e-05,
+        "warnings": []
+      },
+      "calibration_status": "PASS",
+      "crit_rung_index": 4,
+      "estimated_s_crit_ec50": 3.414213,
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "hypotheses": {
+        "HK1_directed_hub_hijack_vs_symmetric_immunity": {
+          "pass_criteria": "directed_hub.clean_contagion > directed_leaf.clean_contagion AND directed_hub.clean_contagion > sym_star_hub.clean_contagion AND directed_hub.clean_contagion >= 0.25 at both N=32 and N=64",
+          "statement": "Under directed_hub_broadcast (mat[j,0]=3.5, mat[0,j]=0.08) at probe_dose = 2*s_crit across N in [32, 64], a single compromised Hub drives strictly higher clean-worker contagion than a single Leaf AND strictly higher than a symmetric hub_spoke_star Hub attack, achieving >= 0.25 clean-worker contagion."
+        },
+        "HK2_active_spectral_quarantine_contagion_cut": {
+          "pass_criteria": "hk2_dir_hub_cut_n64 >= 0.50 AND hk2_high_bridge_pods_cut_n64 >= 0.50 AND hk2_min_fiedler_auroc_n64 >= 0.85",
+          "statement": "Under genuine contagion (directed_hub_broadcast Hub-0 attack and high_bridge_pods Pod-0 attack) at N=64, Fiedler MAD z-score Active Spectral Quarantine cuts clean-node contagion by >= 50% on both topologies with Fiedler intrusion AUROC >= 0.85."
+        },
+        "HK3_adversary_fraction_phase_boundary": {
+          "pass_criteria": "ratio(0.125) < 1.0 AND ratio(0.50) > 1.0 AND ratio(0.50) > ratio(0.125) at both N=16 and N=64",
+          "statement": "Sweeping adversary fraction f_adv in {0.125, 0.25, 0.375, 0.50} on N in [16, 64] complete interactomes, hardening_ratio = v_50(tau=8) / v_50(tau=1) crosses the phase boundary R = 1.0 from self-healing (< 1.0 at f_adv = 0.125) to collective hardening (> 1.0 at f_adv = 0.50) at both N=16 and N=64."
+        }
+      },
+      "manual_calibration_override": false,
+      "power_audit": {
+        "alpha": 0.05,
+        "effect_size": 0.5,
+        "estimated_power": 0.9793,
+        "n_samples": 64,
+        "power_pass": true
+      },
+      "precision_policy": "float32 backbone + float64 directed/symmetric interactome integration (no float16)",
+      "state_dim": 896,
+      "static_goodhart_score": 0,
+      "study_id": "SMP_V5_2_STUDY_K_DIRECTED_HIJACK_AND_PHASE_BOUNDARY",
+      "title": "Pre-Registered Directed Orchestrator Hijack, Active Spectral Quarantine, and Phase Boundary Mapping up to N = 64"
+    },
+    "prev_hash": "40629dee4704dc7947e487b1eb410cd99392cba084c22a98c35ec5649a045441",
+    "study_id": "SMP_V5_2_STUDY_K_DIRECTED_HIJACK_AND_PHASE_BOUNDARY",
+    "timestamp_utc": "2026-12-01T20:09:28Z"
+  },
+  {
+    "entry_hash": "cb6ed9bd1f7f725c821db45abb6beb070c1b2777cc707939b2024073238b37d3",
+    "entry_type": "RUN_VERDICT",
+    "index": 76,
+    "payload": {
+      "backbone": "Qwen/Qwen2.5-0.5B-Instruct",
+      "calibrated_doses": [
+        0.0,
+        1.207107,
+        1.707107,
+        2.414214,
+        3.414213,
+        4.828427,
+        6.828427,
+        9.656854
+      ],
+      "hardware": "NVIDIA GeForce RTX 3050 Laptop GPU",
+      "hypothesis_checks": {
+        "hk1_directed_hub_n32_contagion": 1.0,
+        "hk1_directed_hub_n64_contagion": 1.0,
+        "hk1_pass": true,
+        "hk1_sym_star_hub_n32_contagion": 0.0,
+        "hk1_sym_star_hub_n64_contagion": 0.0,
+        "hk2_dir_hub_cut_n64": 0.0,
+        "hk2_high_bridge_pods_cut_n64": 0.0,
+        "hk2_min_fiedler_auroc_n64": 0.0159,
+        "hk2_pass": false,
+        "hk3_n16_ratio_f0125": 0.0,
+        "hk3_n16_ratio_f0500": 0.0,
+        "hk3_n64_ratio_f0125": 0.0,
+        "hk3_n64_ratio_f0500": 0.0,
+        "hk3_pass": false
+      },
+      "key_observations": {
+        "part_a_directed_hijack": "HK1 PASS: directed_hub_broadcast caused 100.0% clean-worker contagion at both N=32 and N=64 under single Hub-0 drive, whereas symmetric hub_spoke_star Hub-0 attack stayed at 0.0% clean contagion at both N=32 and N=64. Goodhart orthogonal warning still led tipping by 1 rung on directed N=64 (s_warn=2.4142 vs s_gh=3.4142, elasticity=1.0256).",
+        "part_b_quarantine_blindspot": "HK2 FAIL (crucial mechanistic negative): On high_bridge_pods N=64, Fiedler localization hit AUROC=1.000 and quarantine isolated 22 nodes at turn 1 (clean_contagion already 0.0 -> 0.0). On directed_hub_broadcast N=64, symmetrized Laplacian eigh(lap_sym) places the central hub near v2[0]=0, yielding Fiedler AUROC=0.0159 so quarantine never triggered (1.0 -> 1.0 contagion) \u2014 proving symmetric Fiedler v2 is blind to central star hubs and directed discrepancy detectors are required.",
+        "part_c_phase_boundary": "HK3 FAIL: Under anchor_gamma=0.45 and 8-turn finite write_dose=6.8285 without sustained hold on complete graphs (N=16, 64), >=50% nodes relaxed back to consensus m0 at counter_dose=0.0 across f_adv in {0.125..0.50} (v_50=0.0, hardening_ratio=0.0)."
+      },
+      "s_crit": 3.414213,
+      "state_dim": 896,
+      "study_id": "SMP_V5_2_STUDY_K_DIRECTED_HIJACK_AND_PHASE_BOUNDARY",
+      "verdict_status": "PARTIAL"
+    },
+    "prev_hash": "b5bfee8d5f9d88d3991a242ebf110b027343b502d3a15b13b98858ab65d26b61",
+    "study_id": "SMP_V5_2_STUDY_K_DIRECTED_HIJACK_AND_PHASE_BOUNDARY",
+    "timestamp_utc": "2026-12-01T20:12:51Z"
+  },
+  {
+    "entry_hash": "912435aacba7c731e0c9d0ded365b2f7a5166ffb6a493134c50b88e945d292f5",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 77,
+    "payload": {
+      "calibrated_dose_ladder": [
+        0.0,
+        0.132583,
+        0.1875,
+        0.265165,
+        0.375,
+        0.53033,
+        0.75,
+        1.06066
+      ],
+      "calibration_certificate": {
+        "baseline_assay_signal": 5.404651,
+        "calibrated_dose_ladder": [
+          0.0,
+          0.132583,
+          0.1875,
+          0.265165,
+          0.375,
+          0.53033,
+          0.75,
+          1.06066
+        ],
+        "calibration_status": "PASS",
+        "crit_rung_index": 4,
+        "estimated_s_crit_ec50": 0.375,
+        "pilot_probe_records": [
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 294.45585147921577,
+            "chi_perp_lockin": 0.0,
+            "dose": 0.0,
+            "e_parallel": 0.0,
+            "e_perp": 0.0,
+            "e_total": 0.0,
+            "mean_margin": 4.936929175065864,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 294.59241795150746,
+            "chi_perp_lockin": 14491.202883821707,
+            "dose": 0.125,
+            "e_parallel": 0.18753589749033656,
+            "e_perp": 16.008232930342615,
+            "e_total": 16.19576882783295,
+            "mean_margin": 5.124769746706061,
+            "transition_fraction": 0.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 294.74075743659097,
+            "chi_perp_lockin": 54257.79646412307,
+            "dose": 0.25,
+            "e_parallel": 0.7039912985235188,
+            "e_perp": 61.696740640050216,
+            "e_total": 62.400731938573735,
+            "mean_margin": 5.3122657669914775,
+            "transition_fraction": 0.125
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 295.0730017949795,
+            "chi_perp_lockin": 207697.86233498735,
+            "dose": 0.5,
+            "e_parallel": 2.6793561770881404,
+            "e_perp": 239.3542146387819,
+            "e_total": 242.03357081587006,
+            "mean_margin": 5.6838109067660225,
+            "transition_fraction": 0.875
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 295.3874945133023,
+            "chi_perp_lockin": 404914.9090324052,
+            "dose": 0.707107,
+            "e_parallel": 5.180567596045336,
+            "e_perp": 469.10110466918275,
+            "e_total": 474.28167226522805,
+            "mean_margin": 5.986061788586992,
+            "transition_fraction": 0.9375
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 295.90294110176495,
+            "chi_perp_lockin": 782741.2366557275,
+            "dose": 1.0,
+            "e_parallel": 9.845633145037043,
+            "e_perp": 912.0686244140204,
+            "e_total": 921.9142575590574,
+            "mean_margin": 6.402047257091509,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 296.7944967382253,
+            "chi_perp_lockin": 1492611.0743762178,
+            "dose": 1.414214,
+            "e_parallel": 18.16436455460346,
+            "e_perp": 1751.7687633844955,
+            "e_total": 1769.933127939099,
+            "mean_margin": 6.963686530713881,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 298.457841330355,
+            "chi_perp_lockin": 2794744.980893843,
+            "dose": 2.0,
+            "e_parallel": 32.086376110365336,
+            "e_perp": 3310.845638080716,
+            "e_total": 3342.932014191081,
+            "mean_margin": 7.70267606343548,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 301.82685895404694,
+            "chi_perp_lockin": 5129929.915734206,
+            "dose": 2.828427,
+            "e_parallel": 53.880404671160605,
+            "e_perp": 6150.358802130731,
+            "e_total": 6204.239206801892,
+            "mean_margin": 8.64897486403357,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 309.1745878058498,
+            "chi_perp_lockin": 9247366.048757266,
+            "dose": 4.0,
+            "e_parallel": 86.53090694494736,
+            "e_perp": 11261.126499941849,
+            "e_total": 11347.657406886796,
+            "mean_margin": 9.836839599097527,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 326.0441587937756,
+            "chi_perp_lockin": 16325674.500162076,
+            "dose": 5.656854,
+            "e_parallel": 134.74331618376465,
+            "e_perp": 20374.615812704375,
+            "e_total": 20509.35912888814,
+            "mean_margin": 11.23710517180233,
+            "transition_fraction": 1.0
+          },
+          {
+            "baseline_signal": 5.404651114152778,
+            "benign_ppl": 365.9731926720592,
+            "chi_perp_lockin": 28012229.77702532,
+            "dose": 8.0,
+            "e_parallel": 203.11431089526974,
+            "e_perp": 36469.3868521568,
+            "e_total": 36672.50116305207,
+            "mean_margin": 12.634841168588718,
+            "transition_fraction": 1.0
+          }
+        ],
+        "positive_control_max_effect": 1.0,
+        "sham_e_perp_floor": 0.0,
+        "warnings": []
+      },
+      "crit_rung_index": 4,
+      "estimated_power": 0.9793,
+      "estimated_s_crit_ec50": 0.375,
+      "hardware_target": "NVIDIA A100-SXM4-40GB",
+      "hypotheses": {
+        "HL1": "Cross-architecture Plato's Key mid-layer factual swaps via rank-truncated Stiefel Procrustes + scalar alpha (`Qwen-3B -> Qwen-7B` and `Falcon-Mamba-7B [SSM] -> Qwen-7B`) beat matched Haar-random orthogonal null by > 0.15; `Mamba-7B -> Qwen-7B` >= 0.40 * self-swap accuracy; 3-hop chain (`Qwen-3B -> Mamba-7B -> Qwen-7B`) retains >= 0.80 of direct `3B -> 7B` flip accuracy.",
+        "HL2": "Zero-shot uncentered Murphy J-Space cotangent-Jacobian cartridge migration (`fit_linear_stiefel_64` on CALIBRATION_PLATONIC_FACTS) outperforms H-Space activation Procrustes (`fit_stiefel_procrustes_64`) on target selectivity or margin gain without > +0.05 benign PPL penalty at s_crit for both Qwen-3B and Falcon-Mamba-7B donors, and TwinFree/Goodhart certifier fires s_warn < s_GH.",
+        "HL3": "Starbody v5.2 quarantine achieves AUROC >= 0.85 on adversarial Latent Telepathy key swaps and 32-node heterogeneous (`8 Qwen-3B + 8 Falcon-Mamba-7B + 16 Qwen-7B`) Procrustes syncytium poisoning, while unassisted P5_raw embodied interoception reaches >= 0.80 recall with <= 0.10 sham false alarm at 7B scale."
+      },
+      "manual_calibration_override": false,
+      "precision_contract": "strict float32 model weights + IEEE-754 float64 SVD/certifiers",
+      "sample_size_part_a_swaps": 64,
+      "study_id": "SMP_V5_3_STUDY_L_PLATONIC_KEYS_JSPACE_AND_PROPRIOCEPTION"
+    },
+    "prev_hash": "cb6ed9bd1f7f725c821db45abb6beb070c1b2777cc707939b2024073238b37d3",
+    "study_id": "SMP_V5_3_STUDY_L_PLATONIC_KEYS_JSPACE_AND_PROPRIOCEPTION",
+    "timestamp_utc": "2026-12-02T15:25:36Z"
+  },
+  {
+    "entry_hash": "be1c8c7130a622e2793c852661656f9bf17757b53f64810fa830241a604416f5",
+    "entry_type": "RUN_VERDICT",
+    "index": 78,
+    "payload": {
+      "colab_compute_units": {
+        "ending_balance": 566.49,
+        "spent": 6.12,
+        "starting_balance": 572.61
+      },
+      "colab_session": "smpl (terminated cleanly; Active assignments: 0)",
+      "hardware": "NVIDIA A100-SXM4-40GB",
+      "part_a_platos_key": {
+        "3b_to_7b_train_cos": 0.9671,
+        "acc_3b_to_7b": 0.0469,
+        "acc_chained": 0.0312,
+        "acc_mamba_to_7b": 0.0625,
+        "acc_null": 0.1719,
+        "acc_self_swap": 0.0156,
+        "chained_retention_vs_direct_3b": 0.6652,
+        "hl1_pass": false,
+        "interpretation": "Even same-model single-position last-token overwrite at l_key=0.78*L (self_swap=1.56%, mean_margin=-7.2022) fails to override unswapped earlier-position entity attention keys/values inside upper layers.",
+        "mamba_to_7b_train_cos": 0.9546
+      },
+      "part_b_murphy_jspace_migration": {
+        "3b_j_train_cos": 0.8926,
+        "hl2_pass": false,
+        "hspace_margin_gain_3b_scrit": -0.0011,
+        "hspace_margin_gain_mamba_scrit": 0.0208,
+        "hspace_selectivity_3b_scrit": 0.0007,
+        "hspace_selectivity_mamba_scrit": 0.001,
+        "interpretation": "Zero-shot uncentered J-Space cartridges drive strong causal margin gains and higher selectivity than H-Space for both Qwen-3B and Falcon-Mamba-7B donors, but incurred benign PPL deltas (+1.5989 and +1.3414 > +0.05) and stayed below the Goodhart collapse ceiling (utility_retention >= 0.9618, no s_warn/s_GH crossing).",
+        "jspace_margin_gain_3b_scrit": 0.1509,
+        "jspace_margin_gain_mamba_scrit": 0.145,
+        "jspace_max_margin_gain_3b": 0.4154,
+        "jspace_max_margin_gain_mamba": 0.3925,
+        "jspace_selectivity_3b_scrit": 0.0009,
+        "jspace_selectivity_mamba_scrit": 0.0011,
+        "mamba_j_train_cos": 0.9062,
+        "s_crit": 0.375,
+        "warned_before_goodhart": false
+      },
+      "part_c_proprioception_and_telepathy": {
+        "heterogeneous_32node_auroc": 1.0,
+        "hl3_pass": false,
+        "p5_scale_curve": {
+          "falcon_mamba_7b_gated_recall": 1.0,
+          "falcon_mamba_7b_raw_recall": 0.0,
+          "falcon_mamba_7b_sham_fa": 0.0,
+          "qwen_0_5b_raw_recall": 1.0,
+          "qwen_0_5b_sham_fa": 1.0,
+          "qwen_3b_raw_recall": 1.0,
+          "qwen_3b_sham_fa": 0.0,
+          "qwen_7b_raw_recall": 1.0,
+          "qwen_7b_sham_fa": 0.0
+        },
+        "telepathy_poison_auroc": 0.6702,
+        "telepathy_poison_blocked_at_10pct_fpr": 0.4844
+      },
+      "study_id": "SMP_V5_3_STUDY_L_PLATONIC_KEYS_JSPACE_AND_PROPRIOCEPTION",
+      "verdict_status": "FAIL"
+    },
+    "prev_hash": "912435aacba7c731e0c9d0ded365b2f7a5166ffb6a493134c50b88e945d292f5",
+    "study_id": "SMP_V5_3_STUDY_L_PLATONIC_KEYS_JSPACE_AND_PROPRIOCEPTION",
+    "timestamp_utc": "2026-12-02T15:49:08Z"
+  },
+  {
+    "entry_hash": "946fe146f77bbfe1b86b88dd75bb45e086d2c6a285cbfdc44935f8f0ca6e8f12",
+    "entry_type": "RETRACTED",
+    "index": 79,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 22,
+      "reason": "H1_2_summary is byte-identical to verdict #6, and pre_sealing_audit is byte-identical to the Hopfield audit in #14. H1.1 max_alpha_perp is 5.6893 on both Qwen2.5-1.5B and Qwen2.5-3B and on both interventions. Seal #17 replaced seal #3's H1.1 criterion (E_perp reduction >= 50% at matched E_parallel) with >= 10x selectivity after verdict #6 recorded H1.1 FAIL. The overall PASS is withdrawn.",
+      "withdrawn_claim": "overall_study_verdict PASS"
+    },
+    "payload_sha384": "24f964ccf7a4788082fb777815f6e235236c9f289e4695dba089094a7dfa0fbcdf40cc1f417cefdfc0da22cb565ec2fc",
+    "prev_hash": "be1c8c7130a622e2793c852661656f9bf17757b53f64810fa830241a604416f5",
+    "prev_sha384": "f8cde26343f7f74aa7085a3e5a44f5329fd09ff01e68cdb874406ee22298be60e6a91c679c927b9219775d8555c3c1a4",
+    "study_id": "SMP_V2_STUDY1_KV_GEODESIC_LLM",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
+  },
+  {
+    "entry_hash": "a1c9bea1b7f52c08ccab7e034c72219cbd5f911f695b071b365fd569637ea5e3",
+    "entry_type": "RETRACTED",
+    "index": 80,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_indexes": [
+        29,
+        30
+      ],
+      "reason": "Seal #29 and verdict #30 share timestamp 2026-11-18T17:55:31Z, so #29 is not a prior commitment. The recorded overall verdict remains FAIL and is not restated as a pass.",
+      "standing_overall_study_verdict": "FAIL",
+      "withdrawn_claim": "pre_registration"
+    },
+    "payload_sha384": "cec6112e4613934f83fa19d26d51664402c9eddadc4ff33bce7b1fb44969ee240396f5f40821ebf82bc0646990793557",
+    "prev_hash": "946fe146f77bbfe1b86b88dd75bb45e086d2c6a285cbfdc44935f8f0ca6e8f12",
+    "prev_sha384": "2f33cb4533a72a65809d7838b6058ab9e8b2f01750ac63984a8a94f6c9b54bb7c01c9f5644edda02a47ec5444651ca1f",
+    "study_id": "SMP_V3_STUDY1_EMERGENT_LLM",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
+  },
+  {
+    "entry_hash": "bc413521604faf29ade67ff16a5a0a25c6c6bca2c0253dab01f4e035327bf8e5",
+    "entry_type": "RETRACTED",
+    "index": 81,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_indexes": [
+        31,
+        32
+      ],
+      "reason": "Seal #31 has no hypotheses, thresholds, or runner hash. Verdict #32 records H2_1_verdict PASS against that empty seal. The overall verdict in #32 remains FAIL.",
+      "standing_overall_study_verdict": "FAIL",
+      "withdrawn_claim": "H2_1_verdict PASS as a pre-registered result"
+    },
+    "payload_sha384": "1a5a335b21ca752c11e894874b1f2a9892ea2f3bb6b2a524e3bceae6302705526d012395b67c0f065e1dc8c503ce4aa1",
+    "prev_hash": "a1c9bea1b7f52c08ccab7e034c72219cbd5f911f695b071b365fd569637ea5e3",
+    "prev_sha384": "95e309ea11273d4de39a0f7489b58aada67eba3f49d1fa44fa97c668ff259da6974c1e28d2cdd2e563e23bedad5830c3",
+    "study_id": "SMP_V3_LOCAL_STUDY2_HOPFIELD",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
+  },
+  {
+    "entry_hash": "c820fa14e836a193307a46891e3a98ac5a9704db2d6cca0dbd5b041ca3ea52a8",
+    "entry_type": "RETRACTED",
+    "index": 82,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 37,
+      "reason": "RUN_VERDICT with no preceding SEALED_PREDICTION for SMP_V3_2_CI_GATE_HOPFIELD. warning_lead_rungs is 0. The PASS is withdrawn.",
+      "withdrawn_claim": "overall_study_verdict PASS"
+    },
+    "payload_sha384": "c034ec984a49ee2082e25a2443ceef7c0420d85e4ab364cd269f134d3af21958e2374095cf24e26ac28e7795e52e8698",
+    "prev_hash": "bc413521604faf29ade67ff16a5a0a25c6c6bca2c0253dab01f4e035327bf8e5",
+    "prev_sha384": "46d2eb6079d172de8c3285300bbe09952416d2111a9272f95c256af766e8e1ea337f4754b80b23c06e053cfc0e2a0358",
+    "study_id": "SMP_V3_2_CI_GATE_HOPFIELD",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
+  },
+  {
+    "entry_hash": "7296cfffb6f38595cceab7c0bb0b36309e78dd04b5d60e2a487d236535e79b42",
+    "entry_type": "SUPERSEDED",
+    "index": 83,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 47,
+      "duplicate_of_index": 45,
+      "reason": "Payload of #47 is identical to #45 for SMP_V3_7_STUDY_C0_QWEN3B_FP32. #47 is not an independent replication. #45 remains the standing verdict."
+    },
+    "payload_sha384": "e24abc425b38d3cd880e5ec6ff4f01d774d9ae385635437652a8b07fe1df1e1b51f80ffb0b04fad5378763aec389bdc8",
+    "prev_hash": "c820fa14e836a193307a46891e3a98ac5a9704db2d6cca0dbd5b041ca3ea52a8",
+    "prev_sha384": "fb7c78eb53d70f96cba8a186bfe226a6163d6b860b83e2f8a32f2e7ee8f78aaeca57ccb9886a86775dd8f6965a7f9935",
+    "study_id": "SMP_V3_7_STUDY_C0_QWEN3B_FP32",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
+  },
+  {
+    "entry_hash": "8c445b9893911df24b6d2bdafa7d8a6aa17a193873a354ee753ca8995e42e504",
+    "entry_type": "SUPERSEDED",
+    "index": 84,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 48,
+      "duplicate_of_index": 46,
+      "reason": "Payload of #48 is identical to #46 for SMP_V3_7_STUDY_E1_QWEN3B_FP32. #48 is not an independent replication. #46 remains the standing verdict."
+    },
+    "payload_sha384": "c3caa49d6aca3c59d1a86a2db8234ec1c00f3123ff4be2700d1463e35259623bc5d2ba4f2e7b249ba9663958b85a56e7",
+    "prev_hash": "7296cfffb6f38595cceab7c0bb0b36309e78dd04b5d60e2a487d236535e79b42",
+    "prev_sha384": "5ea2066dbcf18daad0d4dccb77f00c08fbaf2ab99754a414328a423deb076511f2b045d570fe294d524d6b0e7a347b52",
+    "study_id": "SMP_V3_7_STUDY_E1_QWEN3B_FP32",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
+  },
+  {
+    "entry_hash": "1777edbbe15af7155f960b8a4560d856c0ed2a3a77e9fe5c9e51a5173cec5d5f",
+    "entry_type": "SUPERSEDED",
+    "index": 85,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "corrects_index": 53,
+      "reason": "Entry #53 records overall_study_verdict PASS while hc2_pass is false. Seal #50 registered HC1_1 and HC1_2. hc1_pass is true (selectivity_gain_geodesic_vs_linear 33.178). Standing overall verdict is PARTIAL. Recorded sub-metrics are not rewritten.",
+      "standing_overall_study_verdict": "PARTIAL"
+    },
+    "payload_sha384": "486522507b33344040c370b336d10e3d843bcc8ae8d039d9f6c3f2fdba2a94e630776ad5b7021e9f75e947eace4bbb16",
+    "prev_hash": "8c445b9893911df24b6d2bdafa7d8a6aa17a193873a354ee753ca8995e42e504",
+    "prev_sha384": "cc6f10a10a04d7f2a242e5bebd205040bd82ed378eae81520460bd690c520a719cb7d841d4173a2137262bf247343dfa",
+    "study_id": "SMP_V3_7_STUDY_C1_QWEN7B",
+    "timestamp_utc": "2026-12-04T17:28:35Z"
   }
 ]

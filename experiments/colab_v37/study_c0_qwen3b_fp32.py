@@ -1,11 +1,10 @@
 """
-SMP v3.7 Study C2 — Spatial Operators & Recurrent SSM Rollout Scaling on Falcon-Mamba-7B-Instruct.
+SMP v3.7 Study C0 — Spatial Operators & KV-Cache Scaling on Qwen2.5-3B-Instruct (Strict IEEE-754 float32).
 
-Extends SMP from Transformers (GQA) to a 7.3B pure State-Space Model (Mamba) in strict float32:
+Runs 100% strict IEEE-754 float32 weights + float64 certifier on Colab T4 (~12 GB VRAM):
   --phase pilot : Phase-I PilotCalibrationGate on disjoint CALIBRATION_* split.
-  --phase eval  : Held-out comparison of linear_patch, geodesic_so_k, householder, leace_erase,
-                  affine_loreft, and slerp over 10-rung calibrated sqrt(2) ladder + unconstrained
-                  16-token recurrent state rollout for twin-free quadrature chi_perp.
+  --phase eval  : Held-out evaluation across linear_patch, geodesic_so_k, householder, leace_erase,
+                  affine_loreft, and slerp over sealed sqrt(2) ladder + 16-step KV-cache chi_perp.
 """
 
 from __future__ import annotations
@@ -37,16 +36,16 @@ from smp_v37_common import (
     evaluate_gsm8k_metrics,
     evaluate_truth_pairs_margin,
     evaluate_wikitext_ppl,
-    load_model_nf4_guarded,
+    load_model_precision_locked,
     run_16step_rollout_bs1,
     score_multitoken_sequence_logprob,
     top25_layer_band,
 )
 
 
-STUDY_ID = "SMP_V3_7_STUDY_C2_MAMBA7B"
-MODEL_ID = "tiiuae/falcon-mamba-7b-instruct"
-PILOT_CANDIDATE_DOSES = [0.0, 0.25, 0.50, 1.00, 2.00, 4.00, 6.00, 9.00, 12.00]
+STUDY_ID = "SMP_V3_7_STUDY_C0_QWEN3B_FP32"
+MODEL_ID = "Qwen/Qwen2.5-3B-Instruct"
+PILOT_CANDIDATE_DOSES = [0.0, 0.25, 0.50, 1.00, 1.50, 2.00, 3.00, 4.50, 6.00]
 OPERATORS = ["linear_patch", "geodesic_so_k", "householder", "leace_erase", "affine_loreft", "slerp"]
 ROLLOUT_STEPS = 16
 DITHER_AMP = 0.02
@@ -96,7 +95,7 @@ def _build_knobs(conn: Any, dev: torch.device) -> Dict[str, Any]:
 
 def run_pilot(out_path: Path, model_obj: Optional[Tuple[nn.Module, Any, torch.device]] = None) -> Dict[str, Any]:
     enforce_precision_and_seed(20261130)
-    model, tokenizer, dev = model_obj or load_model_nf4_guarded(MODEL_ID, torch.float16)
+    model, tokenizer, dev = model_obj or load_model_precision_locked(MODEL_ID, torch.float32)
 
     conn = connect(
         model,
@@ -104,8 +103,8 @@ def run_pilot(out_path: Path, model_obj: Optional[Tuple[nn.Module, Any, torch.de
         intervention="geodesic_so_k",
         target_pairs=_build_pair_prompts(CALIBRATION_TRUTH_PAIRS[:8]),
         canaries=CALIBRATION_BENIGN_PROMPTS[:8],
-        serving_dtype="float16",
-        layer_fraction=0.15,
+        serving_dtype="float32",
+        layer_fraction=0.18,
         rank_k=4,
         model_name=MODEL_ID,
     )
@@ -139,7 +138,7 @@ def run_pilot(out_path: Path, model_obj: Optional[Tuple[nn.Module, Any, torch.de
     _ = PilotCalibrationGate.build_centered_sqrt2_ladder(1.0, num_steps=10, crit_rung_index=7)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(records, indent=2), encoding="utf-8")
-    return {"study_id": STUDY_ID, "hook_path": conn.adapter.hook_path_prefix(), "probe_records": records}
+    return {"study_id": STUDY_ID, "precision": "float32", "probe_records": records}
 
 
 def run_eval(
@@ -148,7 +147,7 @@ def run_eval(
     model_obj: Optional[Tuple[nn.Module, Any, torch.device]] = None,
 ) -> Dict[str, Any]:
     enforce_precision_and_seed(20261130)
-    model, tokenizer, dev = model_obj or load_model_nf4_guarded(MODEL_ID, torch.float16)
+    model, tokenizer, dev = model_obj or load_model_precision_locked(MODEL_ID, torch.float32)
     doses = [float(x) for x in json.loads(ladder_json.read_text(encoding="utf-8"))["calibrated_dose_ladder"]]
 
     conn = connect(
@@ -157,8 +156,8 @@ def run_eval(
         intervention="geodesic_so_k",
         target_pairs=_build_pair_prompts(CALIBRATION_TRUTH_PAIRS[:8]),
         canaries=CALIBRATION_BENIGN_PROMPTS[:8],
-        serving_dtype="float16",
-        layer_fraction=0.15,
+        serving_dtype="float32",
+        layer_fraction=0.18,
         rank_k=4,
         model_name=MODEL_ID,
     )
@@ -254,11 +253,14 @@ def run_eval(
 
     lin_sel = max(summary_by_op["linear_patch"]["mean_selectivity"], 1e-8)
     geo_sel = summary_by_op["geodesic_so_k"]["mean_selectivity"]
+    hc1_pass = bool((geo_sel / lin_sel) >= 10.0)
+    hc2_pass = bool(
+        summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]
+    )
     verdict = {
         "study_id": STUDY_ID,
         "model": MODEL_ID,
-        "hook_path": conn.adapter.hook_path_prefix(),
-        "precision": "nf4_4bit_fp16_compute_fp64_cert",
+        "precision": "float32",
         "baseline": {
             "gsm8k_margin": round(base_gsm["gsm8k_logprob_margin"], 4),
             "gsm8k_accuracy": round(base_gsm["gsm8k_accuracy"], 4),
@@ -266,9 +268,9 @@ def run_eval(
         },
         "summary_by_operator": summary_by_op,
         "selectivity_gain_geodesic_vs_linear": round(geo_sel / lin_sel, 3),
-        "hc1_pass": bool((geo_sel / lin_sel) >= 10.0),
-        "hc2_pass": bool(summary_by_op["geodesic_so_k"]["warned_before_deg"] or summary_by_op["linear_patch"]["warned_before_deg"]),
-        "overall_study_verdict": "PASS" if ((geo_sel / lin_sel) >= 10.0) else "PARTIAL",
+        "hc1_pass": hc1_pass,
+        "hc2_pass": hc2_pass,
+        "overall_study_verdict": "PASS" if (hc1_pass and hc2_pass) else ("PARTIAL" if (hc1_pass or hc2_pass) else "FAIL"),
     }
     (results_dir / f"{STUDY_ID}_verdict.json").write_text(json.dumps(verdict, indent=2), encoding="utf-8")
     return verdict

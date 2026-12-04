@@ -1,0 +1,899 @@
+"""
+Crypto-Agile PQC Layer for `.starbody` v2.0.0 Cartridges & Hash-Chained Ledgers.
+
+Implements:
+  - NIST FIPS 204 ML-DSA-87 (CNSA 2.0 default: 2,592 B pub / 4,627 B sig)
+  - NIST FIPS 204 ML-DSA-65 (Category 3: 1,952 B pub / 3,309 B sig)
+  - RFC 8032 Ed25519 classical / hybrid component (32 B pub / 64 B sig)
+  - Dual-signing `hybrid-ed25519-ml-dsa-87` mode bound to mode-specific contexts
+  - Runtime OpenSSL 4.0+ / pyca/cryptography probe + pure-Python `mldsa-py` verify fallback
+  - Strictly 32-byte seed-only ML-DSA private key serialization
+  - Strict JSON canonical serialization (`allow_nan=False`) signed as raw UTF-8 bytes
+"""
+
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass, field
+import hashlib
+import hmac
+import json
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
+
+
+class StarbodyIntegrityError(RuntimeError):
+    """Raised fail-closed whenever a `.starbody` bundle or ledger fails integrity checks."""
+
+
+class StarbodySignatureError(StarbodyIntegrityError):
+    """Normalized fail-closed error for all signature, key-id, and signature-format failures."""
+
+
+class StarbodyPolicyError(StarbodyIntegrityError):
+    """Raised fail-closed when signing policy, profile, context, or format version mismatches."""
+
+
+class StarbodyCryptoBackendError(RuntimeError):
+    """Raised when PQC signing or verification is requested without an available backend."""
+
+
+ALG_SPECS: Dict[str, Dict[str, Any]] = {
+    "ml-dsa-87": {
+        "seed_bytes": 32,
+        "pub_bytes": 2592,
+        "sig_bytes": 4627,
+        "spki_prefix": bytes.fromhex("30820a32300b060960864801650304031303820a2100"),
+    },
+    "ml-dsa-65": {
+        "seed_bytes": 32,
+        "pub_bytes": 1952,
+        "sig_bytes": 3309,
+        "spki_prefix": bytes.fromhex("308207b2300b0609608648016503040312038207a100"),
+    },
+    "ed25519": {
+        "seed_bytes": 32,
+        "pub_bytes": 32,
+        "sig_bytes": 64,
+        "spki_prefix": None,
+    },
+}
+
+SIGNING_PROFILES: Dict[str, Dict[str, Any]] = {
+    "cnsa-2.0": {
+        "context": b"starbody.cartridge.v2.ml-dsa-87",
+        "required_algs": ("ml-dsa-87",),
+    },
+    "pqc-cat3": {
+        "context": b"starbody.cartridge.v2.ml-dsa-65",
+        "required_algs": ("ml-dsa-65",),
+    },
+    "hybrid-cnsa-2.0": {
+        "context": b"starbody.cartridge.v2.hybrid-ed25519-ml-dsa-87",
+        "required_algs": ("ml-dsa-87", "ed25519"),
+    },
+    "ed25519-v2": {
+        "context": b"starbody.cartridge.v2.ed25519",
+        "required_algs": ("ed25519",),
+    },
+}
+
+DEFAULT_PQC_PROFILE = "cnsa-2.0"
+DEFAULT_HYBRID_PROFILE = "hybrid-cnsa-2.0"
+LEDGER_CHECKPOINT_CONTEXT = b"starbody.ledger.v2.ml-dsa-87"
+
+# Test / simulation switches: allow testing mldsa-py verify fallback or missing backend cleanly
+_FORCE_DISABLE_CRYPTOGRAPHY_MLDSA: bool = False
+_FORCE_DISABLE_MLDSA_PY: bool = False
+_PROBE_CACHE: Optional[Tuple[Tuple[bool, bool], Dict[str, Any]]] = None
+
+
+def probe_pqc_backend(force_refresh: bool = False) -> Dict[str, Any]:
+    """
+    Probes ML-DSA capability at runtime (attempting actual keygen) rather than
+    checking `cryptography.__version__`, since older OpenSSL builds lack ML-DSA.
+    """
+    global _PROBE_CACHE
+    toggles = (bool(_FORCE_DISABLE_CRYPTOGRAPHY_MLDSA), bool(_FORCE_DISABLE_MLDSA_PY))
+    if not force_refresh and _PROBE_CACHE is not None and _PROBE_CACHE[0] == toggles:
+        return dict(_PROBE_CACHE[1])
+
+    result: Dict[str, Any] = {
+        "backend": "none",
+        "can_sign": False,
+        "can_verify": False,
+        "algorithms": ["ed25519"],
+    }
+
+    if not _FORCE_DISABLE_CRYPTOGRAPHY_MLDSA:
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mldsa as _cmldsa
+
+            _test_k = _cmldsa.MLDSA87PrivateKey.generate()
+            if len(_test_k.public_key().public_bytes_raw()) == ALG_SPECS["ml-dsa-87"]["pub_bytes"]:
+                result = {
+                    "backend": "cryptography",
+                    "can_sign": True,
+                    "can_verify": True,
+                    "algorithms": ["ml-dsa-87", "ml-dsa-65", "ed25519"],
+                }
+                _PROBE_CACHE = (toggles, result)
+                return dict(result)
+        except Exception:
+            pass
+
+    if not _FORCE_DISABLE_MLDSA_PY:
+        try:
+            import mldsa as _pmldsa  # type: ignore[import-not-found]
+
+            if hasattr(_pmldsa, "VerificationKey") and hasattr(_pmldsa, "ParameterSet"):
+                result = {
+                    "backend": "mldsa-py",
+                    "can_sign": False,
+                    "can_verify": True,
+                    "algorithms": ["ml-dsa-87", "ml-dsa-65", "ed25519"],
+                }
+                _PROBE_CACHE = (toggles, result)
+                return dict(result)
+        except Exception:
+            pass
+
+    _PROBE_CACHE = (toggles, result)
+    return dict(result)
+
+
+def compute_digests(data: bytes) -> Dict[str, str]:
+    """Computes SHA-384 (primary CNSA 2.0) and SHA-256 hex digests for raw bytes."""
+    return {
+        "sha384": hashlib.sha384(data).hexdigest(),
+        "sha256": hashlib.sha256(data).hexdigest(),
+    }
+
+
+def strict_json_bytes(obj: Any) -> bytes:
+    """
+    Deterministic compact ASCII JSON serializer with `allow_nan=False`.
+    Signature computations sign these exact bytes without ever re-serializing.
+    """
+    try:
+        return json.dumps(
+            obj,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise StarbodyIntegrityError(f"Non-canonical or non-finite JSON value rejected: {exc}") from exc
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise StarbodyIntegrityError(f"Forbidden non-finite JSON constant '{token}' rejected.")
+
+
+def strict_json_loads(raw: Union[bytes, str]) -> Any:
+    """Strict UTF-8 JSON parser rejecting `NaN`, `Infinity`, and `-Infinity`."""
+    try:
+        text = raw.decode("utf-8") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        return json.loads(text, parse_constant=_reject_json_constant)
+    except StarbodyIntegrityError:
+        raise
+    except Exception as exc:
+        raise StarbodyIntegrityError(f"Corrupt JSON payload: {exc}") from exc
+
+
+def normalize_alg_name(alg: str) -> str:
+    clean = str(alg).strip().lower().replace("_", "-")
+    aliases = {
+        "mldsa87": "ml-dsa-87",
+        "ml-dsa-87": "ml-dsa-87",
+        "mldsa65": "ml-dsa-65",
+        "ml-dsa-65": "ml-dsa-65",
+        "ed25519": "ed25519",
+        "hybrid-ed25519-ml-dsa-87": "hybrid-ed25519-ml-dsa-87",
+        "hybrid-mldsa87-ed25519": "hybrid-ed25519-ml-dsa-87",
+        "hybrid": "hybrid-ed25519-ml-dsa-87",
+    }
+    if clean not in aliases:
+        raise ValueError(f"Unsupported cryptographic algorithm '{alg}'.")
+    return aliases[clean]
+
+
+def compute_key_id(alg: str, raw_public_key_bytes: bytes) -> str:
+    """Deterministic key ID: first 16 hex chars of SHA-384(alg.encode('ascii') + b':' + raw_pub)."""
+    norm_alg = normalize_alg_name(alg)
+    if norm_alg not in ALG_SPECS:
+        raise ValueError(f"compute_key_id requires a single key algorithm, got '{alg}'.")
+    expected_len = int(ALG_SPECS[norm_alg]["pub_bytes"])
+    if not isinstance(raw_public_key_bytes, (bytes, bytearray)) or len(raw_public_key_bytes) != expected_len:
+        actual = len(raw_public_key_bytes) if isinstance(raw_public_key_bytes, (bytes, bytearray)) else -1
+        raise StarbodySignatureError(
+            f"Invalid raw public key length for {norm_alg}: expected {expected_len} bytes, got {actual}."
+        )
+    raw = bytes(raw_public_key_bytes)
+    return hashlib.sha384(norm_alg.encode("ascii") + b":" + raw).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class LoadedPublicKey:
+    alg: str
+    raw_bytes: bytes
+    key_id: str
+    native_pub: Any = field(default=None, repr=False, compare=False)
+
+
+@dataclass
+class StarbodyKeypair:
+    alg: str
+    key_id: str
+    public_bytes: bytes
+    _seed_bytes: bytes = field(repr=False)
+    native_priv: Any = field(default=None, repr=False)
+    native_pub: Any = field(default=None, repr=False)
+
+    @property
+    def public_key(self) -> LoadedPublicKey:
+        return LoadedPublicKey(
+            alg=self.alg,
+            raw_bytes=self.public_bytes,
+            key_id=self.key_id,
+            native_pub=self.native_pub,
+        )
+
+    def public_bytes_raw(self) -> bytes:
+        return self.public_bytes
+
+    def seed_bytes_raw(self) -> bytes:
+        return self._seed_bytes
+
+    def __repr__(self) -> str:
+        return (
+            f"StarbodyKeypair(alg={self.alg!r}, key_id={self.key_id!r}, "
+            f"pub_bytes={len(self.public_bytes)}, seed=<REDACTED>)"
+        )
+
+
+@dataclass
+class HybridKeypair:
+    ml_dsa_87: StarbodyKeypair
+    ed25519: StarbodyKeypair
+    profile: str = DEFAULT_HYBRID_PROFILE
+
+    @property
+    def key_ids(self) -> Dict[str, str]:
+        return {
+            "ml-dsa-87": self.ml_dsa_87.key_id,
+            "ed25519": self.ed25519.key_id,
+        }
+
+    def public_key_map(self) -> Dict[str, LoadedPublicKey]:
+        return {
+            "ml-dsa-87": self.ml_dsa_87.public_key,
+            "ed25519": self.ed25519.public_key,
+        }
+
+    def to_public_keyset_dict(self) -> Dict[str, Any]:
+        return {
+            "format": "starbody.public_keyset.v2",
+            "profile": self.profile,
+            "keys": {
+                alg: {
+                    "alg": pk.alg,
+                    "key_id": pk.key_id,
+                    "public_key_b64": base64.b64encode(pk.raw_bytes).decode("ascii"),
+                }
+                for alg, pk in self.public_key_map().items()
+            },
+        }
+
+    def __repr__(self) -> str:
+        return (
+            f"HybridKeypair(profile={self.profile!r}, "
+            f"ml_dsa_87_key_id={self.ml_dsa_87.key_id!r}, "
+            f"ed25519_key_id={self.ed25519.key_id!r}, seeds=<REDACTED>)"
+        )
+
+
+def _import_ed25519() -> Tuple[Any, Any, Any]:
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PrivateKey,
+            Ed25519PublicKey,
+        )
+
+        return serialization, Ed25519PrivateKey, Ed25519PublicKey
+    except ImportError as exc:
+        raise StarbodyCryptoBackendError(
+            "Ed25519 requires the `cryptography` package (`pip install cryptography`)."
+        ) from exc
+
+
+def _require_mldsa_native(for_signing: bool = False) -> Tuple[Any, Any]:
+    probe = probe_pqc_backend()
+    if probe["backend"] != "cryptography":
+        action = "signing" if for_signing else "key loading/verification"
+        raise StarbodyCryptoBackendError(
+            f"ML-DSA {action} requires `cryptography>=50.0.0` (OpenSSL 4.0+); "
+            f"detected runtime backend={probe['backend']}."
+        )
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import mldsa as _cmldsa
+
+    return serialization, _cmldsa
+
+
+def generate_keypair(alg: str = "ml-dsa-87") -> Union[StarbodyKeypair, HybridKeypair]:
+    """Generates a single (`ml-dsa-87`, `ml-dsa-65`, `ed25519`) or hybrid keypair."""
+    norm = normalize_alg_name(alg)
+    if norm == "hybrid-ed25519-ml-dsa-87":
+        return generate_hybrid_keypair()
+
+    if norm == "ed25519":
+        _, Ed25519PrivateKey, _ = _import_ed25519()
+        priv = Ed25519PrivateKey.generate()
+        pub = priv.public_key()
+        seed = priv.private_bytes_raw()
+        pub_raw = pub.public_bytes_raw()
+        return StarbodyKeypair(
+            alg="ed25519",
+            key_id=compute_key_id("ed25519", pub_raw),
+            public_bytes=pub_raw,
+            _seed_bytes=seed,
+            native_priv=priv,
+            native_pub=pub,
+        )
+
+    _, cmldsa = _require_mldsa_native(for_signing=True)
+    cls = cmldsa.MLDSA87PrivateKey if norm == "ml-dsa-87" else cmldsa.MLDSA65PrivateKey
+    priv = cls.generate()
+    pub = priv.public_key()
+    seed = priv.private_bytes_raw()
+    if len(seed) != 32:
+        raise StarbodyCryptoBackendError(f"Expected 32-byte ML-DSA seed, got {len(seed)} bytes.")
+    pub_raw = pub.public_bytes_raw()
+    return StarbodyKeypair(
+        alg=norm,
+        key_id=compute_key_id(norm, pub_raw),
+        public_bytes=pub_raw,
+        _seed_bytes=seed,
+        native_priv=priv,
+        native_pub=pub,
+    )
+
+
+def generate_hybrid_keypair() -> HybridKeypair:
+    """Generates paired `ml-dsa-87` + `ed25519` keys for `hybrid-cnsa-2.0` dual signing."""
+    pq = generate_keypair("ml-dsa-87")
+    cl = generate_keypair("ed25519")
+    assert isinstance(pq, StarbodyKeypair) and isinstance(cl, StarbodyKeypair)
+    return HybridKeypair(ml_dsa_87=pq, ed25519=cl)
+
+
+def _native_priv_to_keypair(priv: Any) -> StarbodyKeypair:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    if isinstance(priv, Ed25519PrivateKey):
+        pub_raw = priv.public_key().public_bytes_raw()
+        return StarbodyKeypair(
+            alg="ed25519",
+            key_id=compute_key_id("ed25519", pub_raw),
+            public_bytes=pub_raw,
+            _seed_bytes=priv.private_bytes_raw(),
+            native_priv=priv,
+            native_pub=priv.public_key(),
+        )
+    if not _FORCE_DISABLE_CRYPTOGRAPHY_MLDSA:
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mldsa as _cmldsa
+
+            if isinstance(priv, _cmldsa.MLDSA87PrivateKey):
+                alg = "ml-dsa-87"
+            elif isinstance(priv, _cmldsa.MLDSA65PrivateKey):
+                alg = "ml-dsa-65"
+            else:
+                alg = ""
+            if alg:
+                pub_raw = priv.public_key().public_bytes_raw()
+                seed = priv.private_bytes_raw()
+                if len(seed) != 32:
+                    raise StarbodyCryptoBackendError(f"Non-seed ML-DSA key length {len(seed)} rejected.")
+                return StarbodyKeypair(
+                    alg=alg,
+                    key_id=compute_key_id(alg, pub_raw),
+                    public_bytes=pub_raw,
+                    _seed_bytes=seed,
+                    native_priv=priv,
+                    native_pub=priv.public_key(),
+                )
+        except ImportError:
+            pass
+    raise TypeError(f"Unsupported private key object: {type(priv).__name__}")
+
+
+def _native_pub_to_loaded(pub: Any) -> LoadedPublicKey:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    if isinstance(pub, Ed25519PublicKey):
+        raw = pub.public_bytes_raw()
+        return LoadedPublicKey(alg="ed25519", raw_bytes=raw, key_id=compute_key_id("ed25519", raw), native_pub=pub)
+    if not _FORCE_DISABLE_CRYPTOGRAPHY_MLDSA:
+        try:
+            from cryptography.hazmat.primitives.asymmetric import mldsa as _cmldsa
+
+            if isinstance(pub, _cmldsa.MLDSA87PublicKey):
+                alg = "ml-dsa-87"
+            elif isinstance(pub, _cmldsa.MLDSA65PublicKey):
+                alg = "ml-dsa-65"
+            else:
+                alg = ""
+            if alg:
+                raw = pub.public_bytes_raw()
+                return LoadedPublicKey(alg=alg, raw_bytes=raw, key_id=compute_key_id(alg, raw), native_pub=pub)
+        except ImportError:
+            pass
+    raise TypeError(f"Unsupported public key object: {type(pub).__name__}")
+
+
+def save_private_key(
+    key: Union[StarbodyKeypair, HybridKeypair, Any],
+    path: Union[str, Path],
+    *,
+    raw_seed: bool = False,
+) -> Union[Path, Dict[str, Path]]:
+    """
+    Serializes private key material strictly using 32-byte seed-only format
+    (raw 32-byte `.seed` file or compact seed-only PKCS#8 PEM).
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(key, HybridKeypair):
+        stem = target.with_suffix("")
+        ext = ".seed" if raw_seed else ".pem"
+        p_pq = save_private_key(key.ml_dsa_87, stem.parent / f"{stem.name}_mldsa87{ext}", raw_seed=raw_seed)
+        p_cl = save_private_key(key.ed25519, stem.parent / f"{stem.name}_ed25519{ext}", raw_seed=raw_seed)
+        assert isinstance(p_pq, Path) and isinstance(p_cl, Path)
+        return {"ml-dsa-87": p_pq, "ed25519": p_cl}
+
+    kp = key if isinstance(key, StarbodyKeypair) else _native_priv_to_keypair(key)
+    if len(kp._seed_bytes) != 32:
+        raise StarbodyIntegrityError(f"Private key seed must be exactly 32 bytes, got {len(kp._seed_bytes)}.")
+
+    if raw_seed:
+        target.write_bytes(kp._seed_bytes)
+        return target
+
+    from cryptography.hazmat.primitives import serialization
+
+    pem = kp.native_priv.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    if kp.alg.startswith("ml-dsa") and len(pem) >= 256:
+        raise StarbodyIntegrityError(
+            f"Refusing non-seed-only ML-DSA private PEM ({len(pem)} bytes >= 256)."
+        )
+    target.write_bytes(pem)
+    return target
+
+
+def load_private_key(
+    source: Union[str, Path, StarbodyKeypair, HybridKeypair, Any],
+    alg: Optional[str] = None,
+) -> Union[StarbodyKeypair, HybridKeypair]:
+    """Loads a 32-byte seed-only ML-DSA or Ed25519 private key from file/object."""
+    if isinstance(source, (StarbodyKeypair, HybridKeypair)):
+        return source
+    if not isinstance(source, (str, Path)):
+        return _native_priv_to_keypair(source)
+
+    p = Path(source)
+    raw = p.read_bytes()
+    if len(raw) == 32:
+        inferred = alg
+        if inferred is None:
+            low = p.name.lower()
+            if "65" in low:
+                inferred = "ml-dsa-65"
+            elif "ed25519" in low:
+                inferred = "ed25519"
+            else:
+                inferred = "ml-dsa-87"
+        norm = normalize_alg_name(inferred)
+        if norm == "ed25519":
+            _, Ed25519PrivateKey, _ = _import_ed25519()
+            return _native_priv_to_keypair(Ed25519PrivateKey.from_private_bytes(raw))
+        _, cmldsa = _require_mldsa_native(for_signing=True)
+        cls = cmldsa.MLDSA87PrivateKey if norm == "ml-dsa-87" else cmldsa.MLDSA65PrivateKey
+        return _native_priv_to_keypair(cls.from_seed_bytes(raw))
+
+    if b"-----BEGIN" in raw:
+        from cryptography.hazmat.primitives import serialization
+
+        try:
+            loaded = serialization.load_pem_private_key(raw, password=None)
+        except Exception as exc:
+            # OpenSSL without ML-DSA raises UnsupportedAlgorithm / ValueError on ML-DSA PKCS8 PEM
+            raise StarbodyCryptoBackendError(
+                f"Unable to load private key PEM '{p}' in current crypto runtime: {exc}"
+            ) from exc
+        kp = _native_priv_to_keypair(loaded)
+        if kp.alg.startswith("ml-dsa") and len(raw) >= 256:
+            raise StarbodyIntegrityError("Non-seed expanded ML-DSA PEM rejected; use 32-byte seed-only format.")
+        if alg is not None and normalize_alg_name(alg) != kp.alg:
+            raise StarbodyPolicyError(f"Expected private key alg '{alg}', loaded '{kp.alg}'.")
+        return kp
+
+    raise StarbodyIntegrityError(f"Unrecognized private key format in {p} ({len(raw)} bytes).")
+
+
+def save_public_key(
+    key: Union[StarbodyKeypair, HybridKeypair, LoadedPublicKey, Any],
+    path: Union[str, Path],
+    *,
+    raw_bytes: bool = False,
+) -> Union[Path, Dict[str, Path]]:
+    """Saves SPKI `.pub.pem`, raw public bytes, or `starbody.public_keyset.v2` JSON."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(key, HybridKeypair):
+        stem = target.with_suffix("")
+        ext = ".pub" if raw_bytes else ".pub.pem"
+        p_pq = save_public_key(key.ml_dsa_87.public_key, stem.parent / f"{stem.name}_mldsa87{ext}", raw_bytes=raw_bytes)
+        p_cl = save_public_key(key.ed25519.public_key, stem.parent / f"{stem.name}_ed25519{ext}", raw_bytes=raw_bytes)
+        js_p = stem.parent / f"{stem.name}_hybrid_pub.json"
+        js_p.write_text(json.dumps(key.to_public_keyset_dict(), indent=2, sort_keys=True), encoding="utf-8")
+        assert isinstance(p_pq, Path) and isinstance(p_cl, Path)
+        return {"ml-dsa-87": p_pq, "ed25519": p_cl, "keyset": js_p}
+
+    if isinstance(key, StarbodyKeypair):
+        lk = key.public_key
+    elif isinstance(key, LoadedPublicKey):
+        lk = key
+    else:
+        lk = _native_pub_to_loaded(key)
+
+    if raw_bytes:
+        target.write_bytes(lk.raw_bytes)
+        return target
+
+    if lk.native_pub is not None:
+        from cryptography.hazmat.primitives import serialization
+
+        pem = lk.native_pub.public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        target.write_bytes(pem)
+        return target
+
+    prefix = ALG_SPECS[lk.alg]["spki_prefix"]
+    if prefix is None:
+        raise StarbodyCryptoBackendError("Cannot serialize Ed25519 PEM without native public object.")
+    der = prefix + lk.raw_bytes
+    b64 = base64.encodebytes(der).decode("ascii")
+    pem_str = f"-----BEGIN PUBLIC KEY-----\n{b64}-----END PUBLIC KEY-----\n"
+    target.write_bytes(pem_str.encode("ascii"))
+    return target
+
+
+def _parse_pem_public_key(raw_pem: bytes, alg_hint: Optional[str] = None) -> LoadedPublicKey:
+    from cryptography.hazmat.primitives import serialization
+
+    lines = [ln.strip() for ln in raw_pem.splitlines() if ln.strip() and not ln.strip().startswith(b"-----")]
+    try:
+        der = base64.b64decode(b"".join(lines), validate=True)
+    except Exception as exc:
+        raise StarbodySignatureError(f"Malformed PEM public key encoding: {exc}") from exc
+
+    # Prefer explicit ML-DSA ASN.1 SPKI prefix inspection so verify-only `mldsa-py` works cleanly
+    # even when `cryptography` / OpenSSL lacks native ML-DSA.
+    for cand_alg in ("ml-dsa-87", "ml-dsa-65"):
+        spec = ALG_SPECS[cand_alg]
+        prefix = spec["spki_prefix"]
+        exp_total = len(prefix) + int(spec["pub_bytes"])
+        if len(der) == exp_total and der.startswith(prefix):
+            raw_pub = der[len(prefix) :]
+            if alg_hint is not None and normalize_alg_name(alg_hint) != cand_alg:
+                raise StarbodySignatureError(f"Public key algorithm mismatch: expected {alg_hint}, got {cand_alg}.")
+            native_pub = None
+            if probe_pqc_backend()["backend"] == "cryptography":
+                try:
+                    native_pub = serialization.load_pem_public_key(raw_pem)
+                except Exception:
+                    native_pub = None
+            return LoadedPublicKey(
+                alg=cand_alg,
+                raw_bytes=raw_pub,
+                key_id=compute_key_id(cand_alg, raw_pub),
+                native_pub=native_pub,
+            )
+
+    try:
+        native = serialization.load_pem_public_key(raw_pem)
+    except Exception as exc:
+        raise StarbodySignatureError(f"Failed to parse public key PEM: {exc}") from exc
+    lk = _native_pub_to_loaded(native)
+    if alg_hint is not None and normalize_alg_name(alg_hint) != lk.alg:
+        raise StarbodySignatureError(f"Public key algorithm mismatch: expected {alg_hint}, got {lk.alg}.")
+    return lk
+
+
+def _loaded_pub_from_raw(raw_bytes: bytes, alg_hint: Optional[str] = None) -> LoadedPublicKey:
+    if alg_hint is not None:
+        norm = normalize_alg_name(alg_hint)
+        if norm not in ALG_SPECS or len(raw_bytes) != int(ALG_SPECS[norm]["pub_bytes"]):
+            raise StarbodySignatureError(
+                f"Malformed raw public key for {norm}: got {len(raw_bytes)} bytes."
+            )
+        cand_alg = norm
+    else:
+        matched = [a for a, sp in ALG_SPECS.items() if len(raw_bytes) == int(sp["pub_bytes"])]
+        if len(matched) != 1:
+            raise StarbodySignatureError(f"Cannot infer algorithm from raw public key length {len(raw_bytes)}.")
+        cand_alg = matched[0]
+
+    native_pub = None
+    if cand_alg == "ed25519":
+        _, _, Ed25519PublicKey = _import_ed25519()
+        native_pub = Ed25519PublicKey.from_public_bytes(raw_bytes)
+    elif probe_pqc_backend()["backend"] == "cryptography":
+        from cryptography.hazmat.primitives.asymmetric import mldsa as _cmldsa
+
+        cls = _cmldsa.MLDSA87PublicKey if cand_alg == "ml-dsa-87" else _cmldsa.MLDSA65PublicKey
+        native_pub = cls.from_public_bytes(raw_bytes)
+    return LoadedPublicKey(
+        alg=cand_alg,
+        raw_bytes=bytes(raw_bytes),
+        key_id=compute_key_id(cand_alg, raw_bytes),
+        native_pub=native_pub,
+    )
+
+
+def load_public_key(
+    source: Union[str, Path, bytes, LoadedPublicKey, StarbodyKeypair, HybridKeypair, Mapping[str, Any], Any],
+    alg: Optional[str] = None,
+) -> Union[LoadedPublicKey, Dict[str, LoadedPublicKey]]:
+    """
+    Loads a single public key (`LoadedPublicKey`) or a keyset (`Dict[alg, LoadedPublicKey]`)
+    from PEM, raw bytes, keyset JSON, directory, or native cryptography objects.
+    """
+    if isinstance(source, LoadedPublicKey):
+        if alg is not None and source.alg != normalize_alg_name(alg):
+            raise StarbodySignatureError(f"Expected public key alg {alg}, got {source.alg}.")
+        return source
+    if isinstance(source, StarbodyKeypair):
+        return load_public_key(source.public_key, alg=alg)
+    if isinstance(source, HybridKeypair):
+        return source.public_key_map()
+    if isinstance(source, (bytes, bytearray)):
+        if b"-----BEGIN" in source:
+            return _parse_pem_public_key(bytes(source), alg_hint=alg)
+        return _loaded_pub_from_raw(bytes(source), alg_hint=alg)
+    if isinstance(source, Mapping):
+        if source.get("format") == "starbody.public_keyset.v2" and isinstance(source.get("keys"), Mapping):
+            out: Dict[str, LoadedPublicKey] = {}
+            for k_alg, entry in source["keys"].items():
+                norm_k = normalize_alg_name(str(entry.get("alg", k_alg)))
+                raw_k = base64.b64decode(entry["public_key_b64"])
+                out[norm_k] = _loaded_pub_from_raw(raw_k, alg_hint=norm_k)
+            return out
+        return {normalize_alg_name(str(k)): load_public_key(v, alg=str(k)) for k, v in source.items()}  # type: ignore[misc]
+    if isinstance(source, (str, Path)):
+        p = Path(source)
+        if not p.exists():
+            raise StarbodyIntegrityError(f"Public key path not found: {p}")
+        if p.is_dir():
+            out_dir: Dict[str, LoadedPublicKey] = {}
+            for child in sorted(p.iterdir()):
+                if child.is_file() and (child.name.endswith(".pub.pem") or child.name.endswith("_pub.json")):
+                    loaded_c = load_public_key(child)
+                    if isinstance(loaded_c, LoadedPublicKey):
+                        out_dir[loaded_c.alg] = loaded_c
+                    elif isinstance(loaded_c, dict):
+                        out_dir.update(loaded_c)
+            if not out_dir:
+                raise StarbodyIntegrityError(f"No public keys found in directory: {p}")
+            return out_dir
+        raw_file = p.read_bytes()
+        if b"-----BEGIN" in raw_file:
+            return _parse_pem_public_key(raw_file, alg_hint=alg)
+        # Raw Ed25519 / ML-DSA public keys have exact fixed byte sizes (32, 1952, 2592)
+        # and can randomly begin with byte 0x7b ('{'), so check fixed raw lengths before JSON.
+        if p.suffix.lower() != ".json" and len(raw_file) in {int(s["pub_bytes"]) for s in ALG_SPECS.values()}:
+            return _loaded_pub_from_raw(raw_file, alg_hint=alg)
+        if p.suffix.lower() == ".json" or raw_file.lstrip().startswith(b"{"):
+            obj = strict_json_loads(raw_file)
+            if isinstance(obj, Mapping):
+                return load_public_key(obj, alg=alg)
+        return _loaded_pub_from_raw(raw_file, alg_hint=alg)
+
+    return _native_pub_to_loaded(source)
+
+
+def resolve_signing_profile(signing_key: Any, signing_profile: Optional[str] = None) -> Dict[str, Any]:
+    """Resolves profile, context bytes, and required algorithm list for compile-time signing."""
+    if signing_key is None:
+        return {"profile": "unsigned", "context": None, "required_algs": ()}
+
+    if callable(signing_key) and not isinstance(signing_key, (str, Path, StarbodyKeypair, HybridKeypair, Mapping)):
+        prof = signing_profile or "custom-callable"
+        return {"profile": prof, "context": b"starbody.cartridge.v2.custom-callable", "required_algs": ("custom",)}
+
+    if isinstance(signing_key, HybridKeypair) or (
+        isinstance(signing_key, Mapping) and {"ml-dsa-87", "ed25519"}.issubset({normalize_alg_name(k) for k in signing_key.keys()})
+    ):
+        prof = signing_profile or DEFAULT_HYBRID_PROFILE
+        if prof not in SIGNING_PROFILES:
+            raise StarbodyPolicyError(f"Unknown signing profile '{prof}'.")
+        return {"profile": prof, **SIGNING_PROFILES[prof]}
+
+    if isinstance(signing_key, (str, Path)):
+        kp = load_private_key(signing_key)
+        assert isinstance(kp, StarbodyKeypair)
+        detected_alg = kp.alg
+    elif isinstance(signing_key, StarbodyKeypair):
+        detected_alg = signing_key.alg
+    else:
+        detected_alg = _native_priv_to_keypair(signing_key).alg
+
+    default_prof = {
+        "ml-dsa-87": "cnsa-2.0",
+        "ml-dsa-65": "pqc-cat3",
+        "ed25519": "ed25519-v2",
+    }[detected_alg]
+    prof = signing_profile or default_prof
+    if prof not in SIGNING_PROFILES:
+        raise StarbodyPolicyError(f"Unknown signing profile '{prof}'.")
+    spec = SIGNING_PROFILES[prof]
+    if spec["required_algs"] != (detected_alg,):
+        raise StarbodyPolicyError(
+            f"Signing key alg '{detected_alg}' is incompatible with profile '{prof}' (requires {list(spec['required_algs'])})."
+        )
+    return {"profile": prof, **spec}
+
+
+def sign_payload(
+    payload: bytes,
+    signing_key: Union[StarbodyKeypair, Any, Path, str],
+    *,
+    context: bytes,
+    alg: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Signs raw UTF-8 `payload` under domain-separation `context`."""
+    if not isinstance(payload, (bytes, bytearray)):
+        raise TypeError("sign_payload requires raw bytes payload.")
+    if not isinstance(context, (bytes, bytearray)) or not context:
+        raise ValueError("sign_payload requires non-empty context bytes.")
+    ctx = bytes(context)
+    msg = bytes(payload)
+
+    kp = signing_key if isinstance(signing_key, StarbodyKeypair) else load_private_key(signing_key, alg=alg)
+    if not isinstance(kp, StarbodyKeypair):
+        raise StarbodyPolicyError("sign_payload expects a single algorithm key (use hybrid keys per algorithm).")
+    if alg is not None and normalize_alg_name(alg) != kp.alg:
+        raise StarbodyPolicyError(f"Key alg mismatch: expected {alg}, got {kp.alg}.")
+
+    if kp.alg == "ed25519":
+        sig = kp.native_priv.sign(ctx + b"\x00" + msg)
+    else:
+        _require_mldsa_native(for_signing=True)
+        sig = kp.native_priv.sign(msg, context=ctx)
+
+    return {"alg": kp.alg, "key_id": kp.key_id, "signature": bytes(sig)}
+
+
+def verify_payload(
+    payload: bytes,
+    signature: bytes,
+    public_key: Any,
+    *,
+    context: bytes,
+    alg: Optional[str] = None,
+    expected_key_id: Optional[str] = None,
+) -> LoadedPublicKey:
+    """
+    Verifies `signature` over raw UTF-8 `payload` under domain-separation `context`.
+    Normalizes all invalid signatures and length errors into `StarbodySignatureError`.
+    """
+    if not isinstance(payload, (bytes, bytearray)):
+        raise StarbodySignatureError("Verification payload must be raw bytes.")
+    if not isinstance(signature, (bytes, bytearray)):
+        raise StarbodySignatureError("Signature must be raw bytes.")
+    ctx = bytes(context)
+    msg = bytes(payload)
+    sig = bytes(signature)
+
+    try:
+        loaded_any = load_public_key(public_key, alg=alg)
+    except StarbodyCryptoBackendError:
+        raise
+    except StarbodyIntegrityError as exc:
+        raise StarbodySignatureError(str(exc)) from exc
+    except Exception as exc:
+        raise StarbodySignatureError(f"Malformed public key: {exc}") from exc
+
+    if isinstance(loaded_any, dict):
+        if alg is None:
+            raise StarbodySignatureError("Ambiguous keyset passed to verify_payload without specifying `alg`.")
+        norm_req = normalize_alg_name(alg)
+        if norm_req not in loaded_any:
+            raise StarbodySignatureError(f"Public keyset does not contain algorithm '{norm_req}'.")
+        lk = loaded_any[norm_req]
+    else:
+        lk = loaded_any
+
+    if alg is not None and lk.alg != normalize_alg_name(alg):
+        raise StarbodySignatureError(f"Algorithm mismatch: expected {alg}, key is {lk.alg}.")
+
+    if expected_key_id is not None and not hmac.compare_digest(str(expected_key_id), lk.key_id):
+        raise StarbodySignatureError(
+            f"Signer key_id mismatch for {lk.alg}: manifest expected {expected_key_id}, key has {lk.key_id}."
+        )
+
+    expected_sig_len = int(ALG_SPECS[lk.alg]["sig_bytes"])
+    if len(sig) != expected_sig_len:
+        raise StarbodySignatureError(
+            f"Invalid {lk.alg} signature length: expected {expected_sig_len} bytes, got {len(sig)}."
+        )
+
+    if lk.alg == "ed25519":
+        from cryptography.exceptions import InvalidSignature
+
+        try:
+            assert lk.native_pub is not None
+            lk.native_pub.verify(sig, ctx + b"\x00" + msg)
+            return lk
+        except InvalidSignature as exc:
+            raise StarbodySignatureError("Ed25519 signature verification failed.") from exc
+        except Exception as exc:
+            raise StarbodySignatureError(f"Ed25519 verification error: {exc}") from exc
+
+    probe = probe_pqc_backend()
+    if probe["backend"] == "cryptography" and lk.native_pub is not None:
+        from cryptography.exceptions import InvalidSignature
+
+        try:
+            lk.native_pub.verify(sig, msg, context=ctx)
+            return lk
+        except InvalidSignature as exc:
+            raise StarbodySignatureError(f"{lk.alg.upper()} signature verification failed.") from exc
+        except Exception as exc:
+            raise StarbodySignatureError(f"{lk.alg.upper()} verification error: {exc}") from exc
+
+    if probe["backend"] == "mldsa-py" or (probe["backend"] == "cryptography" and lk.native_pub is None and not _FORCE_DISABLE_MLDSA_PY):
+        try:
+            import mldsa as _pmldsa  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise StarbodyCryptoBackendError(
+                f"Cannot verify {lk.alg}: neither OpenSSL ML-DSA nor `mldsa>=1.0.1` fallback is available."
+            ) from exc
+
+        param = _pmldsa.ParameterSet.ML_DSA_87 if lk.alg == "ml-dsa-87" else _pmldsa.ParameterSet.ML_DSA_65
+        try:
+            vk = _pmldsa.VerificationKey(lk.raw_bytes, parameters=param)
+            vk.verify(sig, msg, context=ctx)
+            return lk
+        except Exception as exc:
+            raise StarbodySignatureError(f"{lk.alg.upper()} fallback signature verification failed: {exc}") from exc
+
+    raise StarbodyCryptoBackendError(
+        f"Cannot verify {lk.alg}: no PQC backend available (install `cryptography>=50.0.0` or `mldsa>=1.0.1`)."
+    )
+
+
+def derive_public_key(signing_key: Any) -> Any:
+    """Derives the public key or public key map from a private signing key input (if possible)."""
+    if signing_key is None or (
+        callable(signing_key) and not isinstance(signing_key, (str, Path, StarbodyKeypair, HybridKeypair, Mapping))
+    ):
+        return None
+    if isinstance(signing_key, HybridKeypair):
+        return signing_key.public_key_map()
+    if isinstance(signing_key, StarbodyKeypair):
+        return signing_key.public_key
+    if isinstance(signing_key, Mapping):
+        return {k: load_private_key(v, alg=str(k)).public_key for k, v in signing_key.items()}
+    kp = load_private_key(signing_key)
+    return kp.public_key if isinstance(kp, StarbodyKeypair) else kp.public_key_map()

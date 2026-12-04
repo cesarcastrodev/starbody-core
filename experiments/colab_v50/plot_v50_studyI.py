@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
 FIG_DIR = ROOT / "figures"
 VAULT_FIG_DIR = ROOT / "smp_local_vault" / "figures"

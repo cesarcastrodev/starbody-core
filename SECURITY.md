@@ -1,26 +1,28 @@
-# Security Policy & Cryptographic Supply-Chain Architecture
+# Security Policy & Cryptographic Supply-Chain Architecture (`v5.3.0` / Cartridge `v2.0.0`)
 
-`starbody` treats steering interventions as **verifiable, fail-closed runtime artifacts** rather than untrusted code execution or mutable weight dumps.
+`starbody` treats steering interventions and experiment ledgers as **verifiable, post-quantum-ready fail-closed artifacts** rather than untrusted code execution or mutable weight dumps.
 
 ---
 
 ## Core Security Guarantees
 
-1. **Zero `pickle` Surface Across Serialization (`starbody/cartridge.py`, `starbody/compose.py`, `starbody/registry.py`)**
-   - `.starbody` archives strictly use `safetensors` (`tensors.safetensors`) + canonical UTF-8 JSON (`manifest.json`, `receipt.json`) + deterministic ZIP timestamps (`_FIXED_ZIP_TIME`).
-   - `torch.load(..., weights_only=False)` and Python `pickle` are never used anywhere in the package.
-2. **Fail-Closed Cryptographic Integrity & Ed25519 Verification**
-   - Every `.starbody` cartridge embeds SHA-256 digests of `tensors.safetensors`, `receipt.json`, `manifest.json`, and the hash-chained `ledger_smp_v1.json` head digest.
-   - `verify_cartridge(..., public_key=..., require_signature=True)`, `apply_cartridge(..., verify_signature=True)`, `compose_cartridges(..., require_signatures=True)`, and `starbody_cli.py serve --require-signature` verify Ed25519 signatures over the canonical manifest SHA-256 using constant-time `hmac.compare_digest` checks before attaching any forward hooks.
+1. **Zero `pickle` & Strict JSON Surface ([starbody/crypto.py](starbody/crypto.py), [starbody/cartridge.py](starbody/cartridge.py))**
+   - `.starbody` v2.0.0 archives strictly use `safetensors` (`tensors.safetensors`) + compact UTF-8 ASCII JSON (`manifest.json`, `receipt.json`, `signatures.json`) + deterministic ZIP timestamps (`_FIXED_ZIP_TIME`).
+   - Duplicate ZIP entries, path traversal names, unreferenced `.sig` smuggling, `signature.ed25519` inside v2 bundles, non-finite JSON constants (`NaN`, `Infinity`, `-Infinity`), `torch.load(..., weights_only=False)`, and `pickle` are strictly rejected.
+2. **Fail-Closed Pinned-Key Verification & Crypto-Agile FIPS 204 PQC (`cnsa-2.0`, `pqc-cat3`, `hybrid-cnsa-2.0`)**
+   - **Pinned Key Mandatory When Checking Signatures:** Calling `verify_cartridge(..., public_key=None, require_signature=True)` or `apply_cartridge(..., verify_signature=True, public_key=None)` always raises `StarbodySignatureError` (a subclass of `StarbodyIntegrityError`) and never silently skips signature verification. `apply_cartridge` keeps `verify_signature=False` by default for local unsigned workflows and enforces signature checking whenever `verify_signature=True` + a pinned `public_key` are supplied.
+   - **No Re-Serialization Drift:** `manifest.json` is strictly signature-free and serialized once; detached signatures in `signatures/<alg>_<key_id>.sig` are signed and verified directly over the **exact raw UTF-8 bytes of `manifest.json`**.
+   - **Exact FIPS 204 & Classical Sizes:** `ml-dsa-87` (2,592 B pub / 4,627 B sig), `ml-dsa-65` (1,952 B pub / 3,309 B sig), and `ed25519` (32 B pub / 64 B sig), bound to deterministic 16-hex `SHA-384(alg + b":" + raw_pub)` key IDs and `SHA-384` + `SHA-256` digests.
+   - **Mode-Specific Domain Separation & Anti-Downgrade:** Distinct contexts (`b"starbody.cartridge.v2.ml-dsa-87"`, `b"starbody.cartridge.v2.ml-dsa-65"`, `b"starbody.cartridge.v2.hybrid-ed25519-ml-dsa-87"`, `b"starbody.ledger.v2.ml-dsa-87"`) are passed natively to ML-DSA (`context=ctx`) and bound into Ed25519 (`ctx + b"\x00" + payload`), blocking cross-profile replay and single-signature hybrid stripping.
+   - **32-Byte Seed-Only Secrets & Runtime Probe:** Private keys are stored strictly as 32-byte `.seed` files or seed-only PKCS#8 PEMs (`*.seed` ignored in git/Docker and never emitted into manifests/logs/`__repr__`). PQC support is detected by attempting `MLDSA87PrivateKey.generate()` at runtime, with pure-Python `mldsa>=1.0.1` verify-only fallback.
+   - **Pre-Registration Enforced Ledger & 85-Entry Continuity ([starbody/ledger.py](starbody/ledger.py), [smp_core.py](smp_core.py)):** Appending a `RUN_VERDICT` requires a prior `SEALED_PREDICTION` with hypotheses, thresholds, and a runner SHA-256 (`LedgerPolicyError`), verifies all `85` unbroken entries in [ledger_smp_v1.json](ledger_smp_v1.json), computes rolling cumulative `SHA-384` digests, and seals/verifies detached `ML-DSA-87` ledger checkpoints.
    - Numerical invariants (`||U^T U - I_k||_F < 1e-5` and `||A + A^T||_F < 1e-6`) are re-verified in `float64` at load time.
 3. **Runtime Drift Safety & Guaranteed Hook Cleanup**
-   - All PyTorch forward hooks (`GeodesicSOKKnob`, `LinearPatchKnob`, `QuantizationStepKnob`, `LoRAAlphaKnob`) are managed inside `try...finally` blocks, ensuring zero leaked hooks even under uncaught exceptions, client SSE disconnects (`GeneratorExit`), or circuit-breaker triggers.
-   - Energy-normalized orthogonal drift guarding (`build_normalized_guard_fn`) bounds off-manifold excursions via 50% step-down attenuation down to a 5% floor.
-4. **Serving Proxy Authentication & PII-Safe Observability (`starbody/serve.py`)**
+   - All PyTorch forward hooks (`GeodesicSOKKnob`, `ControllerPipelineKnob`, `LinearPatchKnob`, `QuantizationStepKnob`, `LoRAAlphaKnob`) are managed inside `try...finally` blocks, ensuring zero leaked hooks even under uncaught exceptions, client SSE disconnects (`GeneratorExit`), or circuit-breaker triggers.
+4. **Serving Proxy Authentication & PII-Safe Observability ([starbody/serve.py](starbody/serve.py))**
    - Optional Bearer / `X-API-Key` authentication (`--api-key` or `STARBODY_API_KEY`) enforces constant-time `hmac.compare_digest` validation across `/v1/*` and `/metrics` while keeping `GET /health` unauthenticated for load-balancer probes.
-   - `GET /v1/starbody/audit_log` records only `prompt_sha256_prefix` (12 hex chars of SHA-256) and steering telemetry — raw prompt text is never stored or emitted in audit logs or Prometheus `/metrics`.
-5. **Air-Gapped Studio & Non-Root Container Execution**
-   - `starbody_studio_v3.html` vendors Three.js `r128` locally with `0` external `https://` network calls.
+   - `GET /v1/starbody/audit_log` records only `prompt_sha256_prefix` (12 hex chars of SHA-256) and steering telemetry — raw prompt text is never stored or emitted.
+5. **Non-Root Container Execution**
    - `Dockerfile` runs as an unprivileged non-root UID (`starbody`), excludes secrets/keys/weights/cartridges via `.dockerignore`, and validates health locally against `/health`.
 
 ---

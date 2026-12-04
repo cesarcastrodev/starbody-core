@@ -797,8 +797,9 @@ class StarbodyConnection:
         signing_key: Any = None,
         max_e_perp_budget: float = 0.02,
         ledger_path: Optional[Union[str, Path]] = None,
+        signing_profile: Optional[str] = None,
     ) -> Path:
-        """Compiles calibrated bases & empirical receipts into a signed `.starbody` cartridge."""
+        """Compiles calibrated bases & empirical receipts into a signed `.starbody` v2.0.0 cartridge."""
         if self.calibration_result is None:
             self.calibrate()
         if self.ladder_result is None:
@@ -818,7 +819,7 @@ class StarbodyConnection:
 
         norm_layers = bool(self.controller_spec.normalize_by_layers) if self.controller_spec is not None else True
         manifest = {
-            "format_version": "starbody.v1",
+            "format_version": "2.0.0",
             "model_name": self.model_name,
             "hook_path": self.adapter.hook_path_prefix(),
             "d_model": self.adapter.d_model,
@@ -862,6 +863,7 @@ class StarbodyConnection:
             receipt_dict=receipt,
             signing_key=signing_key,
             ledger_path=ledger_path,
+            signing_profile=signing_profile,
         )
         self.last_compiled_path = compiled
         return compiled

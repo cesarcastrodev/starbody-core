@@ -10,6 +10,7 @@ streaming to `ws://localhost:8000/ws/ingest` or `http://localhost:8000/api/inges
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 import queue
@@ -208,7 +209,14 @@ class _NonBlockingTelemetrySink:
             if self._ws_conn is None:
                 from websockets.sync.client import connect
 
-                self._ws_conn = connect(self.ws_url, open_timeout=0.35, close_timeout=0.35)
+                try:
+                    sig = inspect.signature(connect)
+                    if "legacy" in sig.parameters:
+                        self._ws_conn = connect(self.ws_url, open_timeout=0.35, close_timeout=0.35, legacy=True)
+                    else:
+                        self._ws_conn = connect(self.ws_url, open_timeout=0.35, close_timeout=0.35)
+                except (TypeError, ValueError):
+                    self._ws_conn = connect(self.ws_url, open_timeout=0.35, close_timeout=0.35)
             self._ws_conn.send(json.dumps(payload))
             return True
         except Exception:

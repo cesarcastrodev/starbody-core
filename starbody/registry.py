@@ -33,14 +33,16 @@ def inspect_cartridge(
     cartridge_path: Union[str, Path],
     public_key: Any = None,
     require_signature: bool = False,
+    policy: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Verifies `cartridge_path` fail-closed and returns structured audit & policy metadata."""
     p = Path(cartridge_path)
-    ver = verify_cartridge(p, public_key=public_key, require_signature=require_signature)
+    ver = verify_cartridge(p, public_key=public_key, require_signature=require_signature, policy=policy)
     return {
         "path": str(p.resolve()),
         "filename": p.name,
         "size_bytes": p.stat().st_size,
+        "format_version": ver.format_version,
         "model_name": ver.manifest.get("model_name"),
         "hook_path": ver.manifest.get("hook_path"),
         "d_model": ver.manifest.get("d_model"),
@@ -51,10 +53,18 @@ def inspect_cartridge(
         "recommended_dose_s": ver.manifest.get("recommended_dose_s"),
         "s_min_serving_floor": ver.manifest.get("s_min_serving_floor"),
         "s_cert_ceiling": ver.manifest.get("s_cert_ceiling"),
+        "manifest_sha384": ver.manifest_sha384,
         "manifest_sha256": ver.manifest_sha256,
+        "tensors_sha384": ver.tensors_sha384,
         "tensors_sha256": ver.tensors_sha256,
+        "receipt_sha384": ver.receipt_sha384,
         "receipt_sha256": ver.receipt_sha256,
+        "ledger_head_sha384": ver.ledger_head_sha384,
         "ledger_head_sha256": ver.ledger_head_sha256,
+        "ledger_entry_index": ver.ledger_entry_index,
+        "signing_profile": ver.signing_profile,
+        "verified_algorithms": ver.verified_algorithms,
+        "signer_key_ids": ver.signer_key_ids,
         "signature_present": ver.signature_present,
         "signature_valid": ver.signature_valid,
         "guard_policy": ver.manifest.get("guard_policy", {}),
@@ -208,6 +218,7 @@ class StarbodyRegistry:
         public_key: Any = None,
         require_signature: bool = False,
         metadata: Optional[Dict[str, Any]] = None,
+        policy: Optional[str] = None,
     ) -> Dict[str, Any]:
         clean_name = str(name).strip()
         clean_tag = str(tag).strip()
@@ -215,7 +226,7 @@ class StarbodyRegistry:
             raise ValueError("Both `name` and `tag` must be non-empty.")
 
         src_path = Path(cartridge_path)
-        ver = verify_cartridge(src_path, public_key=public_key, require_signature=require_signature)
+        ver = verify_cartridge(src_path, public_key=public_key, require_signature=require_signature, policy=policy)
         blob_path = self.blobs_dir / f"{ver.manifest_sha256}.starbody"
         if not blob_path.exists():
             tmp_blob = blob_path.with_suffix(".starbody.tmp")
@@ -225,9 +236,13 @@ class StarbodyRegistry:
         entry = {
             "name": clean_name,
             "tag": clean_tag,
+            "format_version": ver.format_version,
+            "signing_profile": ver.signing_profile,
+            "manifest_sha384": ver.manifest_sha384,
             "manifest_sha256": ver.manifest_sha256,
             "tensors_sha256": ver.tensors_sha256,
             "receipt_sha256": ver.receipt_sha256,
+            "ledger_entry_index": ver.ledger_entry_index,
             "blob_path": str(blob_path.resolve()),
             "model_name": ver.manifest.get("model_name"),
             "d_model": ver.manifest.get("d_model"),
@@ -235,6 +250,8 @@ class StarbodyRegistry:
             "recommended_dose_s": ver.manifest.get("recommended_dose_s"),
             "s_cert_ceiling": ver.manifest.get("s_cert_ceiling"),
             "signature_present": ver.signature_present,
+            "signature_valid": ver.signature_valid,
+            "verified_algorithms": list(ver.verified_algorithms),
             "published_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "metadata": dict(metadata or {}),
         }
@@ -375,6 +392,7 @@ class StarbodyRegistry:
         self,
         public_key: Any = None,
         require_signatures: bool = False,
+        policy: Optional[str] = None,
     ) -> Dict[str, Any]:
         entries = self.list_entries()
         verified_count = 0
@@ -382,7 +400,12 @@ class StarbodyRegistry:
         for row in entries:
             ref = f"{row['name']}:{row['tag']}"
             try:
-                ver = verify_cartridge(row["blob_path"], public_key=public_key, require_signature=require_signatures)
+                ver = verify_cartridge(
+                    row["blob_path"],
+                    public_key=public_key,
+                    require_signature=require_signatures,
+                    policy=policy,
+                )
                 if ver.manifest_sha256 != row["manifest_sha256"]:
                     raise StarbodyIntegrityError(
                         f"Manifest SHA-256 mismatch for {ref}: expected {row['manifest_sha256']}, got {ver.manifest_sha256}"

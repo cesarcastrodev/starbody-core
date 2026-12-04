@@ -136,6 +136,8 @@ def migrate_cartridge(
     target_activations: Optional[Dict[int, torch.Tensor]] = None,
     nullspace_stabilize: bool = False,
     canary_nullspace_rank: int = 8,
+    signing_profile: Optional[str] = None,
+    policy: Optional[str] = None,
 ) -> MigrationReport:
     """
     Migrates an existing `.starbody` cartridge from `source_model` to `target_model` via
@@ -155,6 +157,7 @@ def migrate_cartridge(
         src_path,
         public_key=public_key,
         require_signature=require_signature,
+        policy=policy,
     )
     manifest = dict(ver.manifest)
     layer_indices = [int(x) for x in (manifest.get("layer_indices") or [])]
@@ -410,17 +413,22 @@ def migrate_cartridge(
     receipt["migrated_from_manifest_sha256"] = ver.manifest_sha256
     ctrl_spec = ControllerSpec.from_dict(manifest.get("controller_spec")) if manifest.get("controller_spec") else None
 
+    from starbody.cartridge import public_key_from_signing_key
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if ctrl_spec is not None:
         manifest["controller_spec"] = ctrl_spec.to_dict()
+    manifest["format_version"] = "2.0.0"
     compiled_path = compile_cartridge(
         output_path=out_path,
         manifest_dict=manifest,
         tensors_dict=new_tensors,
         receipt_dict=receipt,
         signing_key=signing_key,
+        signing_profile=signing_profile,
     )
-    ver_new = verify_cartridge(compiled_path, public_key=public_key, require_signature=bool(signing_key))
+    ver_pub = public_key_from_signing_key(signing_key) if signing_key is not None else public_key
+    ver_new = verify_cartridge(compiled_path, public_key=ver_pub, require_signature=bool(signing_key))
     return MigrationReport(
         source_cartridge_path=src_path,
         output_path=compiled_path,

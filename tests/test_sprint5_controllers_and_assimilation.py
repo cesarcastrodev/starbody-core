@@ -416,6 +416,7 @@ def test_cli_assimilate_and_studio_v37_endpoints_and_html_sync(tmp_path: Path) -
                 "mode": "lora_export",
                 "output_dir": str(tmp_path / "st_lora"),
                 "cartridge_path": str(tmp_path / "st.starbody"),
+                "ledger_path": str(tmp_path / "studio_assimilate_ledger.json"),
             },
         )
         assert assim_r.status_code == 200, assim_r.text

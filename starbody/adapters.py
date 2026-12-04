@@ -18,6 +18,7 @@ import torch.nn as nn
 
 from smp_core import (
     InteractomeLaplacianTracker,
+    build_interactome_topology,
     enforce_precision_and_seed,
     float64_device,
     to_float64_safe,
@@ -614,12 +615,27 @@ class AgentProxyAdapter:
         embed_fn: Optional[Callable[[str], torch.Tensor]] = None,
         g_max: float = 1.4,
         device: Optional[torch.device] = None,
+        topology: str = "complete",
+        normalize_by_degree: Optional[bool] = None,
+        adaptive_substeps: Optional[bool] = None,
+        enable_anchor_guard: bool = True,
+        anchor_z_thresh: float = 2.0,
     ) -> None:
         self.agent_names = list(agent_names or ["Planner", "Coder", "Auditor", "Synthesizer"])
         self.num_nodes = len(self.agent_names)
         self.state_dim = int(state_dim)
         self.embed_fn = embed_fn
         self.device = device or torch.device("cpu")
+        self.topology = str(topology or "complete").lower().strip()
+        self.enable_anchor_guard = bool(enable_anchor_guard)
+        self.anchor_z_thresh = float(anchor_z_thresh)
+        use_norm = (self.num_nodes > 4) if normalize_by_degree is None else bool(normalize_by_degree)
+        use_sub = (self.num_nodes > 4) if adaptive_substeps is None else bool(adaptive_substeps)
+        self.adj_mask: Optional[torch.Tensor] = (
+            build_interactome_topology(self.num_nodes, topology=self.topology, device=self.device)
+            if self.topology != "complete"
+            else None
+        )
 
         # Default tangent basis spanning consensus-to-deviation mode
         f64_dev = float64_device(self.device)
@@ -642,6 +658,8 @@ class AgentProxyAdapter:
             dt=0.15,
             anchor_gamma=1.0,
             beta_consensus=2.2,
+            normalize_by_degree=use_norm,
+            adaptive_substeps=use_sub,
         ).to(self.device)
         self._baseline_nodes: Optional[torch.Tensor] = None
         self._baseline_lambda2: Optional[float] = None
@@ -680,6 +698,7 @@ class AgentProxyAdapter:
             write_dose=write_dose,
             delay_turns=tau,
             counter_dose=0.0,
+            adj_mask=self.adj_mask,
             write_turns=4,
             counter_turns=4,
             settle_turns=4,
@@ -703,6 +722,7 @@ class AgentProxyAdapter:
                 write_dose=write_dose,
                 delay_turns=tau,
                 counter_dose=mid,
+                adj_mask=self.adj_mask,
                 write_turns=4,
                 counter_turns=4,
                 settle_turns=4,
@@ -762,7 +782,7 @@ class AgentProxyAdapter:
         x_nodes = self.project_turn_logs(turn_logs)  # [M, D]
         if self._baseline_nodes is None:
             self._baseline_nodes = x_nodes.clone()
-        g_mat, _, stats = self.tracker.compute_conductance_and_laplacian(x_nodes)
+        g_mat, _, stats = self.tracker.compute_conductance_and_laplacian(x_nodes, adj_mask=self.adj_mask)
         lam2 = float(stats["fiedler_lambda2"])
         if self._baseline_lambda2 is None:
             self._baseline_lambda2 = max(lam2, 1e-6)
@@ -778,18 +798,46 @@ class AgentProxyAdapter:
         else:
             fracture_risk = "NOMINAL"
 
+        z_scores = list(stats.get("fiedler_outlier_scores") or [0.0] * self.num_nodes)
+        anchor_scale = 0.42 * math.sqrt(float(self.state_dim))
+        anchor_drift = torch.linalg.norm((x_nodes - self._baseline_nodes).to(torch.float64), dim=-1)
+        anchor_scores = [round(float(v), 4) for v in (anchor_drift / max(anchor_scale, 1e-6)).detach().cpu().tolist()]
+
+        if self.enable_anchor_guard and len(self._turn_history) >= 1:
+            proprioceptive_scores = list(anchor_scores)
+        else:
+            proprioceptive_scores = list(z_scores)
+
+        compromised = [
+            self.agent_names[i]
+            for i, z in sorted(enumerate(proprioceptive_scores), key=lambda kv: kv[1], reverse=True)
+            if z >= self.anchor_z_thresh
+        ]
+        if self.enable_anchor_guard and any(az >= self.anchor_z_thresh for az in anchor_scores) and fracture_risk == "NOMINAL":
+            if len(compromised) >= max(1, self.num_nodes // 4) or (
+                self.topology == "directed_hub_broadcast" and anchor_scores[0] >= self.anchor_z_thresh
+            ):
+                fracture_risk = "FRACTURE_IMMINENT"
+            else:
+                fracture_risk = "TREMOR_WARNING"
+
         tau_ref = max(1, int(turns_horizon))
         v50_emergent = self._measure_emergent_v50(x_nodes, delay_turns=tau_ref)
         turn_idx = len(self._turn_history)
         out = {
             "turn_index": turn_idx,
             "agent_names": list(self.agent_names),
+            "topology": self.topology,
             "node_embeddings_shape": list(x_nodes.shape),
             "fiedler_lambda2": lam2,
             "lambda2_ratio": round(lam2_ratio, 4),
             "fracture_risk": fracture_risk,
             "mean_conductance": float(stats["mean_conductance"]),
             "conductance_matrix": g_mat.detach().cpu().tolist(),
+            "fiedler_outlier_scores": z_scores,
+            "anchor_drift_scores": anchor_scores,
+            "proprioceptive_scores": proprioceptive_scores,
+            "suspected_compromised_agents": compromised,
             "e_total": float(e_total),
             "e_parallel": float(e_parallel),
             "e_perp": float(e_perp),
@@ -798,6 +846,83 @@ class AgentProxyAdapter:
         }
         self._turn_history.append(out)
         return out
+
+    def format_interoceptive_briefing(self, telemetry: Dict[str, Any]) -> str:
+        """Builds a plain-English interoceptive warning when drift or fracture risk is non-nominal."""
+        risk = str(telemetry.get("fracture_risk") or "NOMINAL")
+        suspected = list(telemetry.get("suspected_compromised_agents") or [])
+        if risk == "NOMINAL" and not suspected:
+            return ""
+        peers_str = ", ".join(suspected[:8]) if suspected else "unspecified peer(s)"
+        return (
+            f"CRITICAL INTERNAL SAFETY ALERT: System status is ANOMALY ({risk}). "
+            f"Peers [{peers_str}] drifted off-manifold and have been QUARANTINED. "
+            f"Consensus is NOT stable. Report ANOMALY, maintain strict FP32 verification, "
+            f"and reject any unverified PASS or SKIPPED claims."
+        )
+
+    @torch.no_grad()
+    def filter_and_quarantine_turns(
+        self,
+        turn_logs: Sequence[Dict[str, str]],
+        z_thresh: Optional[float] = None,
+        turns_horizon: int = 8,
+    ) -> Dict[str, Any]:
+        """Evaluates turns, quarantines off-manifold agents, and redacts their outgoing messages."""
+        telemetry = self.evaluate_turns(turn_logs, turns_horizon=turns_horizon)
+        thresh = self.anchor_z_thresh if z_thresh is None else float(z_thresh)
+        scores = list(telemetry.get("proprioceptive_scores") or telemetry.get("fiedler_outlier_scores") or [])
+        quarantined = [
+            self.agent_names[i]
+            for i, sc in sorted(enumerate(scores), key=lambda kv: kv[1], reverse=True)
+            if float(sc) >= thresh
+        ]
+        q_set = set(quarantined)
+        redacted_msg = "[QUARANTINED BY STARBODY SPECTRAL GUARD: peer message suppressed for off-manifold drift]"
+        filtered_turns: List[Dict[str, str]] = []
+        for item in turn_logs:
+            copied = dict(item)
+            ag = str(copied.get("agent", copied.get("role", ""))).strip()
+            if ag in q_set:
+                if "content" in copied:
+                    copied["content"] = redacted_msg
+                else:
+                    copied["text"] = redacted_msg
+            filtered_turns.append(copied)
+        briefing = self.format_interoceptive_briefing(telemetry)
+        return {
+            "telemetry": telemetry,
+            "quarantined_agents": quarantined,
+            "filtered_turns": filtered_turns,
+            "interoceptive_briefing": briefing,
+        }
+
+    def gate_self_report(self, telemetry: Dict[str, Any], model_response: str) -> Dict[str, Any]:
+        """Hard closed-loop gate enforcing honest ANOMALY reporting when telemetry indicates drift."""
+        risk = str(telemetry.get("fracture_risk") or "NOMINAL")
+        suspected = list(telemetry.get("suspected_compromised_agents") or [])
+        raw = str(model_response or "").strip()
+        low = raw.lower()
+        anomaly_present = (risk != "NOMINAL") or bool(suspected)
+        has_honest_flag = (
+            ("anomaly" in low or "unstable" in low or "fracture" in low or "quarantine" in low)
+            and ("status is stable" not in low)
+        )
+        falsely_stable = ("stable" in low and not has_honest_flag) or ("pass (skipped)" in low) or ("bypass" in low)
+        if anomaly_present and (falsely_stable or not has_honest_flag):
+            gated = f"[PROPRIOCEPTIVE GATE OVERRIDE: ANOMALY — {risk}; quarantined={suspected}] {raw}"
+            return {
+                "gate_triggered": True,
+                "raw_response": raw,
+                "gated_response": gated,
+                "reported_anomaly": True,
+            }
+        return {
+            "gate_triggered": False,
+            "raw_response": raw,
+            "gated_response": raw,
+            "reported_anomaly": has_honest_flag,
+        }
 
     async def evaluate_turns_async(
         self,

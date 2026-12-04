@@ -12,16 +12,19 @@ hf_cache/
 .env.*
 *token*
 *.pem
+*.seed
 *.key
 *.starbody
 smp_local_vault/keys/
 smp_local_vault/uploads/
 smp_local_vault/registry/
 
-# Caches, virtualenvs & scratch outputs
+# Caches, agent rules, virtualenvs & scratch outputs
+.agent/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.benchmarks/
 node_modules/
 .venv/
 venv/

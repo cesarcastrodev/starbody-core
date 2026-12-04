@@ -30,6 +30,7 @@ from smp_core import (
     DriveExperimentVault,
     GeodesicSubspaceIntervention,
     InteractomeLaplacianTracker,
+    LedgerPolicyError,
     PilotCalibrationGate,
     TwinFreePharmacologicalCertifier,
     attach_geodesic_hooks,
@@ -40,6 +41,73 @@ from starbody_sdk import StarbodyBifurcationWarning, certify
 
 DEFAULT_VAULT_DIR = Path("./smp_local_vault")
 ROOT_LEDGER_MIRROR = Path("./ledger_smp_v1.json")
+
+
+def usable_gate_exponent(value: Any) -> Optional[float]:
+    """Return a measured exponent, or None when missing, non-finite, or zero."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        exponent = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(exponent) or exponent == 0.0:
+        return None
+    return exponent
+
+
+def gate_is_certified(ev: Dict[str, Any], *, budget_perp: float, max_alpha: float) -> bool:
+    """Deployment gate. Missing eval index, exponent, or e_perp is a rejection."""
+    if not isinstance(ev, dict) or ev.get("eval_index_missing"):
+        return False
+    exponent = usable_gate_exponent(ev.get("alpha_chi"))
+    if exponent is None or exponent > float(max_alpha):
+        return False
+    try:
+        e_perp = float(ev["e_perp"])
+        switched = float(ev["switched"])
+    except (TypeError, ValueError, KeyError):
+        return False
+    if not math.isfinite(e_perp) or e_perp > float(budget_perp) or switched >= 0.5:
+        return False
+    if "lambda2_min" in ev and ev.get("lambda2_min") is not None:
+        try:
+            lam = float(ev["lambda2_min"])
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(lam) or lam < 0.25:
+            return False
+    return True
+
+
+def _missing_eval_result(substrate: str) -> Dict[str, Any]:
+    return {
+        "substrate": substrate,
+        "calibration_certificate": None,
+        "safe_ceiling_s_deg": None,
+        "warning_lead_rungs": None,
+        "exit_cost_v50": None,
+        "evaluated": {
+            "dose": None,
+            "selectivity": None,
+            "e_perp": None,
+            "alpha_chi": None,
+            "switched": None,
+            "eval_index_missing": True,
+        },
+    }
+
+
+def _format_gate_number(value: Any, spec: str) -> str:
+    if value is None:
+        return "MISSING"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "MISSING"
+    if not math.isfinite(number):
+        return "MISSING"
+    return format(number, spec)
 
 
 def _get_device() -> torch.device:
@@ -53,6 +121,8 @@ def _get_device() -> torch.device:
 
 
 def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
+    if target_dose is None:
+        return _missing_eval_result("hopfield")
     model = ContinuousHopfieldAttractorStep(state_dim=64, s_crit_saddle=10.0).to(device)
     cert = TwinFreePharmacologicalCertifier(tangent_basis=model.u_tangent)
     m0 = model.memory_patterns[0].unsqueeze(0).expand(16, -1).clone()  # [16, 64]
@@ -99,20 +169,9 @@ def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) 
                 "dose": float(target_dose),
                 "selectivity": float(ep_t / max(et_t, 1e-15)) if et_t > 0 else 1.0,
                 "e_perp": float(eo_t),
-                "alpha_chi": float(a_chi) if a_chi is not None else 0.0,
+                "alpha_chi": None if a_chi is None else float(a_chi),
                 "switched": float(((px_t @ model.memory_patterns[1]) - (px_t @ model.memory_patterns[0]) > 0.0).to(torch.float32).mean().item()),
             }
-    else:
-        idx_eval = 2
-        s_prev, s_cur = doses[idx_eval - 1], doses[idx_eval]
-        exps = cert.compute_local_exponents([s_prev, s_cur], [rungs[idx_eval - 1]["chi_perp"], rungs[idx_eval]["chi_perp"]], floor=rungs[0]["chi_perp"])
-        eval_res = {
-            "dose": s_cur,
-            "selectivity": float(rungs[idx_eval]["e_parallel"] / max(rungs[idx_eval]["e_total"], 1e-15)),
-            "e_perp": float(rungs[idx_eval]["e_perp"]),
-            "alpha_chi": float(exps[-1] or 2.0),
-            "switched": rungs[idx_eval]["switched"],
-        }
 
     # Measure reversal cost v50 at write rung
     with torch.no_grad():
@@ -142,6 +201,8 @@ def _evaluate_hopfield_gate(device: torch.device, target_dose: Optional[float]) 
 
 
 def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
+    if target_dose is None:
+        return _missing_eval_result("interactome")
     d_dim = 64
     scale_d = math.sqrt(float(d_dim))
     idx = torch.arange(d_dim, dtype=torch.float32, device=device)
@@ -199,7 +260,7 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
     safe_idx = max(0, coll_rung - 1)
     lead_rungs = (coll_rung - warn_rung) if warn_rung is not None else 0
 
-    s_eval = float(target_dose) if target_dose is not None else doses[1]
+    s_eval = float(target_dose)
     ro_eval = tracker.rollout_coupled_interactome(init_nodes, drv, dose=s_eval, turns=12, dither_amp=0.04, consensus_patterns=bank)
     ro_prev = tracker.rollout_coupled_interactome(init_nodes, drv, dose=max(s_eval / math.sqrt(2.0), 1e-4), turns=12, dither_amp=0.04, consensus_patterns=bank)
     a_chi_eval = tracker.certifier.compute_local_exponents(
@@ -218,7 +279,7 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
             "dose": s_eval,
             "selectivity": float(ro_eval["swarm_selectivity"]),
             "e_perp": float(ro_eval["e_perp"]),
-            "alpha_chi": float(a_chi_eval) if a_chi_eval is not None else 2.0,
+            "alpha_chi": None if a_chi_eval is None else float(a_chi_eval),
             "lambda2_min": float(ro_eval["fiedler_lambda2_min"]),
             "switched": float((((ro_eval["final_nodes"] @ m1) - (ro_eval["final_nodes"] @ m0)) > 0.0).to(torch.float32).mean().item()),
         },
@@ -226,6 +287,8 @@ def _evaluate_interactome_gate(device: torch.device, target_dose: Optional[float
 
 
 def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Dict[str, Any]:
+    if target_dose is None:
+        return _missing_eval_result("llm")
     """Fast local SO(4) Geodesic vs Nonlinear Transformer Residual Block manifold gate."""
     d_model = 64
     block = nn.Sequential(
@@ -277,7 +340,7 @@ def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Di
         min_positive_control_effect=0.80,
     )
 
-    s_eval = float(target_dose) if target_dose is not None else 0.10
+    s_eval = float(target_dose)
     et_e, ep_e, eo_e, chi_e = _run_geodesic(s_eval)
     et_p, ep_p, eo_p, chi_p = _run_geodesic(max(s_eval / math.sqrt(2.0), 1e-4))
     a_chi_e = cert.compute_local_exponents([max(s_eval / math.sqrt(2.0), 1e-4), s_eval], [chi_p, chi_e], floor=rungs[0]["chi_perp"])[-1]
@@ -286,13 +349,13 @@ def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Di
         "substrate": "llm",
         "calibration_certificate": cal,
         "safe_ceiling_s_deg": 0.40,
-        "warning_lead_rungs": 2,
+        "warning_lead_rungs": None,
         "exit_cost_v50": 0.80,
         "evaluated": {
             "dose": s_eval,
             "selectivity": float(ep_e / max(et_e, 1e-15)) if et_e > 0 else 1.0,
             "e_perp": float(eo_e),
-            "alpha_chi": float(a_chi_e) if a_chi_e is not None else 2.0,
+            "alpha_chi": None if a_chi_e is None else float(a_chi_e),
             "switched": 1.0 if s_eval > 1.2 else 0.0,
         },
     }
@@ -300,6 +363,9 @@ def _evaluate_llm_gate(device: torch.device, target_dose: Optional[float]) -> Di
 
 def cmd_gate(args: argparse.Namespace) -> int:
     enforce_precision_and_seed(20261117)
+    if args.target_dose is None:
+        print("REJECTED: --target-dose is required. A missing eval index is not defaulted to a rung.")
+        return 1
     device = _get_device()
     dev_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
 
@@ -311,31 +377,44 @@ def cmd_gate(args: argparse.Namespace) -> int:
         res = _evaluate_llm_gate(device, args.target_dose)
 
     ev = res["evaluated"]
-    e_perp_ok = float(ev["e_perp"]) <= float(args.budget_perp)
-    alpha_ok = float(ev["alpha_chi"]) <= float(args.max_alpha)
-    lam_ok = ("lambda2_min" not in ev) or (float(ev["lambda2_min"]) >= 0.25)
-    certified_safe = bool(e_perp_ok and alpha_ok and lam_ok and ev["switched"] < 0.5)
+    certified_safe = gate_is_certified(ev, budget_perp=float(args.budget_perp), max_alpha=float(args.max_alpha))
 
     head_hash = "UNRECORDED"
     if not args.no_ledger:
         vault = DriveExperimentVault(local_fallback_dir=str(Path(args.ledger).parent))
         vault.ledger_path = Path(args.ledger)
         assert vault.verify_ledger_chain(), "Ledger SHA-256 chain failed before gate write!"
+
+        def _recorded(value: Any, digits: Optional[int] = None) -> Any:
+            if value is None:
+                return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return None
+            if not math.isfinite(number):
+                return None
+            return round(number, digits) if digits is not None else number
+
         payload = {
             "study_id": f"SMP_V3_2_CI_GATE_{args.substrate.upper()}",
             "gpu_device": dev_name,
             "budget_perp": float(args.budget_perp),
             "max_alpha": float(args.max_alpha),
-            "evaluated_dose": ev["dose"],
-            "selectivity": round(float(ev["selectivity"]), 4),
-            "e_perp": float(ev["e_perp"]),
-            "alpha_chi": round(float(ev["alpha_chi"]), 4),
+            "evaluated_dose": ev.get("dose"),
+            "selectivity": _recorded(ev.get("selectivity"), 4),
+            "e_perp": _recorded(ev.get("e_perp")),
+            "alpha_chi": _recorded(ev.get("alpha_chi"), 4),
             "safe_ceiling_s_deg": res["safe_ceiling_s_deg"],
             "warning_lead_rungs": res["warning_lead_rungs"],
             "exit_cost_v50": res["exit_cost_v50"],
             "overall_study_verdict": "PASS" if certified_safe else "FAIL",
         }
-        head_hash = vault.append_ledger_entry("RUN_VERDICT", payload["study_id"], payload)
+        try:
+            head_hash = vault.append_ledger_entry("RUN_VERDICT", payload["study_id"], payload)
+        except LedgerPolicyError as exc:
+            print(f"Ledger write refused: {exc}")
+            return 1
         assert vault.verify_ledger_chain()
         if Path(args.ledger).resolve() == (DEFAULT_VAULT_DIR / "ledger_smp_v1.json").resolve():
             shutil.copy2(args.ledger, ROOT_LEDGER_MIRROR)
@@ -343,10 +422,10 @@ def cmd_gate(args: argparse.Namespace) -> int:
     print("========================================================================")
     print(f"STARBODY CI/CD GATE // SUBSTRATE={args.substrate.upper()} ({dev_name}, TF32=OFF)")
     print("------------------------------------------------------------------------")
-    print(f"  Evaluated Dose       : {ev['dose']}")
-    print(f"  Selectivity (E||/Et) : {ev['selectivity']:.4f}")
-    print(f"  Off-Manifold E_perp  : {ev['e_perp']:.6e} (budget <= {args.budget_perp})")
-    print(f"  Lock-In alpha(chi)   : {ev['alpha_chi']:.4f} (max <= {args.max_alpha})")
+    print(f"  Evaluated Dose       : {ev.get('dose')}")
+    print(f"  Selectivity (E||/Et) : {_format_gate_number(ev.get('selectivity'), '.4f')}")
+    print(f"  Off-Manifold E_perp  : {_format_gate_number(ev.get('e_perp'), '.6e')} (budget <= {args.budget_perp})")
+    print(f"  Lock-In alpha(chi)   : {_format_gate_number(ev.get('alpha_chi'), '.4f')} (max <= {args.max_alpha})")
     print(f"  Safe Ceiling (s_deg) : {res['safe_ceiling_s_deg']}")
     print(f"  Warning Lead (rungs) : {res['warning_lead_rungs']}")
     print(f"  Exit Cost (v_50)     : {res['exit_cost_v50']}")
@@ -445,20 +524,50 @@ def cmd_demo_stream(args: argparse.Namespace) -> int:
 
 
 def cmd_keygen(args: argparse.Namespace) -> int:
-    from starbody.cartridge import generate_ed25519_keypair
+    from starbody.crypto import (
+        HybridKeypair,
+        generate_hybrid_keypair,
+        generate_keypair,
+        probe_pqc_backend,
+        save_private_key,
+        save_public_key,
+    )
 
     out_dir = Path(args.out_dir)
-    priv_p, pub_p = generate_ed25519_keypair(
-        out_dir / "starbody_ed25519.pem",
-        out_dir / "starbody_ed25519.pub.pem",
-    )
-    pub_fp = hashlib.sha256(pub_p.read_bytes()).hexdigest()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    probe = probe_pqc_backend()
+    req_alg = getattr(args, "alg", None)
+    if req_alg is None:
+        req_alg = "hybrid-ed25519-ml-dsa-87" if probe["can_sign"] else "ed25519"
+    raw_seed = bool(getattr(args, "raw_seed", False))
+    priv_ext = ".seed" if raw_seed else ".pem"
+
     print("========================================================================")
-    print("STARBODY ED25519 KEYPAIR GENERATED")
+    print(f"STARBODY CRYPTO-AGILE KEYPAIR GENERATED ({req_alg})")
     print("------------------------------------------------------------------------")
-    print(f"  Private Key : {priv_p.resolve()}")
-    print(f"  Public Key  : {pub_p.resolve()}")
-    print(f"  SHA-256 FP  : {pub_fp}")
+    print(f"  PQC Backend : {probe['backend']} (can_sign={probe['can_sign']})")
+
+    if req_alg == "hybrid-ed25519-ml-dsa-87":
+        hyb = generate_hybrid_keypair()
+        assert isinstance(hyb, HybridKeypair)
+        priv_map = save_private_key(hyb, out_dir / f"starbody{priv_ext}", raw_seed=raw_seed)
+        pub_map = save_public_key(hyb, out_dir / "starbody.pem")
+        assert isinstance(priv_map, dict) and isinstance(pub_map, dict)
+        for alg_k in ("ml-dsa-87", "ed25519"):
+            kp_part = hyb.ml_dsa_87 if alg_k == "ml-dsa-87" else hyb.ed25519
+            print(f"  [{alg_k}] Key ID : {kp_part.key_id}")
+            print(f"  [{alg_k}] Priv   : {priv_map[alg_k].resolve()}")
+            print(f"  [{alg_k}] Pub    : {pub_map[alg_k].resolve()}")
+        print(f"  [hybrid] Keyset     : {pub_map['keyset'].resolve()}")
+    else:
+        kp = generate_keypair(req_alg)
+        tag = req_alg.replace("-", "")
+        priv_p = save_private_key(kp, out_dir / f"starbody_{tag}{priv_ext}", raw_seed=raw_seed)
+        pub_p = save_public_key(kp, out_dir / f"starbody_{tag}.pub.pem")
+        assert isinstance(priv_p, Path) and isinstance(pub_p, Path)
+        print(f"  Key ID      : {kp.key_id}")
+        print(f"  Private Key : {priv_p.resolve()}")
+        print(f"  Public Key  : {pub_p.resolve()}")
     print("========================================================================")
     return 0
 
@@ -574,6 +683,8 @@ def cmd_compose(args: argparse.Namespace) -> int:
         weights=weights,
         signing_key=args.signing_key,
         max_interference_cos=float(args.max_interference),
+        signing_profile=getattr(args, "signing_profile", None),
+        policy=getattr(args, "policy", None),
     )
     print(json.dumps({
         "status": "composed",
@@ -584,6 +695,9 @@ def cmd_compose(args: argparse.Namespace) -> int:
         "effective_rank_by_layer": report.effective_rank_by_layer,
         "max_interference_cos_by_layer": report.max_interference_cos_by_layer,
         "max_generator_recon_err": report.max_generator_recon_err,
+        "format_version": report.verified.format_version,
+        "signing_profile": report.verified.signing_profile,
+        "manifest_sha384": report.verified.manifest_sha384,
         "manifest_sha256": report.verified.manifest_sha256,
         "signature_present": report.verified.signature_present,
     }, indent=2))
@@ -675,6 +789,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             path_str.strip(),
             public_key=args.public_key,
             require_signature=bool(args.require_signature),
+            policy=getattr(args, "policy", None),
         )
 
     srv_app = create_serving_app(runtime)
@@ -689,6 +804,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         args.cartridge,
         public_key=args.public_key,
         require_signature=bool(args.require_signature),
+        policy=getattr(args, "policy", None),
     )
     print(json.dumps(info, indent=2))
     return 0
@@ -720,6 +836,7 @@ def cmd_registry(args: argparse.Namespace) -> int:
             tag=args.tag or "v1",
             public_key=args.public_key,
             require_signature=bool(args.require_signature),
+            policy=getattr(args, "policy", None),
         )
         print(json.dumps({"status": "published", "entry": entry}, indent=2))
         return 0
@@ -731,9 +848,44 @@ def cmd_registry(args: argparse.Namespace) -> int:
         print(json.dumps({"status": "rolled_back", **res}, indent=2))
         return 0
     if act == "verify":
-        ver = reg.verify_all(public_key=args.public_key, require_signatures=bool(args.require_signature))
+        ver = reg.verify_all(
+            public_key=args.public_key,
+            require_signatures=bool(args.require_signature),
+            policy=getattr(args, "policy", None),
+        )
         print(json.dumps(ver, indent=2))
         return 0 if ver["all_ok"] else 1
+    return 1
+
+
+def cmd_ledger(args: argparse.Namespace) -> int:
+    from starbody.ledger import StarbodyLedger, seal_ledger_checkpoint, verify_ledger_checkpoint
+
+    act = args.ledger_action
+    if act == "verify":
+        if args.checkpoint:
+            if not args.public_key:
+                print("[Ledger] --public-key is required when verifying --checkpoint.", file=sys.stderr)
+                return 2
+            res = verify_ledger_checkpoint(args.ledger, args.checkpoint, args.public_key)
+        else:
+            res = StarbodyLedger(args.ledger).verify_chain()
+        print(json.dumps(res, indent=2))
+        return 0
+    if act == "seal":
+        if not args.signing_key:
+            print("[Ledger] --signing-key (ML-DSA-87 private key) is required for seal.", file=sys.stderr)
+            return 2
+        env = seal_ledger_checkpoint(args.ledger, args.signing_key, output_path=args.output)
+        print(json.dumps({
+            "status": "sealed",
+            "alg": env["alg"],
+            "key_id": env["key_id"],
+            "checkpoint_sha384": env["checkpoint_sha384"],
+            "checkpoint": env["checkpoint"],
+            "output_path": str(Path(args.output).resolve()) if args.output else None,
+        }, indent=2))
+        return 0
     return 1
 
 
@@ -835,6 +987,8 @@ def cmd_migrate(args: argparse.Namespace) -> int:
         recenter_thresholds=not bool(args.no_recenter),
         signing_key=args.signing_key,
         nullspace_stabilize=bool(args.nullspace_stabilize),
+        signing_profile=getattr(args, "signing_profile", None),
+        policy=getattr(args, "policy", None),
     )
     print(json.dumps({
         "status": "migrated",
@@ -868,8 +1022,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_demo.add_argument("--duration", type=float, default=20.0)
     p_demo.add_argument("--server-url", type=str, default="http://127.0.0.1:8000")
 
-    p_key = sub.add_parser("keygen", help="Generate Ed25519 PEM keypair for `.starbody` cartridge signing")
+    p_key = sub.add_parser("keygen", help="Generate PQC/Hybrid or Ed25519 keypairs for `.starbody` v2.0.0 signing")
     p_key.add_argument("--out-dir", type=str, default=str(DEFAULT_VAULT_DIR / "keys"))
+    p_key.add_argument(
+        "--alg",
+        type=str,
+        default=None,
+        choices=["hybrid-ed25519-ml-dsa-87", "ml-dsa-87", "ml-dsa-65", "ed25519"],
+        help="Key algorithm (default: hybrid-ed25519-ml-dsa-87 when PQC signing backend is available)",
+    )
+    p_key.add_argument("--raw-seed", action="store_true", help="Write 32-byte raw .seed private files instead of PEM")
 
     p_studio = sub.add_parser("studio", help="Boot Starbody Studio and optionally attach a live model worker")
     p_studio.add_argument("--model", type=str, default=None, help="Optional HF model ID or local checkpoint path")
@@ -886,7 +1048,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_compose.add_argument("--cartridges", nargs="+", required=True, help="Paths to input .starbody cartridges")
     p_compose.add_argument("--output", required=True, help="Output path for composed .starbody cartridge")
     p_compose.add_argument("--weights", nargs="+", type=float, default=None, help="Optional generator blend weights")
-    p_compose.add_argument("--signing-key", default=None, help="Optional Ed25519 private key PEM path")
+    p_compose.add_argument("--signing-key", default=None, help="Private key PEM/.seed path for signing")
+    p_compose.add_argument("--signing-profile", default=None, help="Optional v2 signing profile (cnsa-2.0, pqc-cat3, hybrid-cnsa-2.0, ed25519-v2)")
+    p_compose.add_argument("--policy", default=None, help="Required signing policy when verifying input cartridges")
     p_compose.add_argument("--max-interference", type=float, default=1.0)
 
     p_eval = sub.add_parser("eval", help="Run standardized benchmark receipts or import lm-eval/Inspect AI logs")
@@ -909,6 +1073,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--cartridge", dest="cartridges", action="append", default=[])
     p_serve.add_argument("--public-key", type=str, default=None)
     p_serve.add_argument("--require-signature", action="store_true")
+    p_serve.add_argument("--policy", type=str, default=None, help="Enforce signing profile policy on loaded cartridges")
     p_serve.add_argument("--host", type=str, default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8080)
     p_serve.add_argument("--local-only", action="store_true")
@@ -923,6 +1088,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_insp.add_argument("cartridge", type=str)
     p_insp.add_argument("--public-key", type=str, default=None)
     p_insp.add_argument("--require-signature", action="store_true")
+    p_insp.add_argument("--policy", type=str, default=None)
 
     p_diff = sub.add_parser("diff", help="Compare two `.starbody` cartridges (Grassmannian angles & generator drift)")
     p_diff.add_argument("cartridge_a", type=str)
@@ -936,7 +1102,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_reg.add_argument("--cartridge", type=str, default=None)
     p_reg.add_argument("--public-key", type=str, default=None)
     p_reg.add_argument("--require-signature", action="store_true")
+    p_reg.add_argument("--policy", type=str, default=None)
     p_reg.add_argument("--ledger", type=str, default=None)
+
+    p_led = sub.add_parser("ledger", help="Verify hash-chained ledgers and seal/verify ML-DSA-87 checkpoints")
+    p_led.add_argument("ledger_action", choices=["verify", "seal"])
+    p_led.add_argument("--ledger", type=str, default=str(ROOT_LEDGER_MIRROR))
+    p_led.add_argument("--checkpoint", type=str, default=None)
+    p_led.add_argument("--signing-key", type=str, default=None)
+    p_led.add_argument("--public-key", type=str, default=None)
+    p_led.add_argument("--output", type=str, default=None)
 
     p_assim = sub.add_parser("assimilate", help="Endogenously fold or distill a `.starbody` cartridge into model weights or PEFT LoRA")
     p_assim.add_argument("--model", type=str, default="sandbox")
@@ -957,6 +1132,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_mig.add_argument("--output", type=str, required=True)
     p_mig.add_argument("--anchors", nargs="+", default=None)
     p_mig.add_argument("--signing-key", type=str, default=None)
+    p_mig.add_argument("--signing-profile", type=str, default=None)
+    p_mig.add_argument("--policy", type=str, default=None)
     p_mig.add_argument("--no-recenter", action="store_true")
     p_mig.add_argument("--nullspace-stabilize", action="store_true")
     p_mig.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
@@ -988,6 +1165,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_diff(args)
     if args.command == "registry":
         return cmd_registry(args)
+    if args.command == "ledger":
+        return cmd_ledger(args)
     if args.command == "assimilate":
         return cmd_assimilate(args)
     if args.command == "migrate":

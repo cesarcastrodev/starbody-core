@@ -17,7 +17,7 @@ COPY . /app
 
 RUN python -m pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir --index-url "${TORCH_INDEX_URL}" torch \
-    && pip install --no-cache-dir numpy safetensors cryptography fastapi "uvicorn[standard]" websockets httpx starlette transformers \
+    && pip install --no-cache-dir numpy safetensors "cryptography>=50.0.0" fastapi "uvicorn[standard]" websockets httpx starlette transformers \
     && pip install --no-cache-dir --no-deps --no-build-isolation -e . \
     && chown -R starbody:starbody /app /data
 

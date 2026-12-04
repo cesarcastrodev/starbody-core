@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Starbody Studio v5.3.0 — Norm-Preserving SO(k) Steering, Swarm Quarantine & FIPS 204 Cartridges</title>
+  <meta name="description" content="Control physics for living and synthetic intelligence: norm-preserving SO(k) Lie rotations, 1.0000 AUROC multi-agent quarantine, cotangent J-Space transfer, and zero-pickle FIPS 204 ML-DSA-87 cartridges." />
+  <link rel="icon" type="image/png" href="assets/starbody_studio_icon.png" />
+
+  <!-- Open Graph & X Summary Large Image Card -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://cesarcastrodev.github.io/starbody-core/" />
+  <meta property="og:title" content="Starbody Studio v5.3.0 — Precision Control Physics for AI & Swarm Safety" />
+  <meta property="og:description" content="MIT starbody-core + 14-day self-hosted air-gapped Starbody Studio trial. SO(k) Lie steering, Stage 06 Swarm Lab, and FIPS 204 ML-DSA-87 signed cartridges." />
+  <meta property="og:image" content="https://cesarcastrodev.github.io/starbody-core/assets/starbody_studio_social_preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:creator" content="@neuroratio" />
+  <meta name="twitter:title" content="Starbody Studio v5.3.0 — Precision Control Physics for AI & Swarm Safety" />
+  <meta name="twitter:description" content="Norm-preserving SO(k) steering, 1.0000 AUROC multi-agent hub quarantine, Mamba->Transformer J-Space transfer, and FIPS 204 ML-DSA-87 cartridges." />
+  <meta name="twitter:image" content="https://cesarcastrodev.github.io/starbody-core/assets/starbody_studio_social_preview.png" />
+
+  <style>
+    :root {
+      --bg-void: #03060c;
+      --bg-surface: #070d18;
+      --bg-card: rgba(9, 17, 32, 0.88);
+      --bg-code: #040913;
+      --text-primary: #eaf2ff;
+      --text-secondary: #98b0cf;
+      --text-muted: #667f9e;
+      --cyan: #00e5ff;
+      --emerald: #00ff9d;
+      --crimson: #ff2a6d;
+      --amber: #ffb057;
+      --border-cyan: rgba(0, 229, 255, 0.24);
+      --border-soft: rgba(148, 176, 207, 0.14);
+      --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+      --radius: 14px;
+      --max-w: 1180px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--bg-void);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(0, 229, 255, 0.11), transparent 70%),
+        radial-gradient(ellipse 50% 35% at 85% 20%, rgba(0, 255, 157, 0.06), transparent 65%),
+        linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 56px 56px, 56px 56px;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 22px;
+    }
+
+    /* Navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(3, 6, 12, 0.82);
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border-cyan);
+    }
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--emerald);
+      border: 1px solid rgba(0, 255, 157, 0.35);
+      background: rgba(0, 255, 157, 0.08);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+    nav a { color: var(--text-secondary); }
+    nav a:hover { color: var(--text-primary); text-decoration: none; }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, #00e5ff 0%, #00ff9d 100%);
+      color: #03060c;
+      box-shadow: 0 0 24px rgba(0, 229, 255, 0.25);
+    }
+    .btn-secondary {
+      background: rgba(9, 17, 32, 0.9);
+      color: var(--text-primary);
+      border-color: var(--border-cyan);
+    }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border-color: var(--border-soft);
+    }
+    .btn-sm { padding: 7px 13px; font-size: 13px; border-radius: 8px; }
+
+    /* Hero */
+    .hero { padding: 56px 0 42px; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--cyan);
+      background: rgba(0, 229, 255, 0.08);
+      border: 1px solid var(--border-cyan);
+      padding: 6px 13px;
+      border-radius: 999px;
+      margin-bottom: 20px;
+    }
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 34px;
+      align-items: start;
+    }
+    h1 {
+      font-size: clamp(32px, 4.4vw, 50px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin-bottom: 18px;
+    }
+    .accent-grad {
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-sub {
+      font-size: 17px;
+      color: var(--text-secondary);
+      margin-bottom: 26px;
+      max-width: 56ch;
+    }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .stat-lbl {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Interactive Visual Panel */
+    .showcase-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-cyan);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      background: rgba(4, 9, 19, 0.95);
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .tab-btn {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: rgba(0, 229, 255, 0.12);
+      border-color: var(--border-cyan);
+      color: var(--cyan);
+    }
+    .tab-panel { display: none; padding: 14px; }
+    .tab-panel.active { display: block; }
+    .tab-panel img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #fff;
+    }
+    .tab-panel img.dark-img { background: var(--bg-void); }
+    .fig-caption {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+
+    /* 6-Stage Stepper */
+    .stage-pills {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .stage-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      text-align: left;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border-soft);
+      background: rgba(4, 9, 19, 0.85);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .stage-pill.active {
+      border-color: var(--emerald);
+      color: var(--emerald);
+      background: rgba(0, 255, 157, 0.08);
+    }
+    .stage-detail {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .stage-detail strong { color: var(--text-primary); }
+    .stage-detail code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--cyan);
+    }
+
+    /* Sections */
+    section { padding: 54px 0; border-top: 1px solid var(--border-soft); }
+    .sec-head { margin-bottom: 28px; }
+    .sec-kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      margin-bottom: 8px;
+    }
+    h2 {
+      font-size: clamp(24px, 3vw, 34px);
+      line-height: 1.2;
+      margin-bottom: 10px;
+    }
+    .sec-desc {
+      color: var(--text-secondary);
+      max-width: 72ch;
+      font-size: 15.5px;
+    }
+
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card.highlight {
+      border-color: var(--cyan);
+      box-shadow: 0 0 32px rgba(0, 229, 255, 0.12);
+    }
+    .pill-tag {
+      display: inline-block;
+      align-self: flex-start;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-cyan);
+      color: var(--cyan);
+      background: rgba(0, 229, 255, 0.08);
+    }
+    .pill-tag.warn {
+      border-color: rgba(255, 42, 109, 0.45);
+      color: #ff6b98;
+      background: rgba(255, 42, 109, 0.09);
+    }
+    .pill-tag.green {
+      border-color: rgba(0, 255, 157, 0.4);
+      color: var(--emerald);
+      background: rgba(0, 255, 157, 0.08);
+    }
+    .card h3 { font-size: 19px; line-height: 1.3; }
+    .card p { font-size: 14.5px; color: var(--text-secondary); }
+
+    /* Ledger Table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      background: var(--bg-card);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      min-width: 720px;
+    }
+    th, td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+    th {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      background: rgba(4, 9, 19, 0.9);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tr:last-child td { border-bottom: none; }
+    code.inline {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--cyan);
+      background: rgba(0, 229, 255, 0.08);
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .badge-pass {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--emerald);
+    }
+    .badge-partial {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--amber);
+    }
+    .badge-fail {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #ff6b98;
+    }
+
+    /* Trial & Pricing Section */
+    .tier-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      margin: 6px 0 12px;
+    }
+    .tier-list li::before {
+      content: "+ ";
+      color: var(--emerald);
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+    .trial-shell {
+      margin-top: 26px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-cyan);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-soft);
+      background: var(--bg-code);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--cyan);
+    }
+
+    pre.code-block {
+      background: var(--bg-code);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: #cfe8ff;
+      overflow-x: auto;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .trial-output {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(0, 255, 157, 0.45);
+      background: rgba(0, 255, 157, 0.06);
+    }
+    .trial-output.visible { display: block; }
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border-soft);
+      padding: 30px 0 46px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .hero-grid, .cards-3, .trial-shell { grid-template-columns: 1fr; }
+      nav { display: none; }
+    }
+    @media (max-width: 600px) {
+      .stat-strip, .stage-pills, .form-grid { grid-template-columns: 1fr; }
+      .nav-actions .btn-secondary { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav-inner">
+      <a href="#" class="brand">
+        <img src="assets/starbody_studio_icon.png" alt="Starbody Studio Icon" />
+        <span>STARBODY</span>
+        <span class="brand-tag">v5.3.0</span>
+      </a>
+      <nav>
+        <a href="#pillars">Physics & Safety</a>
+        <a href="#ledger">Ledger (#1–#85)</a>
+        <a href="#trial">14-Day Trial</a>
+        <a href="#papers">Papers</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">MIT Core</a>
+        <a class="btn btn-primary btn-sm" href="#trial">Start 14-Day Trial</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- HERO -->
+    <section class="hero" style="border-top:none;">
+      <div class="eyebrow">
+        <span class="eyebrow-dot"></span>
+        <span>SMP v5.3.0 &bull; 85-Entry Ledger &bull; FIPS 204 ML-DSA-87 Ready Before Jan 1, 2027</span>
+      </div>
+      <div class="hero-grid">
+        <div>
+          <h1>Precision Control Physics for <span class="accent-grad">Living &amp; Synthetic Intelligence</span>.</h1>
+          <p class="hero-sub">
+            Additive activation steering blows up residual norms and collapses Mamba state-space models, while raw
+            <code class="inline">pickle</code> adapter artifacts fail post-quantum supply-chain audits.
+            <strong>Starbody</strong> replaces brittle patches with norm-preserving <code class="inline">SO(k)</code>
+            Lie rotations, <code class="inline">1.0000</code> AUROC swarm quarantine, and signed <code class="inline">.starbody</code> v2.0.0 cartridges.
+          </p>
+          <div class="hero-cta-row">
+            <a class="btn btn-primary" href="#trial">Start 14-Day Local Docker Trial</a>
+            <a class="btn btn-secondary" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">Inspect MIT Core on GitHub</a>
+            <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.3.0/Paracelsus_for_Machines_SMP_v5_3_Report.pdf" target="_blank" rel="noopener">v5.3 PDF Report</a>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-box">
+              <div class="stat-val">1.0000</div>
+              <div class="stat-lbl">Turn-1 32-node hetero swarm AUROC (Study L)</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val">1.982&times;</div>
+              <div class="stat-lbl">CUDA-Graph BS=32 decode overhead cut (KL=0.0)</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val">ML-DSA-87</div>
+              <div class="stat-lbl">NIST FIPS 204 + SHA-384 signed cartridges</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE VISUAL SHOWCASE -->
+        <div class="showcase-card">
+          <div class="tab-bar" role="tablist" aria-label="Starbody Visual Showcase">
+            <button class="tab-btn active" type="button" data-tab="workbench">01–06 Workbench</button>
+            <button class="tab-btn" type="button" data-tab="studyL">Study L (A100 J-Space)</button>
+            <button class="tab-btn" type="button" data-tab="studyC">Study C (Mamba Pareto)</button>
+          </div>
+
+          <div class="tab-panel active" id="tab-workbench">
+            <img class="dark-img" src="assets/starbody_studio_social_preview.png" alt="Starbody Studio v5.3.0 Workbench Card" />
+            <div class="stage-pills" role="tablist" aria-label="Studio 6 Stages">
+              <button class="stage-pill active" type="button" data-stage="1">01 CONNECT</button>
+              <button class="stage-pill" type="button" data-stage="2">02 CALIBRATE</button>
+              <button class="stage-pill" type="button" data-stage="3">03 DOSE &amp; DIFF</button>
+              <button class="stage-pill" type="button" data-stage="4">04 UNDO CLOCK</button>
+              <button class="stage-pill" type="button" data-stage="5">05 SHIP &amp; AUDIT</button>
+              <button class="stage-pill" type="button" data-stage="6">06 SWARM LAB</button>
+            </div>
+            <div class="stage-detail" id="stage-detail">
+              <strong>01 CONNECT:</strong> Load HF models (FP32 / BF16 / 4-bit / MPS / auto VRAM budget), PEFT, VLMs, or Mamba SSMs, and verify <code class="inline">.starbody</code> v2.0.0 cartridges with fail-closed <code class="inline">ML-DSA-87</code> + <code class="inline">SHA-384</code> pinning.
+            </div>
+          </div>
+
+          <div class="tab-panel" id="tab-studyL">
+            <img src="assets/fig_v53_studyL_platonic_jspace.png" alt="Study L A100 Cross-Architecture J-Space and 32-Node Quarantine" />
+            <p class="fig-caption">
+              <strong>Study L (#78, Colab Pro A100):</strong> Zero-shot cotangent <code class="inline">J-Space</code> migration transfers steering directionally from <code class="inline">Falcon-Mamba-7B</code> (+0.1450 nats @ <code class="inline">s_crit=0.375</code>, +0.3925 peak) and <code class="inline">Qwen-3B</code> (+0.1509, +0.4154 peak) into <code class="inline">Qwen-7B</code> while 32-node heterogeneous Stiefel quarantine hits <code class="inline">AUROC = 1.0000</code>.
+            </p>
+          </div>
+
+          <div class="tab-panel" id="tab-studyC">
+            <img src="assets/fig_v37_studyC_scale_operators.png" alt="Study C Transformer vs Mamba Pareto Curve" />
+            <p class="fig-caption">
+              <strong>Study C (#53–#60):</strong> Brute-force <code class="inline">linear_patch</code> collapses Mamba-2.8B &amp; Falcon-Mamba-7B at rung 1 (<code class="inline">safe_max_dose = 0.0</code>); norm-preserving <code class="inline">SO(k)</code> Lie rotations stay collapse-free (<code class="inline">deg = None</code>, <code class="inline">0.57597</code> selectivity on Falcon-Mamba-7B).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 MACRO PILLARS -->
+    <section id="pillars">
+      <div class="sec-head">
+        <div class="sec-kicker">Why Teams Deploy Starbody Now</div>
+        <h2>Engineered for Three 2026–2027 Inflection Points</h2>
+        <p class="sec-desc">
+          MIT-licensed <code class="inline">starbody-core</code> gives every engineer the math and crypto layer; air-gapped Docker <strong>Starbody Studio</strong> turns it into an interactive visual control plane for safety, defense, and frontier inference teams.
+        </p>
+      </div>
+      <div class="cards-3">
+        <article class="card">
+          <span class="pill-tag">CNSA 2.0 &bull; Jan 1, 2027</span>
+          <h3>Zero-Pickle FIPS 204 ML-DSA-87 Cartridges</h3>
+          <p>
+            New National Security Systems acquisitions cross into mandatory PQC compliance on <strong>Jan 1, 2027</strong>. Stop deploying unverified <code class="inline">pickle</code> steering vectors: compile <code class="inline">safetensors</code> weights + canonical <code class="inline">SHA-384</code> manifests signed directly over raw UTF-8 bytes with <code class="inline">ML-DSA-87</code> + <code class="inline">Ed25519</code> Hybrid CNSA 2.0 and 32-byte seed-only keys.
+          </p>
+        </article>
+        <article class="card">
+          <span class="pill-tag warn">EU AI Act &amp; NIST CAISI</span>
+          <h3>Close the Multi-Agent Broadcast Blind Spot</h3>
+          <p>
+            Regulators evaluate compound multi-agent systems end-to-end as single high-risk pipelines. Study K proved symmetric Laplacian Fiedler <code class="inline">v2</code> drops to <code class="inline">AUROC &le; 0.0159</code> against a rank-1 broadcast hub causing 100% contagion. Study L's Turn-1 <code class="inline">d=256</code> Stiefel quorum detector recovers <code class="inline">AUROC = 1.0000</code>.
+          </p>
+        </article>
+        <article class="card">
+          <span class="pill-tag green">Bio/acc &amp; Precision Control</span>
+          <h3>Anti-Decel Manifold Pharmacology</h3>
+          <p>
+            Safety as control physics, not blunt capability throttling. Keep norm invariants intact on Transformers and Mamba SSMs, isolate <code class="inline">0.000000</code> benign KL leak with JumpReLU SAE gating (Studies G1/I), measure <code class="inline">39.261&times;</code> <code class="inline">v50</code> consolidation clocks (Study E1), and transfer cotangent <code class="inline">J-Space</code> protocols across architectures.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- PRE-REGISTERED LEDGER -->
+    <section id="ledger">
+      <div class="sec-head">
+        <div class="sec-kicker">Falsifiability &amp; Radical Honesty</div>
+        <h2>85-Entry Hash-Chained Ledger (Including 7 Retractions Kept On-Chain)</h2>
+        <p class="sec-desc">
+          Every run in <code class="inline">ledger_smp_v1.json</code> (<code class="inline">chain_ok: true</code>, head <code class="inline">#85</code>: <code class="inline">1777edbb...</code>) seals predictions before execution. Entries <code class="inline">#79</code>–<code class="inline">#85</code> are append-only <code class="inline">RETRACTED</code>/<code class="inline">SUPERSEDED</code> corrections—and Study L records an honest overall <code class="inline">FAIL</code> alongside the breakthroughs it uncovered.
+        </p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Study (Ledger)</th>
+              <th>Substrate / Scale</th>
+              <th>Verified Measurement</th>
+              <th>Pre-Registered Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code class="inline">L (#77/#78)</code></td>
+              <td>Qwen-0.5B / 3B / Falcon-Mamba-7B / 7B (A100)</td>
+              <td>Cotangent <code class="inline">J-Space</code> +0.4154 (3B) &amp; +0.3925 (Mamba) nats vs near-zero <code class="inline">H-Space</code>; 32-node hetero quarantine <code class="inline">AUROC = 1.0000</code>; single-token Plato key swap 1.56% (KV-cache bypass).</td>
+              <td><span class="badge-fail">FAIL (HL2 +1.34/+1.60 PPL &amp; HL1 KV bypass)</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">K (#75/#76)</code></td>
+              <td>Qwen2.5-0.5B Directed Swarm (N &le; 64)</td>
+              <td>Asymmetric broadcast (<code class="inline">w=3.5</code> down, <code class="inline">0.08</code> up) flips contagion 0.000 &rarr; 1.000; symmetric Fiedler <code class="inline">AUROC &le; 0.0159</code>; <code class="inline">chi_perp</code> warns 1 rung early (<code class="inline">alpha = 5.9502</code>).</td>
+              <td><span class="badge-partial">PARTIAL (HK1 PASS)</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">J (#73/#74)</code></td>
+              <td>Qwen2.5-0.5B Interactomes (N = 4..64)</td>
+              <td>Fiedler AUROC &ge; 0.9167 at <code class="inline">s_crit</code>; live 16-agent debate AUROC 0.9375; <code class="inline">v50</code> reverses from 3.0735&times; (N=4) to 0.5818&times; (N=16) and 0.6385&times; (N=64).</td>
+              <td><span class="badge-partial">PARTIAL (HJ1 PASS)</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">I (#71/#72)</code></td>
+              <td>Qwen2.5-0.5B CUDA Graph (RTX 3050)</td>
+              <td>6th-order <code class="inline">taylor_so_k_exp</code> cuts <code class="inline">BS=32</code> overhead 1.982&times; (7.533 &rarr; 3.800 ms/step, KL=0.0); 96.67% BS=64 retention; &minus;37.9% CoT repetition.</td>
+              <td><span class="badge-fail">FAIL (BS=32 92.23% &lt; 96.5% bar)</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">G1/G2 (#67/#68)</code></td>
+              <td>Qwen-7B SAE &amp; Qwen-3B <code class="inline">mlp_down</code></td>
+              <td>Sparse JumpReLU SAE gating yields exact <code class="inline">0.000000</code> benign KL leak; exact <code class="inline">mlp_down</code> fold achieves <code class="inline">5.735e-12</code> equivalence KL (98.85% BS=64 throughput).</td>
+              <td><span class="badge-partial">PARTIAL (HG1.1 / HG2.1 PASS)</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">E1 (#46, sup. #84)</code></td>
+              <td>Qwen2.5-3B-Instruct (strict FP32)</td>
+              <td>AdamW plasticity crystallization across <code class="inline">N &isin; {0, 25, 100}</code> steps drives a <code class="inline">39.261&times;</code> rise in reversal cost <code class="inline">v50</code> (0.0352 &rarr; 0.7957 &rarr; 1.3820).</td>
+              <td><span class="badge-partial">PARTIAL</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">C2 / C2A (#58/#60)</code></td>
+              <td>Mamba-2.8B &amp; Falcon-Mamba-7B</td>
+              <td>Additive <code class="inline">linear_patch</code> collapses both Mamba backbones at rung 1 (<code class="inline">safe_max_dose = 0.0</code>); <code class="inline">SO(k)</code> achieves <code class="inline">deg = None</code> &amp; 0.57597 selectivity (5.275&times;).</td>
+              <td><span class="badge-partial">PARTIAL</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TRIAL & PRICING -->
+    <section id="trial">
+      <div class="sec-head">
+        <div class="sec-kicker">Open-Source Core + Air-Gapped Workbench</div>
+        <h2>Start Your 14-Day Self-Hosted Starbody Studio Trial</h2>
+        <p class="sec-desc">
+          Your prompts, weights, and cartridges never leave your infrastructure. Run the non-root <code class="inline">ghcr.io</code> container on local workstations (4 GB+ GPU / Apple Silicon) or clusters using an offline signed <code class="inline">sb1.*</code> trial token.
+        </p>
+      </div>
+
+      <div class="cards-3">
+        <div class="card">
+          <span class="pill-tag green">MIT Forever</span>
+          <h3><code class="inline">starbody-core</code> v5.3.0</h3>
+          <p>Free open-source Python SDK, kernels, and CLI for researchers and builders.</p>
+          <ul class="tier-list">
+            <li>SO(k), AutopilotGate, SAE, CAST &amp; LEACE controllers</li>
+            <li>FIPS 204 ML-DSA-87 / Ed25519 `.starbody` compiler &amp; verifier</li>
+            <li>OpenAI-compatible SSE proxy &amp; 85-entry ledger CLI</li>
+            <li>32-node Fiedler &amp; Stiefel quarantine primitives</li>
+          </ul>
+          <pre class="code-block">pip install starbody-core</pre>
+        </div>
+
+        <div class="card highlight">
+          <span class="pill-tag">14-Day Free Trial &bull; No Card</span>
+          <h3>Starbody Studio Appliance</h3>
+          <p>Self-hosted visual 6-stage control plane + Swarm Lab via private GHCR container.</p>
+          <ul class="tier-list">
+            <li>Everything in MIT <code class="inline">starbody-core</code></li>
+            <li>Live 3D Three.js manifold, Cliffgrid &amp; Undo Canyon UI</li>
+            <li>Stage 06 Swarm Lab simulator &amp; live debate quarantine</li>
+            <li>Offline <code class="inline">sb1.*</code> trial license (runs completely air-gapped)</li>
+          </ul>
+          <a class="btn btn-primary" href="#trial-form-box">Request Trial Token Below</a>
+        </div>
+
+        <div class="card">
+          <span class="pill-tag">Pro / Enterprise VPC</span>
+          <h3>Design Partner &amp; Defense</h3>
+          <p>For multi-seat safety teams, defense primes, and CNSA 2.0 deployments.</p>
+          <ul class="tier-list">
+            <li>Multi-seat <code class="inline">ML-DSA-87</code> enterprise licenses (zero phone-home)</li>
+            <li>Custom Mamba / VLM / multi-GPU onboarding &amp; calibration</li>
+            <li>Private source-escrow / air-gapped bundle options</li>
+            <li>Direct founder Slack/signal + Study M co-design</li>
+          </ul>
+          <a class="btn btn-secondary" href="https://x.com/neuroratio" target="_blank" rel="noopener">Contact @neuroratio</a>
+        </div>
+      </div>
+
+      <div class="trial-shell" id="trial-form-box">
+        <div>
+          <h3 style="margin-bottom: 8px;">1. Generate Your 14-Day Trial Key Request</h3>
+          <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 16px;">
+            Fill in your stack below to generate your 14-day container request and unlock the exact <code class="inline">docker compose up</code> setup immediately.
+          </p>
+          <form id="trial-form" class="form-grid">
+            <div class="field">
+              <label for="f-email">Work Email *</label>
+              <input id="f-email" name="email" type="email" required placeholder="you@company.ai" />
+            </div>
+            <div class="field">
+              <label for="f-org">Org / X Handle *</label>
+              <input id="f-org" name="org" type="text" required placeholder="Acme AI Safety / @handle" />
+            </div>
+            <div class="field">
+              <label for="f-stack">Primary Workload</label>
+              <select id="f-stack" name="stack">
+                <option value="LLM Steering & SAE">LLM Steering &amp; SAE Gating</option>
+                <option value="Multi-Agent Swarm Quarantine">Multi-Agent Swarm Quarantine</option>
+                <option value="PQC ML-DSA-87 CNSA 2.0">PQC ML-DSA-87 / CNSA 2.0 Supply Chain</option>
+                <option value="Mamba / SSM or Bio-Comp">Mamba SSMs / Bio-Comp Physics</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-hw">Target Hardware</label>
+              <select id="f-hw" name="hw">
+                <option value="NVIDIA GPU (A100/H100/RTX)">NVIDIA GPU (RTX 3050–4090 / A100 / H100)</option>
+                <option value="Apple Silicon MPS">Apple Silicon (M1–M4 MPS)</option>
+                <option value="Air-Gapped CPU Cluster">Air-Gapped Linux / CPU Cluster</option>
+              </select>
+            </div>
+            <div class="field full">
+              <button class="btn btn-primary" type="submit">Generate Trial Request &amp; Docker Config</button>
+            </div>
+          </form>
+
+          <div id="trial-output" class="trial-output">
+            <strong style="color: var(--emerald); font-size: 14px;">Trial Request Ready</strong>
+            <p id="trial-status-note" style="font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px;">
+              Send the formatted request via X DM or email to receive your GHCR pull credentials + signed 14-day <code class="inline">sb1.*</code> token:
+            </p>
+            <pre class="code-block" id="trial-summary-code"></pre>
+            <div class="action-row">
+              <button class="btn btn-secondary btn-sm" type="button" id="copy-req-btn">Copy Request</button>
+              <a class="btn btn-primary btn-sm" id="x-dm-link" href="https://x.com/neuroratio" target="_blank" rel="noopener">DM @neuroratio on X</a>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="margin-bottom: 8px;">2. Run Air-Gapped in 3 Commands</h3>
+          <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 14px;">
+            Once your offline <code class="inline">sb1.*</code> token arrives, boot Studio locally—verify <code class="inline">GET /health</code> returns <code class="inline">200</code> on <code class="inline">http://127.0.0.1:8000</code>:
+          </p>
+          <pre class="code-block" id="docker-snippet">cp .env.example .env
+# Set STARBODY_LICENSE_ENFORCE=1, STARBODY_LICENSE_PUBKEY, and STARBODY_LICENSE_KEY
+docker compose up -d</pre>
+          <div class="action-row" style="margin-bottom: 14px;">
+            <button class="btn btn-secondary btn-sm" type="button" id="copy-docker-btn">Copy Docker Commands</button>
+          </div>
+          <pre class="code-block">curl -fsS http://127.0.0.1:8000/health
+# {"status":"ok","service":"starbody-studio","version":"5.3.0","license":{"valid":true,"tier":"trial_14d",...}}</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAPERS -->
+    <section id="papers">
+      <div class="sec-head">
+        <div class="sec-kicker">Research &amp; Audits</div>
+        <h2>Technical Reports &amp; Theoretical Bridges</h2>
+      </div>
+      <div class="cards-3">
+        <article class="card">
+          <span class="pill-tag">SMP v5.3 Report (PDF)</span>
+          <h3>Paracelsus for Machines: Studies I–L</h3>
+          <p>Colab Pro A100 cross-architecture J-Space transfer, Plato's Key KV-cache bypass diagnosis, and 32-node 1.0000 AUROC quarantine.</p>
+          <a href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.3.0/Paracelsus_for_Machines_SMP_v5_3_Report.pdf" target="_blank" rel="noopener">Download PDF (2.2 MB) &rarr;</a>
+        </article>
+        <article class="card">
+          <span class="pill-tag green">Bio/acc &amp; ICON Bridge</span>
+          <h3>Cotangent Metrology for Living &amp; Synthetic Computation</h3>
+          <p>Bridges SMP v5.3 with Dodig-Crnkovic's ICON, Michael Levin's multiscale bioelectric networks, and Milinkovic &amp; Aru's biological computationalism.</p>
+          <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md" target="_blank" rel="noopener">Read Position Paper &rarr;</a>
+        </article>
+        <article class="card">
+          <span class="pill-tag">Auditable Ledger</span>
+          <h3>Immutable 85-Entry Ledger</h3>
+          <p>SHA-256 / SHA-384 chained predictions, verdicts, and `#79`–`#85` append-only retractions plus FIPS 204 ML-DSA-87 security docs.</p>
+          <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/ledger_smp_v1.json" target="_blank" rel="noopener">Inspect ledger_smp_v1.json &rarr;</a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div><strong>Starbody</strong> by C&eacute;sar Castro (<a href="https://x.com/neuroratio" target="_blank" rel="noopener">@neuroratio</a>) &bull; Open-Source <code class="inline">starbody-core</code> (MIT) &bull; Commercial <code class="inline">Starbody Studio</code> Appliance</div>
+      <div>
+        <a href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">GitHub</a> &nbsp;&bull;&nbsp;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Optional: set a Formspree / Basin / custom webhook URL to receive submissions automatically:
+    const FORMSPREE_ENDPOINT = "";
+
+    // Showcase tab switcher
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-panel').forEach((p) => {
+          p.classList.toggle('active', p.id === 'tab-' + target);
+        });
+      });
+    });
+
+    // 6-stage Studio stepper data
+    const STAGES = {
+      1: '<strong>01 CONNECT:</strong> Load HF models (FP32 / BF16 / 4-bit / MPS / auto VRAM budget), PEFT, VLMs, or Mamba SSMs, and verify <code class="inline">.starbody</code> v2.0.0 cartridges with fail-closed <code class="inline">ML-DSA-87</code> + <code class="inline">SHA-384</code> pinning.',
+      2: '<strong>02 CALIBRATE:</strong> Run 4 fail-closed metrology gates (<code class="inline">TF32_LOCKED</code>, <code class="inline">SHAM_FLOOR &lt; 1e-4</code>, <code class="inline">U_PARALLEL_ORTHONORMAL</code>, relative RMS <code class="inline">SERVING_DTYPE_FLOOR</code>) plus per-layer guard thresholds.',
+      3: '<strong>03 DOSE &amp; DIFF:</strong> Inspect live 3D Three.js manifold geometry, Cliffgrid heatmaps, Canary health matrix, device-synchronized <code class="inline">ms/tok</code> latency, and per-token <code class="inline">AutopilotGate</code> traces.',
+      4: '<strong>04 UNDO CLOCK:</strong> Quantify crystallization depth across consolidation delay in a 3D Undo Canyon (<code class="inline">v50</code> counter-dose ratio reaching <code class="inline">39.261&times;</code> in Study E1).',
+      5: '<strong>05 SHIP &amp; AUDIT:</strong> One-click benchmark receipt, weight folding (<code class="inline">mlp_down</code> <code class="inline">5.735e-12</code> equivalence KL), PEFT LoRA export, stabilized Procrustes migration, and signed Hybrid CNSA 2.0 bundles.',
+      6: '<strong>06 SWARM LAB:</strong> Simulate or audit live multi-agent debates under directed broadcast hubs (<code class="inline">w=3.5</code> down, <code class="inline">0.08</code> up) with Turn-1 Stiefel quorum quarantine (<code class="inline">1.0000</code> AUROC on 32-node heterogeneous swarms).'
+    };
+    document.querySelectorAll('.stage-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const s = pill.getAttribute('data-stage');
+        document.querySelectorAll('.stage-pill').forEach((p) => p.classList.toggle('active', p === pill));
+        const box = document.getElementById('stage-detail');
+        if (box && STAGES[s]) box.innerHTML = STAGES[s];
+      });
+    });
+
+    // Trial form generator + optional webhook post
+    const trialForm = document.getElementById('trial-form');
+    const trialOutput = document.getElementById('trial-output');
+    const trialCode = document.getElementById('trial-summary-code');
+    const copyReqBtn = document.getElementById('copy-req-btn');
+    const copyDockerBtn = document.getElementById('copy-docker-btn');
+    const xDmLink = document.getElementById('x-dm-link');
+
+    if (trialForm) {
+      trialForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('f-email').value.trim();
+        const org = document.getElementById('f-org').value.trim();
+        const stack = document.getElementById('f-stack').value;
+        const hw = document.getElementById('f-hw').value;
+
+        const cliMint = `starbody-studio license issue --signing-key ../issuer_keys/starbody_license_ed25519.pem --customer "${org}" --tier trial_14d --days 14`;
+        const summary = [
+          'STARBODY STUDIO 14-DAY TRIAL REQUEST',
+          `Email:    ${email}`,
+          `Org/X:    ${org}`,
+          `Workload: ${stack}`,
+          `Hardware: ${hw}`,
+          '---',
+          'Operator Mint Cmd:',
+          cliMint
+        ].join('\n');
+
+        trialCode.textContent = summary;
+        trialOutput.classList.add('visible');
+
+        const dmText = encodeURIComponent(`Hi @neuroratio — requesting a 14-day Starbody Studio Docker trial.\nEmail: ${email}\nOrg: ${org}\nStack: ${stack}\nHardware: ${hw}`);
+        xDmLink.href = `https://x.com/intent/tweet?text=${dmText}`;
+
+        if (FORMSPREE_ENDPOINT) {
+          try {
+            const res = await fetch(FORMSPREE_ENDPOINT, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+              body: JSON.stringify({ email, org, stack, hw, product: 'starbody-studio-trial-14d' })
+            });
+            if (res.ok) {
+              document.getElementById('trial-status-note').textContent = 'Request submitted! Save your local Docker commands while we send your signed 14-day sb1.* token:';
+            }
+          } catch (_) {}
+        }
+      });
+    }
+
+    if (copyReqBtn) {
+      copyReqBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(trialCode.textContent);
+          copyReqBtn.textContent = 'Copied!';
+          setTimeout(() => { copyReqBtn.textContent = 'Copy Request'; }, 1800);
+        } catch (_) {}
+      });
+    }
+
+    if (copyDockerBtn) {
+      copyDockerBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('docker-snippet').textContent);
+          copyDockerBtn.textContent = 'Copied!';
+          setTimeout(() => { copyDockerBtn.textContent = 'Copy Docker Commands'; }, 1800);
+        } catch (_) {}
+      });
+    }
+  </script>
+</body>
+</html>

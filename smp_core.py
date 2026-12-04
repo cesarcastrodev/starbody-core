@@ -816,11 +816,25 @@ class InteractomeLaplacianTracker(nn.Module):
         lambda_max = float(max(evals[-1].item(), 1e-12))
 
         v2 = evecs[:, 1]
-        if float(torch.sum(v2).item()) < 0.0:
+        # Laplacian Fiedler vectors have sum(v2) == 0 +/- 1e-16, so orient by dominant
+        # entry rather than sum(v2) and use a true symmetric median so MAD z-scores are
+        # strictly invariant to eigenvector sign across BLAS/LAPACK backends.
+        idx_dom = int(torch.argmax(torch.abs(v2)).item())
+        if float(v2[idx_dom].item()) < 0.0:
             v2 = -v2
-        med = torch.median(v2)
+
+        def _sym_median(vec: torch.Tensor) -> torch.Tensor:
+            sorted_v, _ = torch.sort(vec)
+            m_len = int(sorted_v.numel())
+            if m_len == 0:
+                return torch.zeros((), dtype=vec.dtype, device=vec.device)
+            if (m_len % 2) == 0:
+                return 0.5 * (sorted_v[(m_len // 2) - 1] + sorted_v[m_len // 2])
+            return sorted_v[m_len // 2]
+
+        med = _sym_median(v2)
         abs_dev = torch.abs(v2 - med)
-        mad = torch.median(abs_dev).clamp(min=1e-6)
+        mad = _sym_median(abs_dev).clamp(min=1e-6)
         z_scores = [round(float(z), 4) for z in (abs_dev / mad).detach().cpu().tolist()]
 
         edge_mask = (~eye) if adj_mask is None else ((adj_mask.to(torch.bool).to(x_64.device)) & (~eye))

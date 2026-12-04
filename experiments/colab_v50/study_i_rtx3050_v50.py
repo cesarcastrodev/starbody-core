@@ -3,7 +3,7 @@ SMP v5.0 Study I (`SMP_V5_0_STUDY_I_CUDAGRAPH_AUTOPILOT_PROCRUSTES`):
 Pre-registered empirical validation on local NVIDIA GeForce RTX 3050 Laptop GPU
 (`Qwen/Qwen2.5-0.5B` -> `Qwen/Qwen2.5-0.5B-Instruct`) directly closing Study H frontiers:
 
-1. Part A (`HI1`): CUDA-Graph Captured Paterson-Stockmeyer Taylor SO(k) Kernel
+1. Part A (`HI1`): CUDA-Graph Captured Truncated-Taylor SO(k) Kernel
    (`Qwen/Qwen2.5-0.5B-Instruct`, `float16`, `BS in [1, 4, 16, 32, 64]`) vs. eager
    sync-free Padé [2/2], sync-bound v3.9, and zero-overhead `mlp_down` weight_fold,
    plus compound-probe `cudagraph_vs_eager_kl` equivalence (`< 1e-5`).
@@ -14,7 +14,7 @@ Pre-registered empirical validation on local NVIDIA GeForce RTX 3050 Laptop GPU
    across `B1` (`geodesic_so_k` `mlp_down`), `B2` (`hard_deadband` 3-policy), and
    `B3` (`sae_jumprelu` 3-policy).
 3. Part C (`HI3`): Autonomous Manifold Autopilot (`AutopilotGate`: sparse SAE gate +
-   branchless risk gain + orthogonal-drift Lyapunov brake + spectral angle clamp <= 1.52 rad)
+   branchless risk gain + orthogonal-drift brake + spectral angle clamp <= 1.52 rad)
    across a full 7-rung PilotCalibrationGate ladder (`float32`), vs. unbraked v4.0
    `sae_gauge_so_k` and gain-matched `composed_affine_loreft`, plus top-rung 48-token
    greedy CoT trigram repetition rate and per-token closed-loop telemetry traces.
@@ -577,7 +577,7 @@ def run_eval(ladder_json: Path, results_dir: Path, art_dir: Path) -> None:
     results_dir.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------
-    # Part A (`HI1`): CUDA-Graph Paterson-Stockmeyer Taylor SO(k) Throughput (FP16)
+    # Part A (`HI1`): CUDA-Graph Truncated-Taylor SO(k) Throughput (FP16)
     # ------------------------------------------------------------------
     model16, tok16, dev16 = _load_qwen05b(INSTRUCT_MODEL_ID, torch.float16)
     adapter16 = HuggingFaceAdapter(model16, tokenizer=tok16, device=dev16)

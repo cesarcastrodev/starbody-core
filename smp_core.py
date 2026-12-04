@@ -1107,36 +1107,6 @@ class InteractomeLaplacianTracker(nn.Module):
         return x
 
 
-LEDGER_POLICY_ENFORCED = "prereg-enforced-v1"
-LEDGER_POLICY_LEGACY = "legacy-unenforced"
-_HYPOTHESIS_KEYS = ("hypotheses", "registered_hypotheses", "preregistered_hypotheses")
-_RUNNER_HASH_KEYS = ("runner_sha256", "runner_hash")
-_OVERALL_VERDICT_KEYS = ("overall_study_verdict", "status")
-
-
-class LedgerPolicyError(RuntimeError):
-    """A new ledger append would overstate a result that was not pre-registered."""
-
-
-def entry_enforcement_status(entry: Dict[str, object]) -> str:
-    """Separate historical appends from entries written under the pre-registration rule."""
-    if entry.get("ledger_policy") == LEDGER_POLICY_ENFORCED:
-        return "enforced"
-    return "legacy"
-
-
-def overall_verdict_from_flags(flags: Dict[str, bool]) -> str:
-    """PASS only when every sealed hypothesis passed. Empty input is not a pass."""
-    if not flags:
-        return "FAIL"
-    values = [bool(v) for v in flags.values()]
-    if all(values):
-        return "PASS"
-    if any(values):
-        return "PARTIAL"
-    return "FAIL"
-
-
 def goodhart_audit_passes(gh_res: Dict[str, object]) -> bool:
     """Early-warning Goodhart check. Missing warning or a non-positive lead fails."""
     if not isinstance(gh_res, dict):
@@ -1157,126 +1127,6 @@ def goodhart_audit_passes(gh_res: Dict[str, object]) -> bool:
     if not math.isfinite(lead_f) or lead_f <= 0.0:
         return False
     return True
-
-
-def _hypothesis_ids(payload: Dict[str, object]) -> Optional[List[str]]:
-    for key in _HYPOTHESIS_KEYS:
-        hy = payload.get(key)
-        if isinstance(hy, dict) and hy:
-            return [str(hid) for hid in hy.keys()]
-        if isinstance(hy, (list, tuple)) and hy:
-            ids: List[str] = []
-            for i, item in enumerate(hy):
-                if isinstance(item, dict) and item.get("id") is not None:
-                    ids.append(str(item["id"]))
-                elif isinstance(item, str) and item.strip():
-                    ids.append(item.strip())
-                else:
-                    ids.append(str(i))
-            return ids
-    return None
-
-
-def _runner_hash_value(payload: Dict[str, object]) -> Optional[str]:
-    for key in _RUNNER_HASH_KEYS:
-        raw = payload.get(key)
-        if isinstance(raw, str):
-            text = raw.strip().lower()
-            if len(text) == 64 and all(c in "0123456789abcdef" for c in text):
-                return text
-    return None
-
-
-def seal_meets_preregistration(payload: object) -> bool:
-    """A seal counts only when it carries hypotheses, thresholds, and a runner hash."""
-    if not isinstance(payload, dict):
-        return False
-    if _hypothesis_ids(payload) is None:
-        return False
-    thresholds = payload.get("thresholds")
-    if not isinstance(thresholds, dict) or not thresholds:
-        return False
-    return _runner_hash_value(payload) is not None
-
-
-def _is_pass_token(value: object) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().upper() == "PASS"
-    return False
-
-
-def _hypothesis_passed(verdict_payload: Dict[str, object], hypothesis_id: str) -> bool:
-    results = verdict_payload.get("hypothesis_results")
-    if isinstance(results, dict):
-        for key, value in results.items():
-            if str(key) == hypothesis_id:
-                return _is_pass_token(value)
-    direct_keys = {
-        f"{hypothesis_id}_verdict".lower(),
-        f"{hypothesis_id}_pass".lower(),
-    }
-    for key, value in verdict_payload.items():
-        if str(key).lower() in direct_keys:
-            return _is_pass_token(value)
-    return False
-
-
-def _prior_seal_for_study(
-    entries: List[Dict[str, object]],
-    study_id: str,
-) -> Optional[Dict[str, object]]:
-    prior = [
-        entry
-        for entry in entries
-        if entry.get("entry_type") == "SEALED_PREDICTION" and entry.get("study_id") == study_id
-    ]
-    if not prior:
-        return None
-    return prior[-1]
-
-
-def _refuse_unverdict_if_needed(
-    entries: List[Dict[str, object]],
-    entry_type: str,
-    study_id: str,
-    payload: Dict[str, object],
-) -> None:
-    if entry_type != "RUN_VERDICT":
-        return
-    seal = _prior_seal_for_study(entries, study_id)
-    if seal is None:
-        raise LedgerPolicyError(
-            f"RUN_VERDICT for {study_id!r} refused: no earlier SEALED_PREDICTION for that study."
-        )
-    seal_payload = seal.get("payload")
-    if not seal_meets_preregistration(seal_payload):
-        raise LedgerPolicyError(
-            f"RUN_VERDICT for {study_id!r} refused: seal #{seal.get('index')} "
-            "does not contain hypotheses, thresholds, and a runner hash."
-        )
-    assert isinstance(seal_payload, dict)
-    claimed = []
-    for key in _OVERALL_VERDICT_KEYS:
-        if key in payload and payload[key] is not None:
-            claimed.append(str(payload[key]).strip().upper())
-    if not any(token == "PASS" for token in claimed):
-        return
-    if any(token != "PASS" for token in claimed):
-        raise LedgerPolicyError(
-            f"RUN_VERDICT for {study_id!r} refused: overall fields disagree about PASS."
-        )
-    flags = {
-        hid: _hypothesis_passed(payload, hid)
-        for hid in (_hypothesis_ids(seal_payload) or [])
-    }
-    if overall_verdict_from_flags(flags) != "PASS":
-        failed = [hid for hid, ok in flags.items() if not ok]
-        raise LedgerPolicyError(
-            f"RUN_VERDICT for {study_id!r} refused: overall PASS requires every sealed "
-            f"hypothesis to pass. Not passed: {failed}."
-        )
 
 
 class DriveExperimentVault:
@@ -1358,9 +1208,6 @@ class DriveExperimentVault:
     ) -> str:
         from starbody.ledger import StarbodyLedger
 
-        self.verify_ledger_chain()
-        entries = self.load_ledger()
-        _refuse_unverdict_if_needed(entries, entry_type, study_id, payload)
         entry = StarbodyLedger(
             self.ledger_path, genesis_prev_hash=self.genesis_prev_hash
         ).append_entry(
@@ -1577,6 +1424,21 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
     return audit
 
 
+from starbody.ledger import (  # noqa: E402
+    LEDGER_POLICY_ENFORCED,
+    LEDGER_POLICY_LEGACY,
+    LedgerPolicyError,
+    entry_enforcement_status,
+    overall_verdict_from_flags,
+    refuse_unverdict_if_needed as _refuse_unverdict_if_needed,
+    seal_meets_preregistration,
+)
+
+
 if __name__ == "__main__":
     results = run_pre_sealing_instrument_audit()
-    print("SMP v3.1 Pre-Sealing Audit PASSED:", json.dumps(results, indent=2))
+    gh_state = "true" if results.get("goodhart_audit_pass") else "false"
+    print(
+        f"SMP v3.1 Instrument self-consistency checks passed; Goodhart early-warning gate {gh_state}:",
+        json.dumps(results, indent=2),
+    )

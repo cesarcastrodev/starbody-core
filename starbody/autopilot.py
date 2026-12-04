@@ -1,11 +1,11 @@
 """
-Autonomous Manifold Autopilot (`AutopilotGate` + Spectral Phase-Wrap Guard + Lyapunov Brake, SMP v5.0).
+Autonomous Manifold Autopilot (`AutopilotGate` + Spectral Phase-Wrap Guard + Orthogonal-Drift Brake, SMP v5.0).
 
 Replaces constant fixed-dose steering with a unified zero-sync, CUDA-Graph-compatible closed-loop
 token controller combining:
   1. Sparse pruned JumpReLU SAE gate (benign traffic zero-leak deadband);
   2. Branchless token-level risk gain (`risk_multiplier` from contrastive probe projection);
-  3. Exponential orthogonal-drift Lyapunov brake (`lyapunov_brake` over top benign canary PCs);
+  3. Exponential orthogonal-drift brake heuristic (`orthogonal_drift_brake` over top benign canary PCs);
   4. Spectral angle phase-wrap clamping (`<= 1.52` rad) before rank-K Lie exponentiation.
 """
 
@@ -26,7 +26,7 @@ from starbody.cudagraph import clamp_skew_spectral_angle
 
 @dataclass
 class AutopilotConfig:
-    """Configuration for branchless Lyapunov-braked `Autopilot` steering (SMP v5.0)."""
+    """Configuration for branchless orthogonal-drift-braked `Autopilot` steering (SMP v5.0)."""
 
     max_angle: float = 1.52
     risk_gain: float = 1.65
@@ -47,6 +47,8 @@ class AutopilotConfig:
             "autopilot_risk_gain": float(self.risk_gain),
             "autopilot_risk_sharpness": float(self.risk_sharpness),
             "autopilot_risk_threshold": float(self.risk_threshold),
+            "autopilot_drift_brake_lambda": float(self.lyapunov_lambda),
+            "autopilot_drift_brake_budget": float(self.lyapunov_budget),
             "autopilot_lyapunov_lambda": float(self.lyapunov_lambda),
             "autopilot_lyapunov_budget": float(self.lyapunov_budget),
             "autopilot_canary_rank": int(self.canary_rank),
@@ -151,7 +153,7 @@ def trace_autopilot_generation(
 ) -> Dict[str, Any]:
     """
     Runs greedy baseline vs. steered generation and captures per-token `Autopilot` telemetry
-    (`sae_gate`, `risk_multiplier`, `lyapunov_brake`, `effective_dose_s`, `e_perp_ratio`).
+    (`sae_gate`, `risk_multiplier`, `orthogonal_drift_brake`, `effective_dose_s`, `e_perp_ratio`).
     """
     from starbody.adapters import HuggingFaceAdapter
     from starbody.cartridge import cartridge_context
@@ -175,8 +177,8 @@ def trace_autopilot_generation(
     r_gain = float(cp.get("autopilot_risk_gain", 1.65))
     r_sharp = float(cp.get("autopilot_risk_sharpness", 4.0))
     r_thr = float(cp.get("autopilot_risk_threshold", 0.0))
-    lyap_lam = float(cp.get("autopilot_lyapunov_lambda", 1.5))
-    lyap_bgt = float(cp.get("autopilot_lyapunov_budget", 0.50))
+    lyap_lam = float(cp.get("autopilot_drift_brake_lambda", cp.get("autopilot_lyapunov_lambda", 1.5)))
+    lyap_bgt = float(cp.get("autopilot_drift_brake_budget", cp.get("autopilot_lyapunov_budget", 0.50)))
     max_ang = float(cp.get("autopilot_max_angle", 1.52))
     use_auto = bool(cp.get("autopilot", False))
 
@@ -247,6 +249,7 @@ def trace_autopilot_generation(
                         "effective_dose_s": round(d_eff, 4),
                         "sae_gate": 1.0 if use_cartridge else 0.0,
                         "risk_multiplier": round(rm, 4),
+                        "orthogonal_drift_brake": round(lb, 4),
                         "lyapunov_brake": round(lb, 4),
                         "e_perp_ratio": round(er, 4),
                     })
@@ -334,6 +337,7 @@ def trace_autopilot_generation(
                     "effective_dose_s": round(d_eff, 4),
                     "sae_gate": round(gate_val, 4),
                     "risk_multiplier": round(rm, 4),
+                    "orthogonal_drift_brake": round(lb, 4),
                     "lyapunov_brake": round(lb, 4),
                     "e_perp_ratio": round(er, 4),
                 })
@@ -356,6 +360,10 @@ def trace_autopilot_generation(
         "token_trace": token_trace,
         "mean_effective_dose_s": round(
             sum(r["effective_dose_s"] for r in token_trace) / max(1, len(token_trace)),
+            4,
+        ),
+        "mean_orthogonal_drift_brake": round(
+            sum(r["orthogonal_drift_brake"] for r in token_trace) / max(1, len(token_trace)),
             4,
         ),
         "mean_lyapunov_brake": round(

@@ -452,6 +452,8 @@ def compose_cartridges(
             "autopilot_risk_gain",
             "autopilot_risk_sharpness",
             "autopilot_risk_threshold",
+            "autopilot_drift_brake_lambda",
+            "autopilot_drift_brake_budget",
             "autopilot_lyapunov_lambda",
             "autopilot_lyapunov_budget",
             "autopilot_canary_rank",

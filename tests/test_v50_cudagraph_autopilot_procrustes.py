@@ -1,6 +1,6 @@
 """
 Unit & Integration Verification Suite for SMP v5.0:
-  1. `taylor_so_k_exp`: Branchless 6th-order Paterson-Stockmeyer Taylor SO(k) exponential
+  1. `taylor_so_k_exp`: Branchless 6th-order truncated Taylor polynomial with scaling-and-squaring SO(k) exponential
      matches float64 `torch.matrix_exp` to `< 5e-6` and preserves strict orthogonality `< 1e-5`.
   2. `clamp_skew_spectral_angle`: Smooth branchless angle cap limits effective rotation
      `||omega||_F / sqrt(2) <= max_angle` while preserving exact skew-symmetry.
@@ -8,8 +8,8 @@ Unit & Integration Verification Suite for SMP v5.0:
      `sae_jumprelu` and `autopilot_so_k` anchor + follower layer hooks match eager outputs to
      `< 1e-5` across prefill (`S > 1`) and repeated decode (`S == 1`) with zero host syncs.
   4. `AutopilotConfig`, `attach_autopilot_calibration`, `trace_autopilot_generation`, and
-     `compose_cartridges`: Risk gain boosts target projections, Lyapunov brake suppresses
-     orthogonal OOD drift (`lyapunov_brake < 1.0`), and composition preserves autopilot state.
+     `compose_cartridges`: Risk gain boosts target projections, orthogonal-drift brake suppresses
+     orthogonal OOD drift (`orthogonal_drift_brake < 1.0`), and composition preserves autopilot state.
   5. Target-stabilized Procrustes migration (`nullspace_stabilize=True`,
      `recenter_thresholds=True`): Conjugated gauge shift recovers steered logits cleanly with
      orthogonality error `< 1e-5`.
@@ -128,7 +128,10 @@ def test_autopilot_calibration_trace_and_composition(tmp_path: Path) -> None:
     ben_mu = ver.tensors["layer_0.autopilot_benign_mean"]
     ood_x = (ben_mu + 6.0 * can_basis[:, 0]).view(1, 1, 32).repeat(1, 4, 1)
     tr_ood = trace_autopilot_generation(lm, None, c_auto, ood_x, dose_s=0.45)
-    assert tr_ood["mean_lyapunov_brake"] < 1.0, f"Expected Lyapunov brake < 1.0 under OOD canary drift, got {tr_ood}"
+    assert tr_ood["mean_orthogonal_drift_brake"] < 1.0, (
+        f"Expected orthogonal_drift_brake < 1.0 under OOD canary drift, got {tr_ood}"
+    )
+    assert tr_ood["mean_lyapunov_brake"] == tr_ood["mean_orthogonal_drift_brake"]
 
     # Verify composition preserves autopilot tensors & custom_params
     c_comp_path = tmp_path / "composed_auto.starbody"

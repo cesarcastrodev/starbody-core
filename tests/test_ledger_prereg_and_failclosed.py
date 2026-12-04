@@ -243,3 +243,47 @@ def test_repo_ledger_chain_and_appended_corrections(tmp_path: Path) -> None:
     assert by_index[22]["payload"]["overall_study_verdict"] == "PASS"
     assert by_index[53]["payload"]["hc2_pass"] is False
     assert by_index[78]["study_id"] == "SMP_V5_3_STUDY_L_PLATONIC_KEYS_JSPACE_AND_PROPRIOCEPTION"
+
+
+def test_low_level_starbody_ledger_append_refuses_unsealed_pass(tmp_path: Path) -> None:
+    """Calling StarbodyLedger.append_entry() directly must enforce the exact same seal gate."""
+    from starbody.ledger import StarbodyLedger
+
+    direct_path = tmp_path / "direct_ledger.json"
+    ledger = StarbodyLedger(direct_path)
+
+    with pytest.raises(LedgerPolicyError, match="no earlier SEALED_PREDICTION"):
+        ledger.append_entry(
+            "RUN_VERDICT",
+            "UNSEALED_DIRECT",
+            {"overall_study_verdict": "PASS"},
+        )
+    assert direct_path.exists()
+    assert ledger.verify_chain()["num_entries"] == 0
+
+    ledger.append_entry("SEALED_PREDICTION", "DIRECT_STUDY", _seal())
+    with pytest.raises(LedgerPolicyError, match="every sealed hypothesis"):
+        ledger.append_entry(
+            "RUN_VERDICT",
+            "DIRECT_STUDY",
+            {"overall_study_verdict": "PASS", "hypothesis_results": {"H1": "PASS", "H2": "FAIL"}},
+        )
+    with pytest.raises(LedgerPolicyError, match="prereg-enforced-v1"):
+        ledger.append_entry(
+            "RUN_VERDICT",
+            "DIRECT_STUDY",
+            {"overall_study_verdict": "PASS", "hypothesis_results": {"H1": "PASS", "H2": "PASS"}},
+            ledger_policy="legacy-unenforced",
+        )
+
+    ok_entry = ledger.append_entry(
+        "RUN_VERDICT",
+        "DIRECT_STUDY",
+        {"overall_study_verdict": "PASS", "hypothesis_results": {"H1": "PASS", "H2": "PASS"}},
+    )
+    assert ok_entry["ledger_policy"] == "prereg-enforced-v1"
+    status = ledger.verify_chain()
+    assert status["chain_ok"] is True
+    assert status["num_entries"] == 2
+    assert status["legacy_entry_count"] == 0
+    assert status["enforced_entry_count"] == 2

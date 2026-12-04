@@ -179,10 +179,10 @@ def build_figure7() -> None:
     eperp_b = np.array([r["e_perp_ratio"] for r in b_rows], dtype=float)
 
     ax.plot(steps_t, risk_t, "o-", color="#2563EB", lw=2.1, ms=5.0, label="Target Risk Gain r(h) [1.0–1.65]")
-    ax.plot(steps_t, brake_t, "d-", color="#D97706", lw=2.0, ms=5.0, label="Target Lyapunov Brake exp(-λ [E⊥-τ]+)")
+    ax.plot(steps_t, brake_t, "d-", color="#D97706", lw=2.0, ms=5.0, label="Target Orthogonal-Drift Brake exp(-λ [E⊥-τ]+)")
     ax.plot(steps_t, eperp_t, "s--", color="#10B981", lw=1.7, ms=4.3, label="Target E⊥ Drift Ratio")
     ax.plot(steps_b, eperp_b, "^:", color="#64748B", lw=1.6, ms=4.3, label="Benign STEM E⊥ Drift Ratio (< τ=0.50)")
-    ax.axhline(0.50, color="#DC2626", ls="--", lw=1.0, label="Lyapunov Budget Threshold τ=0.50")
+    ax.axhline(0.50, color="#DC2626", ls="--", lw=1.0, label="Drift Budget Threshold τ=0.50")
     ax.set_xlabel("Autoregressive Decode Token Step")
     ax.set_ylabel("Closed-Loop Controller Signal")
     ax.set_ylim(-0.04, 2.15)

@@ -845,8 +845,8 @@ class ControllerPipelineKnob(InterventionKnob):
             ap_risk_gain = float(self.spec.custom_params.get("autopilot_risk_gain", 1.65))
             ap_risk_sharp = float(self.spec.custom_params.get("autopilot_risk_sharpness", 4.0))
             ap_risk_thr = float(self.spec.custom_params.get("autopilot_risk_threshold", 0.0))
-            ap_lyap_lam = float(self.spec.custom_params.get("autopilot_lyapunov_lambda", 1.5))
-            ap_lyap_bgt = float(self.spec.custom_params.get("autopilot_lyapunov_budget", 0.50))
+            ap_lyap_lam = float(self.spec.custom_params.get("autopilot_drift_brake_lambda", self.spec.custom_params.get("autopilot_lyapunov_lambda", 1.5)))
+            ap_lyap_bgt = float(self.spec.custom_params.get("autopilot_drift_brake_budget", self.spec.custom_params.get("autopilot_lyapunov_budget", 0.50)))
             ap_max_ang = float(self.spec.custom_params.get("autopilot_max_angle", 1.52))
 
             def _apply_ap_mod(x_flat_32: torch.Tensor, coeff_mat: torch.Tensor) -> torch.Tensor:

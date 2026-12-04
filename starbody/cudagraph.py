@@ -1,10 +1,10 @@
 """
-CUDA-Graph Captured Paterson-Stockmeyer SO(k) Exponential Kernel (SMP v5.0).
+CUDA-Graph Captured Truncated-Taylor SO(k) Exponential Kernel (SMP v5.0).
 
 Eliminates both cuSOLVER host/solver stalls (`torch.linalg.solve`) and eager PyTorch
 Python forward-hook dispatch (~4.8 ms/step on 0.5B decode) by:
-  1. Computing `exp(omega)` via branchless 6th-order Paterson-Stockmeyer Taylor polynomial
-     plus `squarings=5` scaling-and-squaring multiplications (`omega / 32.0`) — pure
+  1. Computing `exp(omega)` via a branchless 6th-order truncated Taylor polynomial
+     with `squarings=5` scaling-and-squaring multiplications (`omega / 32.0`) — pure
      batched matrix multiplications (`bmm`) compatible with CUDA Graph capture.
   2. Providing `clamp_skew_spectral_angle` to bound ||omega||_F / sqrt(2) below `max_angle`
      (< pi/2) so SO(k) orbits remain monotonic without periodic retrograde turn-back.
@@ -26,9 +26,9 @@ def taylor_so_k_exp(
     eye_k: Optional[torch.Tensor] = None,
 ) -> torch.Tensor:
     """
-    Branchless 6th-order Paterson-Stockmeyer Taylor scaling-and-squaring matrix
-    exponential (`s = omega / 2^squarings`) using pure matmuls (`zero` `linalg.solve`
-    and `zero` host synchronization). Matches float64 `torch.matrix_exp` to `< 5e-6`.
+    Branchless 6th-order truncated Taylor polynomial with scaling-and-squaring matrix
+    exponential (`s = omega / 2^squarings`) using pure matmuls (zero `linalg.solve`
+    and zero host synchronization). Matches float64 `torch.matrix_exp` to `< 5e-6`.
     """
     n_sq = max(0, int(squarings))
     scale = float(1 << n_sq)

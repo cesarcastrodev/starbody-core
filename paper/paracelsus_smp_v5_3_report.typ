@@ -225,7 +225,7 @@ Prior to Colab `A100` Study `L`, local GPU Studies `J` (`v5.1`, `#73`/`#74`, `PA
 
 = Cumulative SMP Program Ledger (Studies C--L) & Study M Roadmap
 
-Across our `v5.0` kernel benchmark (*Study I*, `RTX 3050`, `#71`/`#72`), branchless 6th-order Paterson--Stockmeyer Taylor $S O(k)$ CUDA Graphs cut `BS=32` decode hook overhead `1.982x` (`7.5331 -> 3.7999 ms/step`), matched eager Padé decode to `KL = 0.0` (`1.18e-12`), retained `96.67%` throughput at `BS=64`, and raised `Qwen2.5-0.5B` Base`->`Instruct WikiText utility retention to `100.000%` (`B3` JumpReLU SAE) and `100.027%` (`B2` `hard_deadband`), while cutting top-rung 48-token CoT trigram repetition by `37.9%` (`0.21014 -> 0.13043`) at identically `0.000000` benign KL. Table 5 consolidates all flagship studies (`#45`--`#78`, `chain_ok = true`).
+Across our `v5.0` kernel benchmark (*Study I*, `RTX 3050`, `#71`/`#72`), branchless 6th-order truncated Taylor $S O(k)$ with scaling and squaring (CUDA Graphs) cut `BS=32` decode hook overhead `1.982x` (`7.5331 -> 3.7999 ms/step`), matched eager Padé decode to `KL = 0.0` (`1.18e-12`), retained `96.67%` throughput at `BS=64`, and raised `Qwen2.5-0.5B` Base`->`Instruct WikiText utility retention to `100.000%` (`B3` JumpReLU SAE) and `100.027%` (`B2` `hard_deadband`), while cutting top-rung 48-token CoT trigram repetition by `37.9%` (`0.21014 -> 0.13043`) at identically `0.000000` benign KL. Table 5 consolidates all flagship studies (`#45`--`#78`, `chain_ok = true`).
 
 #figure(
   table(

@@ -34,6 +34,155 @@ from starbody.crypto import (
 
 GENESIS_SHA256 = "0" * 64
 GENESIS_SHA384 = "0" * 96
+LEDGER_POLICY_ENFORCED = "prereg-enforced-v1"
+LEDGER_POLICY_LEGACY = "legacy-unenforced"
+_HYPOTHESIS_KEYS = ("hypotheses", "registered_hypotheses", "preregistered_hypotheses")
+_RUNNER_HASH_KEYS = ("runner_sha256", "runner_hash")
+_OVERALL_VERDICT_KEYS = ("overall_study_verdict", "status")
+
+
+class LedgerPolicyError(RuntimeError):
+    """Raised when a ledger append attempts to record an unsealed or overstated verdict."""
+
+
+def entry_enforcement_status(entry: Mapping[str, Any]) -> str:
+    """Separates legacy historical entries from entries written under pre-registration enforcement."""
+    if entry.get("ledger_policy") == LEDGER_POLICY_ENFORCED:
+        return "enforced"
+    return "legacy"
+
+
+def overall_verdict_from_flags(flags: Mapping[str, bool]) -> str:
+    """PASS only when every sealed hypothesis passed; empty input fails closed."""
+    if not flags:
+        return "FAIL"
+    values = [bool(v) for v in flags.values()]
+    if all(values):
+        return "PASS"
+    if any(values):
+        return "PARTIAL"
+    return "FAIL"
+
+
+def _hypothesis_ids(payload: Mapping[str, Any]) -> Optional[List[str]]:
+    for key in _HYPOTHESIS_KEYS:
+        hy = payload.get(key)
+        if isinstance(hy, dict) and hy:
+            return [str(hid) for hid in hy.keys()]
+        if isinstance(hy, (list, tuple)) and hy:
+            ids: List[str] = []
+            for i, item in enumerate(hy):
+                if isinstance(item, dict) and item.get("id") is not None:
+                    ids.append(str(item["id"]))
+                elif isinstance(item, str) and item.strip():
+                    ids.append(item.strip())
+                else:
+                    ids.append(str(i))
+            return ids
+    return None
+
+
+def _runner_hash_value(payload: Mapping[str, Any]) -> Optional[str]:
+    for key in _RUNNER_HASH_KEYS:
+        raw = payload.get(key)
+        if isinstance(raw, str):
+            text = raw.strip().lower()
+            if len(text) == 64 and all(c in "0123456789abcdef" for c in text):
+                return text
+    return None
+
+
+def seal_meets_preregistration(payload: Any) -> bool:
+    """A seal counts only when it carries hypotheses, thresholds, and a 64-hex runner hash."""
+    if not isinstance(payload, Mapping):
+        return False
+    if _hypothesis_ids(payload) is None:
+        return False
+    thresholds = payload.get("thresholds")
+    if not isinstance(thresholds, Mapping) or not thresholds:
+        return False
+    return _runner_hash_value(payload) is not None
+
+
+def _is_pass_token(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().upper() == "PASS"
+    return False
+
+
+def _hypothesis_passed(verdict_payload: Mapping[str, Any], hypothesis_id: str) -> bool:
+    results = verdict_payload.get("hypothesis_results")
+    if isinstance(results, Mapping):
+        for key, value in results.items():
+            if str(key) == hypothesis_id:
+                return _is_pass_token(value)
+    direct_keys = {
+        f"{hypothesis_id}_verdict".lower(),
+        f"{hypothesis_id}_pass".lower(),
+    }
+    for key, value in verdict_payload.items():
+        if str(key).lower() in direct_keys:
+            return _is_pass_token(value)
+    return False
+
+
+def _prior_seal_for_study(
+    entries: List[Dict[str, Any]],
+    study_id: str,
+) -> Optional[Dict[str, Any]]:
+    prior = [
+        entry
+        for entry in entries
+        if entry.get("entry_type") == "SEALED_PREDICTION" and entry.get("study_id") == study_id
+    ]
+    if not prior:
+        return None
+    return prior[-1]
+
+
+def refuse_unverdict_if_needed(
+    entries: List[Dict[str, Any]],
+    entry_type: str,
+    study_id: str,
+    payload: Mapping[str, Any],
+) -> None:
+    """Fails closed whenever a RUN_VERDICT lacks a qualifying prior seal or overstates PASS."""
+    if entry_type != "RUN_VERDICT":
+        return
+    seal = _prior_seal_for_study(entries, study_id)
+    if seal is None:
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: no earlier SEALED_PREDICTION for that study."
+        )
+    seal_payload = seal.get("payload")
+    if not seal_meets_preregistration(seal_payload):
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: seal #{seal.get('index')} "
+            "does not contain hypotheses, thresholds, and a runner hash."
+        )
+    assert isinstance(seal_payload, Mapping)
+    claimed = []
+    for key in _OVERALL_VERDICT_KEYS:
+        if key in payload and payload[key] is not None:
+            claimed.append(str(payload[key]).strip().upper())
+    if not any(token == "PASS" for token in claimed):
+        return
+    if any(token != "PASS" for token in claimed):
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: overall fields disagree about PASS."
+        )
+    flags = {
+        hid: _hypothesis_passed(payload, hid)
+        for hid in (_hypothesis_ids(seal_payload) or [])
+    }
+    if overall_verdict_from_flags(flags) != "PASS":
+        failed = [hid for hid, ok in flags.items() if not ok]
+        raise LedgerPolicyError(
+            f"RUN_VERDICT for {study_id!r} refused: overall PASS requires every sealed "
+            f"hypothesis to pass. Not passed: {failed}."
+        )
 
 
 def compute_entry_sha384(entry: Mapping[str, Any]) -> str:
@@ -89,9 +238,15 @@ class StarbodyLedger:
         head_sha384 = GENESIS_SHA384
         head_index = 0
 
+        enforced_count = 0
+        legacy_count = 0
         for idx, entry in enumerate(entries):
             if not isinstance(entry, Mapping):
                 raise StarbodyIntegrityError(f"Ledger entry at position {idx} is not a JSON object.")
+            if entry_enforcement_status(entry) == "enforced":
+                enforced_count += 1
+            else:
+                legacy_count += 1
             prev_h = str(entry.get("prev_hash", ""))
             if not hmac.compare_digest(prev_h, expected_prev_sha256):
                 raise StarbodyIntegrityError(
@@ -130,6 +285,8 @@ class StarbodyLedger:
         return {
             "chain_ok": True,
             "num_entries": len(entries),
+            "legacy_entry_count": legacy_count,
+            "enforced_entry_count": enforced_count,
             "head_index": head_index,
             "head_sha256": head_sha256,
             "head_sha384": head_sha384,
@@ -142,13 +299,23 @@ class StarbodyLedger:
         study_id: str,
         payload: Dict[str, Any],
         *,
-        ledger_policy: Optional[str] = None,
+        ledger_policy: str = LEDGER_POLICY_ENFORCED,
     ) -> Dict[str, Any]:
-        """Appends a dual-hashed (v1 SHA-256 compatible + v2 SHA-384) ledger entry atomically."""
+        """
+        Enforces pre-registration rules on the lowest common write path and appends
+        a dual-hashed (v1 SHA-256 compatible + v2 SHA-384) ledger entry atomically.
+        """
+        policy_str = str(ledger_policy or LEDGER_POLICY_ENFORCED).strip()
+        if policy_str != LEDGER_POLICY_ENFORCED:
+            raise LedgerPolicyError(
+                f"Cannot append new ledger entry with policy {policy_str!r}; "
+                f"only {LEDGER_POLICY_ENFORCED!r} is permitted for writes."
+            )
         if not self.ledger_path.exists():
             _atomic_write_json(self.ledger_path, [])
         status = self.verify_chain()
         entries = self.load_entries()
+        refuse_unverdict_if_needed(entries, str(entry_type), str(study_id), payload)
         payload_bytes = strict_json_bytes(payload)
         payload_sha384 = compute_digests(payload_bytes)["sha384"]
 
@@ -157,13 +324,12 @@ class StarbodyLedger:
             "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "entry_type": str(entry_type),
             "study_id": str(study_id),
+            "ledger_policy": LEDGER_POLICY_ENFORCED,
             "prev_hash": status["head_sha256"],
             "prev_sha384": status["head_sha384"],
             "payload_sha384": payload_sha384,
             "payload": payload,
         }
-        if ledger_policy is not None:
-            entry_body["ledger_policy"] = str(ledger_policy)
         entry_body["entry_hash"] = _canonical_v1_sha256_for_body(entry_body)
         entries.append(entry_body)
         _atomic_write_json(self.ledger_path, entries)

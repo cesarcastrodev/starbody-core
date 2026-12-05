@@ -11,7 +11,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://cesarcastrodev.github.io/starbody-core/" />
   <meta property="og:title" content="Starbody Studio v5.3.0 — Precision Control Physics for AI & Swarm Safety" />
-  <meta property="og:description" content="MIT starbody-core + 1-month (30-day) self-hosted air-gapped Starbody Studio trial. SO(k) Lie steering, Stage 06 Swarm Lab, and FIPS 204 ML-DSA-87 signed cartridges." />
+  <meta property="og:description" content="MIT starbody-core + Early Access self-hosted air-gapped Starbody Studio (1-month pass included). SO(k) Lie steering, Stage 06 Swarm Lab, and FIPS 204 ML-DSA-87 signed cartridges." />
   <meta property="og:image" content="https://cesarcastrodev.github.io/starbody-core/assets/starbody_studio_social_preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:creator" content="@neuroratio" />
@@ -554,12 +554,12 @@
       <nav>
         <a href="#pillars">Physics & Safety</a>
         <a href="#ledger">Ledger (#1–#85)</a>
-        <a href="#trial">1-Month Trial</a>
+        <a href="#trial">Early Access</a>
         <a href="#papers">Papers</a>
       </nav>
       <div class="nav-actions">
         <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">MIT Core</a>
-        <a class="btn btn-primary btn-sm" href="#trial">Start 1-Month Trial</a>
+        <a class="btn btn-primary btn-sm" href="downloads/starbody-studio-early-access-v5.3.0.zip" download>Download Early Access</a>
       </div>
     </div>
   </header>
@@ -581,7 +581,8 @@
             Lie rotations, <code class="inline">1.0000</code> AUROC swarm quarantine, and signed <code class="inline">.starbody</code> v2.0.0 cartridges.
           </p>
           <div class="hero-cta-row">
-            <a class="btn btn-primary" href="#trial">Start 1-Month Local Docker Trial</a>
+            <a class="btn btn-primary" href="downloads/starbody-studio-early-access-v5.3.0.zip" download>Download Studio Early Access (.zip)</a>
+            <a class="btn btn-secondary" href="#trial">Early Access Setup</a>
             <a class="btn btn-secondary" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">Inspect MIT Core on GitHub</a>
             <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.3.0/Paracelsus_for_Machines_SMP_v5_3_Report.pdf" target="_blank" rel="noopener">v5.3 PDF Report</a>
           </div>
@@ -745,10 +746,10 @@
     <!-- TRIAL & PRICING -->
     <section id="trial">
       <div class="sec-head">
-        <div class="sec-kicker">Open-Source Core + Air-Gapped Workbench</div>
-        <h2>Start Your 1-Month Self-Hosted Starbody Studio Trial</h2>
+        <div class="sec-kicker">Open-Source Core + Air-Gapped Early Access Workbench</div>
+        <h2>Download Starbody Studio Early Access (Free 1-Month Pass)</h2>
         <p class="sec-desc">
-          Your prompts, weights, and cartridges never leave your infrastructure. Run the non-root <code class="inline">ghcr.io</code> container on local workstations (4 GB+ GPU / Apple Silicon) or clusters using an offline signed <code class="inline">sb1.*</code> trial token.
+          Your prompts, weights, and cartridges never leave your infrastructure. Download the Starter Kit ZIP and run <code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.3.0</code> locally (4 GB+ GPU / Apple Silicon / CPU) with the included offline signed 30-day Early Access <code class="inline">sb1.*</code> token—no card, no phone-home.
         </p>
       </div>
 
@@ -767,16 +768,19 @@
         </div>
 
         <div class="card highlight">
-          <span class="pill-tag">1-Month Free Trial &bull; No Card</span>
-          <h3>Starbody Studio Appliance</h3>
-          <p>Self-hosted visual 6-stage control plane + Swarm Lab via private GHCR container.</p>
+          <span class="pill-tag">Early Access &bull; Free 1-Month Pass</span>
+          <h3>Starbody Studio Appliance (Early Access)</h3>
+          <p>Self-hosted visual 6-stage control plane + Swarm Lab via GHCR container, pre-configured with a 30-day offline Early Access pass.</p>
           <ul class="tier-list">
             <li>Everything in MIT <code class="inline">starbody-core</code></li>
             <li>Live 3D Three.js manifold, Cliffgrid &amp; Undo Canyon UI</li>
             <li>Stage 06 Swarm Lab simulator &amp; live debate quarantine</li>
-            <li>Offline <code class="inline">sb1.*</code> trial license (runs completely air-gapped)</li>
+            <li>Pre-filled 30-day <code class="inline">sb1.*</code> Early Access pass (zero phone-home)</li>
           </ul>
-          <a class="btn btn-primary" href="#trial-form-box">Request Trial Token Below</a>
+          <div class="action-row" style="margin-top: auto;">
+            <a class="btn btn-primary" href="downloads/starbody-studio-early-access-v5.3.0.zip" download>Download Early Access Kit (.zip)</a>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.3.0/starbody-studio-early-access-v5.3.0.zip" target="_blank" rel="noopener">GitHub Release Mirror</a>
+          </div>
         </div>
 
         <div class="card">
@@ -798,9 +802,9 @@
 
       <div class="trial-shell" id="trial-form-box">
         <div>
-          <h3 style="margin-bottom: 8px;">1. Generate Your 1-Month Trial Key Request</h3>
+          <h3 style="margin-bottom: 8px;">1. Request Dedicated Org Key or Pro Upgrade</h3>
           <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 16px;">
-            Fill in your stack below to generate your 1-month (30-day) container request and unlock the exact <code class="inline">docker compose up</code> setup immediately.
+            Need a dedicated org-scoped 1-month token, renewal after your Early Access pass expires, or a multi-seat upgrade? Fill in your stack below:
           </p>
           <form id="trial-form" class="form-grid">
             <div class="field">
@@ -836,7 +840,7 @@
           <div id="trial-output" class="trial-output">
             <strong style="color: var(--emerald); font-size: 14px;">Trial Request Ready</strong>
             <p id="trial-status-note" style="font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px;">
-              Send the formatted request via X DM or email to receive your GHCR pull credentials + signed 1-month (30-day) <code class="inline">sb1.*</code> token:
+              Send the formatted request via email or X DM for a dedicated org-scoped 1-month <code class="inline">sb1.*</code> token or Pro/Enterprise license:
             </p>
             <pre class="code-block" id="trial-summary-code"></pre>
             <div class="action-row">
@@ -848,14 +852,15 @@
         </div>
 
         <div>
-          <h3 style="margin-bottom: 8px;">2. Run Air-Gapped in 3 Commands</h3>
+          <h3 style="margin-bottom: 8px;">2. Download &amp; Run Air-Gapped in 3 Commands</h3>
           <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 14px;">
-            Once your offline <code class="inline">sb1.*</code> token arrives, boot Studio locally—verify <code class="inline">GET /health</code> returns <code class="inline">200</code> on <code class="inline">http://127.0.0.1:8000</code>:
+            The Early Access ZIP already includes <code class="inline">docker-compose.yml</code>, the pinned Ed25519 public key, and a pre-filled 30-day <code class="inline">sb1.*</code> token—verify <code class="inline">GET /health</code> returns <code class="inline">200</code> on <code class="inline">http://127.0.0.1:8000</code>:
           </p>
-          <pre class="code-block" id="docker-snippet">cp .env.example .env
-# Set STARBODY_LICENSE_ENFORCE=1, STARBODY_LICENSE_PUBKEY, and STARBODY_LICENSE_KEY
+          <pre class="code-block" id="docker-snippet">curl -fLO https://cesarcastrodev.github.io/starbody-core/downloads/starbody-studio-early-access-v5.3.0.zip
+unzip starbody-studio-early-access-v5.3.0.zip &amp;&amp; cd starbody-studio-early-access-v5.3.0
 docker compose up -d</pre>
           <div class="action-row" style="margin-bottom: 14px;">
+            <a class="btn btn-primary btn-sm" href="downloads/starbody-studio-early-access-v5.3.0.zip" download>Download Starter Kit (.zip)</a>
             <button class="btn btn-secondary btn-sm" type="button" id="copy-docker-btn">Copy Docker Commands</button>
           </div>
           <pre class="code-block">curl -fsS http://127.0.0.1:8000/health

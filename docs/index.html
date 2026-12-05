@@ -789,7 +789,10 @@
             <li>Private source-escrow / air-gapped bundle options</li>
             <li>Direct founder Slack/signal + Study M co-design</li>
           </ul>
-          <a class="btn btn-secondary" href="https://x.com/neuroratio" target="_blank" rel="noopener">Contact @neuroratio</a>
+          <div class="action-row" style="margin-top: auto;">
+            <a class="btn btn-secondary" href="mailto:neuroratio@gmail.com?subject=Starbody%20Studio%20Enterprise%20Inquiry">Email neuroratio@gmail.com</a>
+            <a class="btn btn-ghost" href="https://x.com/neuroratio" target="_blank" rel="noopener">@neuroratio</a>
+          </div>
         </div>
       </div>
 
@@ -838,7 +841,8 @@
             <pre class="code-block" id="trial-summary-code"></pre>
             <div class="action-row">
               <button class="btn btn-secondary btn-sm" type="button" id="copy-req-btn">Copy Request</button>
-              <a class="btn btn-primary btn-sm" id="x-dm-link" href="https://x.com/neuroratio" target="_blank" rel="noopener">DM @neuroratio on X</a>
+              <a class="btn btn-primary btn-sm" id="email-req-link" href="mailto:neuroratio@gmail.com?subject=Starbody%20Studio%2014-Day%20Trial%20Request">Email neuroratio@gmail.com</a>
+              <a class="btn btn-secondary btn-sm" id="x-dm-link" href="https://x.com/neuroratio" target="_blank" rel="noopener">DM @neuroratio on X</a>
             </div>
           </div>
         </div>
@@ -893,6 +897,7 @@ docker compose up -d</pre>
     <div class="wrap footer-inner">
       <div><strong>Starbody</strong> by C&eacute;sar Castro (<a href="https://x.com/neuroratio" target="_blank" rel="noopener">@neuroratio</a>) &bull; Open-Source <code class="inline">starbody-core</code> (MIT) &bull; Commercial <code class="inline">Starbody Studio</code> Appliance</div>
       <div>
+        <a href="mailto:neuroratio@gmail.com">neuroratio@gmail.com</a> &nbsp;&bull;&nbsp;
         <a href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">GitHub</a> &nbsp;&bull;&nbsp;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>
       </div>
@@ -938,6 +943,7 @@ docker compose up -d</pre>
     const trialCode = document.getElementById('trial-summary-code');
     const copyReqBtn = document.getElementById('copy-req-btn');
     const copyDockerBtn = document.getElementById('copy-docker-btn');
+    const emailReqLink = document.getElementById('email-req-link');
     const xDmLink = document.getElementById('x-dm-link');
 
     if (trialForm) {
@@ -962,6 +968,12 @@ docker compose up -d</pre>
 
         trialCode.textContent = summary;
         trialOutput.classList.add('visible');
+
+        const mailSub = encodeURIComponent(`Starbody Studio 14-Day Trial Request: ${org}`);
+        const mailBody = encodeURIComponent(summary);
+        if (emailReqLink) {
+          emailReqLink.href = `mailto:neuroratio@gmail.com?subject=${mailSub}&body=${mailBody}`;
+        }
 
         const dmText = encodeURIComponent(`Hi @neuroratio — requesting a 14-day Starbody Studio Docker trial.\nEmail: ${email}\nOrg: ${org}\nStack: ${stack}\nHardware: ${hw}`);
         xDmLink.href = `https://x.com/intent/tweet?text=${dmText}`;

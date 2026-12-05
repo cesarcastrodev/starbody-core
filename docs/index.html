@@ -11,7 +11,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://cesarcastrodev.github.io/starbody-core/" />
   <meta property="og:title" content="Starbody Studio v5.3.0 — Precision Control Physics for AI & Swarm Safety" />
-  <meta property="og:description" content="MIT starbody-core + 14-day self-hosted air-gapped Starbody Studio trial. SO(k) Lie steering, Stage 06 Swarm Lab, and FIPS 204 ML-DSA-87 signed cartridges." />
+  <meta property="og:description" content="MIT starbody-core + 1-month (30-day) self-hosted air-gapped Starbody Studio trial. SO(k) Lie steering, Stage 06 Swarm Lab, and FIPS 204 ML-DSA-87 signed cartridges." />
   <meta property="og:image" content="https://cesarcastrodev.github.io/starbody-core/assets/starbody_studio_social_preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:creator" content="@neuroratio" />
@@ -554,12 +554,12 @@
       <nav>
         <a href="#pillars">Physics & Safety</a>
         <a href="#ledger">Ledger (#1–#85)</a>
-        <a href="#trial">14-Day Trial</a>
+        <a href="#trial">1-Month Trial</a>
         <a href="#papers">Papers</a>
       </nav>
       <div class="nav-actions">
         <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">MIT Core</a>
-        <a class="btn btn-primary btn-sm" href="#trial">Start 14-Day Trial</a>
+        <a class="btn btn-primary btn-sm" href="#trial">Start 1-Month Trial</a>
       </div>
     </div>
   </header>
@@ -581,7 +581,7 @@
             Lie rotations, <code class="inline">1.0000</code> AUROC swarm quarantine, and signed <code class="inline">.starbody</code> v2.0.0 cartridges.
           </p>
           <div class="hero-cta-row">
-            <a class="btn btn-primary" href="#trial">Start 14-Day Local Docker Trial</a>
+            <a class="btn btn-primary" href="#trial">Start 1-Month Local Docker Trial</a>
             <a class="btn btn-secondary" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">Inspect MIT Core on GitHub</a>
             <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.3.0/Paracelsus_for_Machines_SMP_v5_3_Report.pdf" target="_blank" rel="noopener">v5.3 PDF Report</a>
           </div>
@@ -746,7 +746,7 @@
     <section id="trial">
       <div class="sec-head">
         <div class="sec-kicker">Open-Source Core + Air-Gapped Workbench</div>
-        <h2>Start Your 14-Day Self-Hosted Starbody Studio Trial</h2>
+        <h2>Start Your 1-Month Self-Hosted Starbody Studio Trial</h2>
         <p class="sec-desc">
           Your prompts, weights, and cartridges never leave your infrastructure. Run the non-root <code class="inline">ghcr.io</code> container on local workstations (4 GB+ GPU / Apple Silicon) or clusters using an offline signed <code class="inline">sb1.*</code> trial token.
         </p>
@@ -767,7 +767,7 @@
         </div>
 
         <div class="card highlight">
-          <span class="pill-tag">14-Day Free Trial &bull; No Card</span>
+          <span class="pill-tag">1-Month Free Trial &bull; No Card</span>
           <h3>Starbody Studio Appliance</h3>
           <p>Self-hosted visual 6-stage control plane + Swarm Lab via private GHCR container.</p>
           <ul class="tier-list">
@@ -798,9 +798,9 @@
 
       <div class="trial-shell" id="trial-form-box">
         <div>
-          <h3 style="margin-bottom: 8px;">1. Generate Your 14-Day Trial Key Request</h3>
+          <h3 style="margin-bottom: 8px;">1. Generate Your 1-Month Trial Key Request</h3>
           <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 16px;">
-            Fill in your stack below to generate your 14-day container request and unlock the exact <code class="inline">docker compose up</code> setup immediately.
+            Fill in your stack below to generate your 1-month (30-day) container request and unlock the exact <code class="inline">docker compose up</code> setup immediately.
           </p>
           <form id="trial-form" class="form-grid">
             <div class="field">
@@ -836,12 +836,12 @@
           <div id="trial-output" class="trial-output">
             <strong style="color: var(--emerald); font-size: 14px;">Trial Request Ready</strong>
             <p id="trial-status-note" style="font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px;">
-              Send the formatted request via X DM or email to receive your GHCR pull credentials + signed 14-day <code class="inline">sb1.*</code> token:
+              Send the formatted request via X DM or email to receive your GHCR pull credentials + signed 1-month (30-day) <code class="inline">sb1.*</code> token:
             </p>
             <pre class="code-block" id="trial-summary-code"></pre>
             <div class="action-row">
               <button class="btn btn-secondary btn-sm" type="button" id="copy-req-btn">Copy Request</button>
-              <a class="btn btn-primary btn-sm" id="email-req-link" href="mailto:neuroratio@gmail.com?subject=Starbody%20Studio%2014-Day%20Trial%20Request">Email neuroratio@gmail.com</a>
+              <a class="btn btn-primary btn-sm" id="email-req-link" href="mailto:neuroratio@gmail.com?subject=Starbody%20Studio%201-Month%20Trial%20Request">Email neuroratio@gmail.com</a>
               <a class="btn btn-secondary btn-sm" id="x-dm-link" href="https://x.com/neuroratio" target="_blank" rel="noopener">DM @neuroratio on X</a>
             </div>
           </div>
@@ -859,7 +859,7 @@ docker compose up -d</pre>
             <button class="btn btn-secondary btn-sm" type="button" id="copy-docker-btn">Copy Docker Commands</button>
           </div>
           <pre class="code-block">curl -fsS http://127.0.0.1:8000/health
-# {"status":"ok","service":"starbody-studio","version":"5.3.0","license":{"valid":true,"tier":"trial_14d",...}}</pre>
+# {"status":"ok","service":"starbody-studio","version":"5.3.0","license":{"valid":true,"tier":"trial_30d",...}}</pre>
         </div>
       </div>
     </section>
@@ -954,9 +954,9 @@ docker compose up -d</pre>
         const stack = document.getElementById('f-stack').value;
         const hw = document.getElementById('f-hw').value;
 
-        const cliMint = `starbody-studio license issue --signing-key ../issuer_keys/starbody_license_ed25519.pem --customer "${org}" --tier trial_14d --days 14`;
+        const cliMint = `starbody-studio license issue --signing-key ../issuer_keys/starbody_license_ed25519.pem --customer "${org}" --tier trial_30d --days 30`;
         const summary = [
-          'STARBODY STUDIO 14-DAY TRIAL REQUEST',
+          'STARBODY STUDIO 1-MONTH (30-DAY) TRIAL REQUEST',
           `Email:    ${email}`,
           `Org/X:    ${org}`,
           `Workload: ${stack}`,
@@ -969,13 +969,13 @@ docker compose up -d</pre>
         trialCode.textContent = summary;
         trialOutput.classList.add('visible');
 
-        const mailSub = encodeURIComponent(`Starbody Studio 14-Day Trial Request: ${org}`);
+        const mailSub = encodeURIComponent(`Starbody Studio 1-Month Trial Request: ${org}`);
         const mailBody = encodeURIComponent(summary);
         if (emailReqLink) {
           emailReqLink.href = `mailto:neuroratio@gmail.com?subject=${mailSub}&body=${mailBody}`;
         }
 
-        const dmText = encodeURIComponent(`Hi @neuroratio — requesting a 14-day Starbody Studio Docker trial.\nEmail: ${email}\nOrg: ${org}\nStack: ${stack}\nHardware: ${hw}`);
+        const dmText = encodeURIComponent(`Hi @neuroratio — requesting a 1-month Starbody Studio Docker trial.\nEmail: ${email}\nOrg: ${org}\nStack: ${stack}\nHardware: ${hw}`);
         xDmLink.href = `https://x.com/intent/tweet?text=${dmText}`;
 
         if (FORMSPREE_ENDPOINT) {
@@ -983,10 +983,10 @@ docker compose up -d</pre>
             const res = await fetch(FORMSPREE_ENDPOINT, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-              body: JSON.stringify({ email, org, stack, hw, product: 'starbody-studio-trial-14d' })
+              body: JSON.stringify({ email, org, stack, hw, product: 'starbody-studio-trial-30d' })
             });
             if (res.ok) {
-              document.getElementById('trial-status-note').textContent = 'Request submitted! Save your local Docker commands while we send your signed 14-day sb1.* token:';
+              document.getElementById('trial-status-note').textContent = 'Request submitted! Save your local Docker commands while we send your signed 1-month (30-day) sb1.* token:';
             }
           } catch (_) {}
         }

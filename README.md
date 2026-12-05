@@ -41,6 +41,14 @@ flowchart LR
   D --> F["5b. Assimilate (mlp_down weight_fold / PEFT lora_export / self_distill)"]
 ```
 
+### Crypto Runtime & Zero-Setup Tryout
+
+| Goal | Stack / Requirement | Command |
+| :--- | :--- | :--- |
+| **Instant ML-DSA-87 + Studio (Zero Local OpenSSL Setup)** | Docker (`ghcr.io/cesarcastrodev/starbody-studio:5.3.0`) | `docker pull ghcr.io/cesarcastrodev/starbody-studio:5.3.0` |
+| **Stock OpenSSL 3.x (Sign Ed25519 + Verify ML-DSA-87)** | `ed25519-v2` signing + `mldsa-py` fallback verification | `pip install -e ".[pqc-verify,dev]"` |
+| **Native Local ML-DSA-87 / Hybrid CNSA 2.0 Signing** | `cryptography>=50.0.0` (OpenSSL 4.0+) | `pip install -e ".[pqc,dev]"` |
+
 ---
 
 ## Why Teams Use `starbody-core` `v5.3.0` vs. Legacy Steering & Tuning
@@ -142,6 +150,29 @@ python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16
 # Or build & run via non-root Dockerfile
 docker build -t starbody-core:5.3.0 .
 docker run --rm -p 8080:8080 -e STARBODY_API_KEY="secret" starbody-core:5.3.0
+```
+
+### Trust Model, Key Pinning & Load-Time Verification Proof
+
+No trust-on-first-use: loaders never trust a key bundled inside an artifact. Pin publisher keys offline into a local `starbody.trust_store.v1` store, inspect the auditable receipt emitted on load, and revoke compromised keys fail-closed:
+
+```bash
+# 1. Generate publisher keypair (keep private .pem/.seed offline)
+python starbody_cli.py keygen --out-dir ./keys
+
+# 2. Pin the publisher's public keyset into a local trust store
+python starbody_cli.py trust add --store ./trust_store.json --public-key ./keys/starbody_hybrid_pub.json --issuer neuroratio-release
+
+# 3. Verify fail-closed against the pinned trust store (zero pickle, SHA-384 + ML-DSA-87/Ed25519)
+python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json --policy hybrid-cnsa-2.0
+# Output:
+# VERIFIED | v2.0.0 | profile=hybrid-cnsa-2.0 | algs=ml-dsa-87,ed25519 | keys=ed25519:f69acd4365d1e098,ml-dsa-87:0d2b713fc1e86d7b | issuer=neuroratio-release | sha384=4f984fc4ae92b001 | format=safetensors (0 pickle)
+
+# 4. Revoke a rotated or compromised key fail-closed
+python starbody_cli.py trust revoke --store ./trust_store.json --key-id 0d2b713fc1e86d7b --reason "key rotation"
+python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
+# Exit 1:
+# REJECTED | StarbodyKeyRevokedError: Signer key 'ml-dsa-87:0d2b713fc1e86d7b' (issuer='neuroratio-release') was revoked: key rotation.
 ```
 
 ---

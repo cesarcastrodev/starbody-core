@@ -17,12 +17,17 @@
    - **32-Byte Seed-Only Secrets & Runtime Probe:** Private keys are stored strictly as 32-byte `.seed` files or seed-only PKCS#8 PEMs (`*.seed` ignored in git/Docker and never emitted into manifests/logs/`__repr__`). PQC support is detected by attempting `MLDSA87PrivateKey.generate()` at runtime, with pure-Python `mldsa>=1.0.1` verify-only fallback.
    - **Pre-Registration Enforced Ledger & 85-Entry Continuity ([starbody/ledger.py](starbody/ledger.py), [smp_core.py](smp_core.py)):** Pre-registration enforcement lives in the lowest common write path (`StarbodyLedger.append_entry`), so both direct low-level appends and `DriveExperimentVault` refuse any `RUN_VERDICT` lacking a prior qualifying `SEALED_PREDICTION` (hypotheses, thresholds, runner SHA-256) or claiming `PASS` without every sealed hypothesis passing (`LedgerPolicyError`). Entries `#1`–`#78` remain legacy/unenforced (`legacy_entry_count: 78`); entries `#79`–`#85` and all new appends carry `"ledger_policy": "prereg-enforced-v1"` (`enforced_entry_count: 7`). Because a local hash chain alone establishes internal consistency rather than external chronology, independent chronology relies on detached `ML-DSA-87` release checkpoints (`starbody_cli.py ledger seal`), signed git tags, or external transparency witnesses.
    - Numerical invariants (`||U^T U - I_k||_F < 1e-5` and `||A + A^T||_F < 1e-6`) are re-verified in `float64` at load time.
-3. **Runtime Drift Safety & Guaranteed Hook Cleanup**
+3. **Trust Model, Key Custody & Revocation (`starbody.trust_store.v1`)**
+   - **No Trust-on-First-Use (TOFU):** Signatures never establish trust by themselves. Loaders (`verify_cartridge`, `apply_cartridge`, `starbody verify`, and `StarbodyServingRuntime`) never trust public keys bundled beside or inside an artifact; verification requires an explicit `public_key` or an explicit local `StarbodyTrustStore` (`starbody trust add --store ... --issuer ... --public-key ...`).
+   - **Offline Signing Keys & Pinning:** Signing keys stay offline in 32-byte `.seed` or seed-only PKCS#8 PEM files. The local trust store pins `(alg, key_id)` pairs to canonical `public_key_b64`, recomputing `key_id = sha384(alg + ":" + raw_pub)[:16]` on load and failing closed on any trust-store tampering.
+   - **Fail-Closed Revocation:** Running `starbody trust revoke --key-id <id> --reason <reason>` marks a pinned key `"revoked"` with a UTC timestamp; any subsequent verification against that trust store raises `StarbodyKeyRevokedError` (subclass of `StarbodySignatureError`) before tensor deserialization.
+   - **Auditable Load-Time Receipts:** Every verified load produces `VerifiedCartridge.format_receipt_line()` (e.g. `VERIFIED | v2.0.0 | profile=hybrid-cnsa-2.0 | algs=ml-dsa-87,ed25519 | keys=... | issuer=... | sha384=... | format=safetensors (0 pickle)`) plus structured JSON (`starbody verify --json`).
+4. **Runtime Drift Safety & Guaranteed Hook Cleanup**
    - All PyTorch forward hooks (`GeodesicSOKKnob`, `ControllerPipelineKnob`, `LinearPatchKnob`, `QuantizationStepKnob`, `LoRAAlphaKnob`) are managed inside `try...finally` blocks, ensuring zero leaked hooks even under uncaught exceptions, client SSE disconnects (`GeneratorExit`), or circuit-breaker triggers.
-4. **Serving Proxy Authentication & PII-Safe Observability ([starbody/serve.py](starbody/serve.py))**
+5. **Serving Proxy Authentication & PII-Safe Observability ([starbody/serve.py](starbody/serve.py))**
    - Optional Bearer / `X-API-Key` authentication (`--api-key` or `STARBODY_API_KEY`) enforces constant-time `hmac.compare_digest` validation across `/v1/*` and `/metrics` while keeping `GET /health` unauthenticated for load-balancer probes.
    - `GET /v1/starbody/audit_log` records only `prompt_sha256_prefix` (12 hex chars of SHA-256) and steering telemetry — raw prompt text is never stored or emitted.
-5. **Non-Root Container Execution**
+6. **Non-Root Container Execution**
    - `Dockerfile` runs as an unprivileged non-root UID (`starbody`), excludes secrets/keys/weights/cartridges via `.dockerignore`, and validates health locally against `/health`.
 
 ---

@@ -790,6 +790,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             public_key=args.public_key,
             require_signature=bool(args.require_signature),
             policy=getattr(args, "policy", None),
+            trust_store=getattr(args, "trust_store", None),
         )
 
     srv_app = create_serving_app(runtime)
@@ -805,9 +806,83 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         public_key=args.public_key,
         require_signature=bool(args.require_signature),
         policy=getattr(args, "policy", None),
+        trust_store=getattr(args, "trust_store", None),
     )
     print(json.dumps(info, indent=2))
     return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    from starbody.cartridge import verify_cartridge
+    from starbody.crypto import StarbodyCryptoBackendError, StarbodyIntegrityError
+
+    try:
+        ver = verify_cartridge(
+            args.cartridge,
+            public_key=args.public_key,
+            require_signature=bool(args.require_signature),
+            policy=getattr(args, "policy", None),
+            trust_store=getattr(args, "trust_store", None),
+        )
+    except (StarbodyIntegrityError, StarbodyCryptoBackendError) as exc:
+        if bool(getattr(args, "json_out", False)):
+            print(json.dumps({"status": "REJECTED", "error_type": type(exc).__name__, "detail": str(exc)}, indent=2))
+        else:
+            print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+
+    if bool(getattr(args, "json_out", False)):
+        print(json.dumps(ver.verification_receipt(), indent=2))
+    else:
+        print(ver.format_receipt_line())
+    return 0
+
+
+def cmd_trust(args: argparse.Namespace) -> int:
+    from starbody.crypto import StarbodyTrustStore
+
+    store_path = Path(args.store)
+    act = args.trust_action
+    if act == "init":
+        ts = StarbodyTrustStore.load(store_path) if store_path.exists() else StarbodyTrustStore()
+        ts.save(store_path)
+        print(json.dumps({"status": "initialized", "store": str(store_path.resolve()), "keys": len(ts)}, indent=2))
+        return 0
+    if act == "add":
+        if not args.public_key or not args.issuer:
+            print("[Trust] --public-key and --issuer are required for `trust add`.", file=sys.stderr)
+            return 2
+        ts = StarbodyTrustStore.load(store_path) if store_path.exists() else StarbodyTrustStore()
+        added = ts.add_key(args.public_key, issuer=args.issuer, notes=str(getattr(args, "notes", "") or ""))
+        ts.save(store_path)
+        print(json.dumps({
+            "status": "added",
+            "store": str(store_path.resolve()),
+            "added": [e.to_dict() for e in added],
+        }, indent=2))
+        return 0
+    if act == "revoke":
+        if not args.key_id:
+            print("[Trust] --key-id is required for `trust revoke`.", file=sys.stderr)
+            return 2
+        ts = StarbodyTrustStore.load(store_path)
+        updated = ts.revoke_key(
+            args.key_id,
+            reason=str(getattr(args, "reason", None) or "revoked"),
+            alg=getattr(args, "alg", None),
+        )
+        ts.save(store_path)
+        print(json.dumps({
+            "status": "revoked",
+            "store": str(store_path.resolve()),
+            "revoked": [e.to_dict() for e in updated],
+        }, indent=2))
+        return 0
+    if act == "list":
+        ts = StarbodyTrustStore.load(store_path)
+        print(json.dumps({"store": str(store_path.resolve()), "keys": ts.list_entries()}, indent=2))
+        return 0
+    return 1
 
 
 def cmd_diff(args: argparse.Namespace) -> int:
@@ -837,6 +912,7 @@ def cmd_registry(args: argparse.Namespace) -> int:
             public_key=args.public_key,
             require_signature=bool(args.require_signature),
             policy=getattr(args, "policy", None),
+            trust_store=getattr(args, "trust_store", None),
         )
         print(json.dumps({"status": "published", "entry": entry}, indent=2))
         return 0
@@ -852,6 +928,7 @@ def cmd_registry(args: argparse.Namespace) -> int:
             public_key=args.public_key,
             require_signatures=bool(args.require_signature),
             policy=getattr(args, "policy", None),
+            trust_store=getattr(args, "trust_store", None),
         )
         print(json.dumps(ver, indent=2))
         return 0 if ver["all_ok"] else 1
@@ -1072,6 +1149,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--model", type=str, default="sandbox")
     p_serve.add_argument("--cartridge", dest="cartridges", action="append", default=[])
     p_serve.add_argument("--public-key", type=str, default=None)
+    p_serve.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
     p_serve.add_argument("--require-signature", action="store_true")
     p_serve.add_argument("--policy", type=str, default=None, help="Enforce signing profile policy on loaded cartridges")
     p_serve.add_argument("--host", type=str, default="127.0.0.1")
@@ -1087,8 +1165,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_insp = sub.add_parser("inspect", help="Inspect and fail-closed verify a `.starbody` cartridge")
     p_insp.add_argument("cartridge", type=str)
     p_insp.add_argument("--public-key", type=str, default=None)
+    p_insp.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
     p_insp.add_argument("--require-signature", action="store_true")
     p_insp.add_argument("--policy", type=str, default=None)
+
+    p_ver = sub.add_parser("verify", help="Verify a `.starbody` cartridge and print an auditable receipt")
+    p_ver.add_argument("cartridge", type=str)
+    p_ver.add_argument("--public-key", type=str, default=None)
+    p_ver.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
+    p_ver.add_argument("--require-signature", action="store_true")
+    p_ver.add_argument("--policy", type=str, default=None)
+    p_ver.add_argument("--json", dest="json_out", action="store_true", help="Output full JSON receipt")
+
+    p_trust = sub.add_parser("trust", help="Manage local pinned publisher trust store (`starbody.trust_store.v1`)")
+    p_trust.add_argument("trust_action", choices=["init", "add", "revoke", "list"])
+    p_trust.add_argument("--store", type=str, default=str(DEFAULT_VAULT_DIR / "trust_store.json"))
+    p_trust.add_argument("--public-key", type=str, default=None)
+    p_trust.add_argument("--issuer", type=str, default=None)
+    p_trust.add_argument("--key-id", type=str, default=None)
+    p_trust.add_argument("--alg", type=str, default=None)
+    p_trust.add_argument("--reason", type=str, default="revoked")
+    p_trust.add_argument("--notes", type=str, default="")
 
     p_diff = sub.add_parser("diff", help="Compare two `.starbody` cartridges (Grassmannian angles & generator drift)")
     p_diff.add_argument("cartridge_a", type=str)
@@ -1101,6 +1198,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_reg.add_argument("--tag", type=str, default=None)
     p_reg.add_argument("--cartridge", type=str, default=None)
     p_reg.add_argument("--public-key", type=str, default=None)
+    p_reg.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
     p_reg.add_argument("--require-signature", action="store_true")
     p_reg.add_argument("--policy", type=str, default=None)
     p_reg.add_argument("--ledger", type=str, default=None)
@@ -1161,6 +1259,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_serve(args)
     if args.command == "inspect":
         return cmd_inspect(args)
+    if args.command == "verify":
+        return cmd_verify(args)
+    if args.command == "trust":
+        return cmd_trust(args)
     if args.command == "diff":
         return cmd_diff(args)
     if args.command == "registry":

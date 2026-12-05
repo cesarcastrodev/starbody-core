@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
@@ -28,6 +30,10 @@ class StarbodyIntegrityError(RuntimeError):
 
 class StarbodySignatureError(StarbodyIntegrityError):
     """Normalized fail-closed error for all signature, key-id, and signature-format failures."""
+
+
+class StarbodyKeyRevokedError(StarbodySignatureError):
+    """Raised fail-closed when a cartridge or ledger is signed by a revoked key in a trust store."""
 
 
 class StarbodyPolicyError(StarbodyIntegrityError):
@@ -897,3 +903,234 @@ def derive_public_key(signing_key: Any) -> Any:
         return {k: load_private_key(v, alg=str(k)).public_key for k, v in signing_key.items()}
     kp = load_private_key(signing_key)
     return kp.public_key if isinstance(kp, StarbodyKeypair) else kp.public_key_map()
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclass(frozen=True)
+class TrustedKeyEntry:
+    """Pinned publisher public key record stored inside a `starbody.trust_store.v1` file."""
+
+    alg: str
+    key_id: str
+    public_key_b64: str
+    issuer: str
+    status: str = "active"
+    added_at: str = ""
+    revoked_at: Optional[str] = None
+    revoked_reason: Optional[str] = None
+    notes: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "alg": self.alg,
+            "key_id": self.key_id,
+            "public_key_b64": self.public_key_b64,
+            "issuer": self.issuer,
+            "status": self.status,
+            "added_at": self.added_at,
+            "revoked_at": self.revoked_at,
+            "revoked_reason": self.revoked_reason,
+            "notes": self.notes,
+        }
+
+
+class StarbodyTrustStore:
+    """
+    Fail-closed local trust store mapping pinned publisher keys (`alg`, `key_id`)
+    to explicit `issuer` identities and `active` / `revoked` lifecycle status.
+    Rejects unpinned keys and revoked keys rather than trusting keys shipped in artifacts.
+    """
+
+    FORMAT = "starbody.trust_store.v1"
+
+    def __init__(self, entries: Iterable[TrustedKeyEntry] = ()) -> None:
+        self._entries: Dict[Tuple[str, str], TrustedKeyEntry] = {}
+        for entry in entries:
+            self._entries[(normalize_alg_name(entry.alg), entry.key_id)] = entry
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "StarbodyTrustStore":
+        if not isinstance(data, Mapping) or data.get("format") != cls.FORMAT:
+            raise StarbodyPolicyError(f"Unsupported trust store format: expected '{cls.FORMAT}'.")
+        raw_keys = data.get("keys")
+        if not isinstance(raw_keys, list):
+            raise StarbodyIntegrityError("Malformed trust store: `keys` must be a list.")
+
+        entries: List[TrustedKeyEntry] = []
+        for row in raw_keys:
+            if not isinstance(row, Mapping):
+                raise StarbodyIntegrityError("Malformed trust store entry: expected JSON object.")
+            alg = normalize_alg_name(str(row.get("alg", "")))
+            if alg not in ALG_SPECS:
+                raise StarbodyIntegrityError(f"Trust store entry contains unsupported algorithm '{alg}'.")
+            status = str(row.get("status", "active"))
+            if status not in ("active", "revoked"):
+                raise StarbodyIntegrityError(f"Invalid trust store key status '{status}'.")
+            issuer = str(row.get("issuer", "")).strip()
+            if not issuer:
+                raise StarbodyIntegrityError("Trust store key entry missing non-empty `issuer`.")
+            pub_b64 = str(row.get("public_key_b64", ""))
+            try:
+                raw_pub = base64.b64decode(pub_b64, validate=True)
+            except Exception as exc:
+                raise StarbodyIntegrityError(f"Malformed base64 public key in trust store: {exc}") from exc
+            computed_kid = compute_key_id(alg, raw_pub)
+            recorded_kid = str(row.get("key_id", ""))
+            if not hmac.compare_digest(computed_kid, recorded_kid):
+                raise StarbodyIntegrityError(
+                    f"Trust store tamper detected for {alg}: recorded key_id '{recorded_kid}' != computed '{computed_kid}'."
+                )
+            entries.append(
+                TrustedKeyEntry(
+                    alg=alg,
+                    key_id=computed_kid,
+                    public_key_b64=pub_b64,
+                    issuer=issuer,
+                    status=status,
+                    added_at=str(row.get("added_at") or ""),
+                    revoked_at=str(row["revoked_at"]) if row.get("revoked_at") is not None else None,
+                    revoked_reason=str(row["revoked_reason"]) if row.get("revoked_reason") is not None else None,
+                    notes=str(row.get("notes") or ""),
+                )
+            )
+        return cls(entries)
+
+    @classmethod
+    def load(cls, path: Union[str, Path]) -> "StarbodyTrustStore":
+        p = Path(path)
+        if not p.exists():
+            raise StarbodyIntegrityError(f"Trust store file not found: {p}")
+        data = strict_json_loads(p.read_bytes())
+        return cls.from_dict(data)
+
+    def to_dict(self) -> Dict[str, Any]:
+        ordered = [self._entries[k].to_dict() for k in sorted(self._entries.keys())]
+        return {"format": self.FORMAT, "keys": ordered}
+
+    def save(self, path: Union[str, Path]) -> Path:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f"{target.name}.tmp")
+        payload = json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+        return target
+
+    def add_key(self, public_key: Any, *, issuer: str, notes: str = "") -> List[TrustedKeyEntry]:
+        clean_issuer = str(issuer).strip()
+        if not clean_issuer:
+            raise ValueError("Trust store `issuer` must be non-empty.")
+        loaded = load_public_key(public_key)
+        pub_items: List[LoadedPublicKey] = (
+            [loaded[k] for k in sorted(loaded.keys())] if isinstance(loaded, dict) else [loaded]
+        )
+        added: List[TrustedKeyEntry] = []
+        now_iso = _utc_now_iso()
+        for lk in pub_items:
+            entry = TrustedKeyEntry(
+                alg=lk.alg,
+                key_id=lk.key_id,
+                public_key_b64=base64.b64encode(lk.raw_bytes).decode("ascii"),
+                issuer=clean_issuer,
+                status="active",
+                added_at=now_iso,
+                notes=str(notes),
+            )
+            self._entries[(lk.alg, lk.key_id)] = entry
+            added.append(entry)
+        return added
+
+    def revoke_key(
+        self,
+        key_id: str,
+        *,
+        reason: str = "revoked",
+        alg: Optional[str] = None,
+    ) -> List[TrustedKeyEntry]:
+        clean_kid = str(key_id).strip()
+        target_alg = normalize_alg_name(alg) if alg is not None else None
+        matches = [
+            k for k in sorted(self._entries.keys())
+            if k[1] == clean_kid and (target_alg is None or k[0] == target_alg)
+        ]
+        if not matches:
+            raise KeyError(f"Key '{clean_kid}' not found in trust store.")
+        clean_reason = str(reason).strip() or "revoked"
+        now_iso = _utc_now_iso()
+        updated: List[TrustedKeyEntry] = []
+        for k in matches:
+            old = self._entries[k]
+            rev = TrustedKeyEntry(
+                alg=old.alg,
+                key_id=old.key_id,
+                public_key_b64=old.public_key_b64,
+                issuer=old.issuer,
+                status="revoked",
+                added_at=old.added_at,
+                revoked_at=now_iso,
+                revoked_reason=clean_reason,
+                notes=old.notes,
+            )
+            self._entries[k] = rev
+            updated.append(rev)
+        return updated
+
+    def resolve_active_key(self, alg: str, key_id: str) -> Tuple[LoadedPublicKey, TrustedKeyEntry]:
+        norm_alg = normalize_alg_name(alg)
+        clean_kid = str(key_id).strip()
+        entry = self._entries.get((norm_alg, clean_kid))
+        if entry is None:
+            raise StarbodySignatureError(
+                f"Signer key '{norm_alg}:{clean_kid}' is not pinned in trust store (untrusted publisher)."
+            )
+        if entry.status == "revoked":
+            raise StarbodyKeyRevokedError(
+                f"Signer key '{norm_alg}:{clean_kid}' (issuer='{entry.issuer}') was revoked: "
+                f"{entry.revoked_reason or 'revoked'}."
+            )
+        raw_pub = base64.b64decode(entry.public_key_b64, validate=True)
+        return _loaded_pub_from_raw(raw_pub, alg_hint=norm_alg), entry
+
+    def _entries_by_status(self, alg: str, status: str) -> List[Tuple[LoadedPublicKey, TrustedKeyEntry]]:
+        norm_alg = normalize_alg_name(alg)
+        out: List[Tuple[LoadedPublicKey, TrustedKeyEntry]] = []
+        for (e_alg, _), entry in sorted(self._entries.items()):
+            if e_alg == norm_alg and entry.status == status:
+                raw_pub = base64.b64decode(entry.public_key_b64, validate=True)
+                out.append((_loaded_pub_from_raw(raw_pub, alg_hint=norm_alg), entry))
+        return out
+
+    def active_keys_for_alg(self, alg: str) -> List[Tuple[LoadedPublicKey, TrustedKeyEntry]]:
+        return self._entries_by_status(alg, "active")
+
+    def revoked_keys_for_alg(self, alg: str) -> List[Tuple[LoadedPublicKey, TrustedKeyEntry]]:
+        return self._entries_by_status(alg, "revoked")
+
+    def list_entries(self, *, include_revoked: bool = True) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        for k in sorted(self._entries.keys()):
+            entry = self._entries[k]
+            if not include_revoked and entry.status != "active":
+                continue
+            out.append(entry.to_dict())
+        return out
+
+
+def load_trust_store(source: Union[StarbodyTrustStore, str, Path, Mapping[str, Any]]) -> StarbodyTrustStore:
+    """Loads a `StarbodyTrustStore` from an instance, JSON file path, or mapping."""
+    if isinstance(source, StarbodyTrustStore):
+        return source
+    if isinstance(source, (str, Path)):
+        return StarbodyTrustStore.load(source)
+    if isinstance(source, Mapping):
+        return StarbodyTrustStore.from_dict(source)
+    raise TypeError(f"Unsupported trust_store source: {type(source).__name__}")

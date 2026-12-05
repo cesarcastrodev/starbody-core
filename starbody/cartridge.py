@@ -41,15 +41,18 @@ from starbody.crypto import (
     LoadedPublicKey,
     StarbodyCryptoBackendError,
     StarbodyIntegrityError,
+    StarbodyKeyRevokedError,
     StarbodyKeypair,
     StarbodyPolicyError,
     StarbodySignatureError,
+    StarbodyTrustStore,
     compute_digests,
     derive_public_key,
     generate_hybrid_keypair,
     generate_keypair,
     load_private_key,
     load_public_key,
+    load_trust_store,
     normalize_alg_name,
     probe_pqc_backend,
     resolve_signing_profile,
@@ -100,6 +103,58 @@ class VerifiedCartridge:
     signing_profile: str = "legacy-v1"
     verified_algorithms: List[str] = field(default_factory=list)
     signer_key_ids: Dict[str, str] = field(default_factory=dict)
+    verified_issuers: Dict[str, str] = field(default_factory=dict)
+    trust_store_used: bool = False
+    zero_pickle: bool = True
+
+    def verification_receipt(self) -> Dict[str, Any]:
+        """Structured auditable verification receipt emitted after fail-closed validation."""
+        if self.signature_valid is True:
+            status = "VERIFIED"
+        elif self.signature_present:
+            status = "UNVERIFIED_SIGNED"
+        else:
+            status = "UNSIGNED"
+        return {
+            "status": status,
+            "format_version": self.format_version,
+            "serialization_format": "safetensors",
+            "zero_pickle": self.zero_pickle,
+            "signing_profile": self.signing_profile,
+            "signature_present": self.signature_present,
+            "signature_valid": self.signature_valid,
+            "verified_algorithms": list(self.verified_algorithms),
+            "signer_key_ids": dict(self.signer_key_ids),
+            "verified_issuers": dict(self.verified_issuers),
+            "trust_store_used": self.trust_store_used,
+            "manifest_sha384": self.manifest_sha384,
+            "manifest_sha256": self.manifest_sha256,
+            "tensors_sha384": self.tensors_sha384,
+        }
+
+    def format_receipt_line(self) -> str:
+        """Crisp single-line verification receipt suitable for load logs and CLI output."""
+        rec = self.verification_receipt()
+        ver_lbl = (
+            self.format_version
+            if self.format_version.startswith(("v", "starbody."))
+            else f"v{self.format_version}"
+        )
+        algs = ",".join(self.verified_algorithms) or "none"
+        keys = ",".join(f"{a}:{k}" for a, k in sorted(self.signer_key_ids.items())) or "none"
+        parts = [
+            rec["status"],
+            ver_lbl,
+            f"profile={self.signing_profile}",
+            f"algs={algs}",
+            f"keys={keys}",
+        ]
+        issuers = sorted({v for v in self.verified_issuers.values() if v})
+        if issuers:
+            parts.append(f"issuer={','.join(issuers)}")
+        parts.append(f"sha384={self.manifest_sha384[:16]}")
+        parts.append("format=safetensors (0 pickle)")
+        return " | ".join(parts)
 
 
 @dataclass
@@ -592,16 +647,23 @@ def verify_cartridge(
     public_key: Any = None,
     require_signature: bool = False,
     policy: Optional[str] = None,
+    trust_store: Any = None,
 ) -> VerifiedCartridge:
     """
     Verifies a `.starbody` v2.0.0 or legacy v1.x cartridge fail-closed:
       1. Blocks duplicate ZIP members, path traversal, and non-allowlisted entries.
       2. Parses `manifest.json` & `receipt.json` strictly (`NaN`/`Infinity` rejected).
       3. For v2.0.0: verifies SHA-384 + SHA-256 digests, enforces `signing_policy` & optional `policy`,
-         and verifies detached ML-DSA-87 / ML-DSA-65 / Ed25519 signatures over raw UTF-8 `manifest.json` bytes.
+         and verifies detached ML-DSA-87 / ML-DSA-65 / Ed25519 signatures over raw UTF-8 `manifest.json` bytes
+         against an explicit `public_key` or pinned `trust_store` (rejecting unpinned or revoked keys).
       4. For legacy `starbody.v1`: verifies SHA-256 digests and optional `signature.ed25519` (rejected if v2 `policy` requested).
       5. Loads safetensors weights & asserts float64 orthogonality (<1e-5) and skew-symmetry (<1e-6).
     """
+    if public_key is not None and trust_store is not None:
+        raise StarbodyPolicyError("Provide either `public_key` or `trust_store`, not both.")
+    ts: Optional[StarbodyTrustStore] = load_trust_store(trust_store) if trust_store is not None else None
+    effective_require_sig = bool(require_signature or ts is not None)
+
     path = Path(cartridge_path)
     if not path.exists():
         raise StarbodyIntegrityError(f"Cartridge file not found: {path}")
@@ -667,13 +729,33 @@ def verify_cartridge(
         sig_valid: Optional[bool] = None
         verified_algs: List[str] = []
         signer_key_ids: Dict[str, str] = {}
-        if require_signature and public_key is None:
+        verified_issuers: Dict[str, str] = {}
+        if effective_require_sig and public_key is None and ts is None:
             raise StarbodySignatureError(
-                "Signature verification was required but no pinned public key was supplied."
+                "Signature verification was required but no pinned public key or trust store was supplied."
             )
-        if require_signature and not sig_present:
+        if effective_require_sig and not sig_present:
             raise StarbodySignatureError("Cartridge signature required, but `signature.ed25519` is absent.")
-        if sig_present and public_key is not None and legacy_sig_bytes is not None:
+        if sig_present and ts is not None and legacy_sig_bytes is not None:
+            msg_v1 = manifest_dig["sha256"].encode("utf-8")
+            for lk, ts_entry in ts.revoked_keys_for_alg("ed25519"):
+                if _verify_signature_bytes_v1(msg_v1, legacy_sig_bytes, lk):
+                    raise StarbodyKeyRevokedError(
+                        f"Legacy v1 Ed25519 signer '{lk.key_id}' (issuer='{ts_entry.issuer}') was revoked: "
+                        f"{ts_entry.revoked_reason or 'revoked'}."
+                    )
+            for lk, ts_entry in ts.active_keys_for_alg("ed25519"):
+                if _verify_signature_bytes_v1(msg_v1, legacy_sig_bytes, lk):
+                    sig_valid = True
+                    verified_algs = ["ed25519"]
+                    signer_key_ids = {"ed25519": lk.key_id}
+                    verified_issuers = {"ed25519": ts_entry.issuer}
+                    break
+            if sig_valid is not True:
+                raise StarbodySignatureError(
+                    "Legacy v1 Ed25519 signature did not match any active pinned key in trust store."
+                )
+        elif sig_present and public_key is not None and legacy_sig_bytes is not None:
             sig_valid = _verify_signature_bytes_v1(manifest_dig["sha256"].encode("utf-8"), legacy_sig_bytes, public_key)
             if not sig_valid:
                 raise StarbodySignatureError("Ed25519 signature verification failed on cartridge manifest.")
@@ -704,6 +786,8 @@ def verify_cartridge(
             signing_profile="legacy-v1",
             verified_algorithms=verified_algs,
             signer_key_ids=signer_key_ids,
+            verified_issuers=verified_issuers,
+            trust_store_used=(ts is not None),
         )
 
     # ---------------- v2.0.0 Fail-Closed Crypto-Agile Path ----------------
@@ -830,27 +914,27 @@ def verify_cartridge(
             )
 
     sig_present = bool(required_algs) and len(sig_by_alg) >= len(required_algs)
-    if require_signature and public_key is None:
+    if effective_require_sig and public_key is None and ts is None:
         raise StarbodySignatureError(
-            "Signature verification was required but no pinned public key was supplied."
+            "Signature verification was required but no pinned public key or trust store was supplied."
         )
-    if require_signature and (profile == "unsigned" or not sig_present):
+    if effective_require_sig and (profile == "unsigned" or not sig_present):
         raise StarbodySignatureError("Cartridge signature required, but bundle is unsigned.")
 
     sig_valid: Optional[bool] = None
     verified_algs: List[str] = []
     signer_key_ids: Dict[str, str] = {k: str(v) for k, v in expected_key_ids.items()}
+    verified_issuers: Dict[str, str] = {}
 
-    if sig_present and public_key is not None:
+    if sig_present and (public_key is not None or ts is not None):
         ctx_bytes = str(manifest_ctx_str).encode("ascii")
         for alg in required_algs:
             alg_s = str(alg)
             exp_kid, _, raw_sig = sig_by_alg[alg_s]
-            verifier_key = _resolve_verifier_for_alg(public_key, alg_s)
-            if alg_s == "custom":
-                if not bool(verifier_key(manifest_bytes, raw_sig)):
-                    raise StarbodySignatureError("Custom signature verification failed on raw manifest.json.")
-            else:
+            if ts is not None:
+                if alg_s == "custom":
+                    raise StarbodyPolicyError("Trust store cannot verify `custom-callable` signing profile.")
+                verifier_key, ts_entry = ts.resolve_active_key(alg_s, exp_kid)
                 verify_payload(
                     manifest_bytes,
                     raw_sig,
@@ -859,6 +943,21 @@ def verify_cartridge(
                     alg=alg_s,
                     expected_key_id=exp_kid,
                 )
+                verified_issuers[alg_s] = ts_entry.issuer
+            else:
+                verifier_key = _resolve_verifier_for_alg(public_key, alg_s)
+                if alg_s == "custom":
+                    if not bool(verifier_key(manifest_bytes, raw_sig)):
+                        raise StarbodySignatureError("Custom signature verification failed on raw manifest.json.")
+                else:
+                    verify_payload(
+                        manifest_bytes,
+                        raw_sig,
+                        verifier_key,
+                        context=ctx_bytes,
+                        alg=alg_s,
+                        expected_key_id=exp_kid,
+                    )
             verified_algs.append(alg_s)
         sig_valid = True
 
@@ -887,6 +986,8 @@ def verify_cartridge(
         signing_profile=profile,
         verified_algorithms=verified_algs,
         signer_key_ids=signer_key_ids,
+        verified_issuers=verified_issuers,
+        trust_store_used=(ts is not None),
     )
 
 
@@ -907,6 +1008,14 @@ class AttachedCartridgeHandle:
         self.controller = ctrl
         self.guard_state = guard_state
         self._detached = False
+
+    @property
+    def verification_receipt(self) -> Dict[str, Any]:
+        return self.verified.verification_receipt()
+
+    @property
+    def verification_receipt_line(self) -> str:
+        return self.verified.format_receipt_line()
 
     def detach(self) -> None:
         if not self._detached:
@@ -1029,6 +1138,7 @@ def apply_cartridge(
     verify_signature: bool = False,
     public_key: Any = None,
     policy: Optional[str] = None,
+    trust_store: Any = None,
 ) -> AttachedCartridgeHandle:
     """
     Verifies and attaches a `.starbody` cartridge directly onto `model`, attaching
@@ -1039,7 +1149,9 @@ def apply_cartridge(
         public_key=public_key,
         require_signature=verify_signature,
         policy=policy,
+        trust_store=trust_store,
     )
+    logger.info("[Starbody Verify] %s", verified.format_receipt_line())
     adapter = HuggingFaceAdapter(model)
 
     expected_d_model = verified.manifest.get("d_model")
@@ -1113,6 +1225,7 @@ def cartridge_context(
     verify_signature: bool = False,
     public_key: Any = None,
     policy: Optional[str] = None,
+    trust_store: Any = None,
 ) -> Iterator[AttachedCartridgeHandle]:
     """Context manager wrapping `apply_cartridge` with guaranteed `try...finally` detach."""
     handle = apply_cartridge(
@@ -1123,6 +1236,7 @@ def cartridge_context(
         verify_signature=verify_signature,
         public_key=public_key,
         policy=policy,
+        trust_store=trust_store,
     )
     try:
         yield handle

@@ -14,6 +14,7 @@ from collections import deque
 import hashlib
 import hmac
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -48,6 +49,9 @@ from starbody.connect import (
     select_default_device,
 )
 from starbody.interventions import AttachedController, GeodesicSOKKnob
+
+
+logger = logging.getLogger("starbody.serve")
 
 
 def _peak_vram_mb(dev: Optional[torch.device] = None) -> float:
@@ -211,12 +215,14 @@ class StarbodyServingRuntime:
         public_key: Any = None,
         require_signature: bool = False,
         policy: Optional[str] = None,
+        trust_store: Any = None,
     ) -> VerifiedCartridge:
         ver = verify_cartridge(
             cartridge_path,
             public_key=public_key,
             require_signature=require_signature,
             policy=policy,
+            trust_store=trust_store,
         )
         expected_d = ver.manifest.get("d_model")
         if expected_d is not None and int(expected_d) != self.adapter.d_model:
@@ -230,6 +236,7 @@ class StarbodyServingRuntime:
             )
         self.cartridges[name] = ver
         self.cartridge_paths[name] = str(Path(cartridge_path).resolve())
+        logger.info("[Starbody Serve] %s -> %s", name, ver.format_receipt_line())
         return ver
 
     def swap_cartridge(
@@ -238,11 +245,19 @@ class StarbodyServingRuntime:
         cartridge_path: Union[str, Path],
         public_key: Any = None,
         require_signature: bool = False,
+        policy: Optional[str] = None,
+        trust_store: Any = None,
     ) -> Dict[str, Any]:
         """Verifies a replacement `.starbody` cartridge fail-closed and swaps atomically with rollback stack."""
         prev_ver = self.cartridges.get(name)
         prev_path = self.cartridge_paths.get(name, "")
-        new_ver = verify_cartridge(cartridge_path, public_key=public_key, require_signature=require_signature)
+        new_ver = verify_cartridge(
+            cartridge_path,
+            public_key=public_key,
+            require_signature=require_signature,
+            policy=policy,
+            trust_store=trust_store,
+        )
         expected_d = new_ver.manifest.get("d_model")
         if expected_d is not None and int(expected_d) != self.adapter.d_model:
             raise StarbodyIntegrityError(
@@ -258,11 +273,14 @@ class StarbodyServingRuntime:
         new_path = str(Path(cartridge_path).resolve())
         self.cartridges[name] = new_ver
         self.cartridge_paths[name] = new_path
+        logger.info("[Starbody Serve] swapped %s -> %s", name, new_ver.format_receipt_line())
         return {
             "status": "swapped",
             "name": name,
             "previous_manifest_sha256": prev_ver.manifest_sha256 if prev_ver is not None else None,
             "manifest_sha256": new_ver.manifest_sha256,
+            "manifest_sha384": new_ver.manifest_sha384,
+            "verification_receipt_line": new_ver.format_receipt_line(),
             "history_depth": len(self.cartridge_history.get(name, [])),
         }
 
@@ -832,13 +850,20 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
             items.append({
                 "name": cname,
                 "path": runtime.cartridge_paths.get(cname),
+                "manifest_sha384": ver.manifest_sha384,
                 "manifest_sha256": ver.manifest_sha256,
                 "d_model": ver.manifest.get("d_model"),
                 "layer_indices": ver.manifest.get("layer_indices"),
                 "recommended_dose_s": ver.manifest.get("recommended_dose_s"),
                 "s_cert_ceiling": ver.manifest.get("s_cert_ceiling"),
+                "signing_profile": ver.signing_profile,
+                "verified_algorithms": list(ver.verified_algorithms),
+                "signer_key_ids": dict(ver.signer_key_ids),
+                "verified_issuers": dict(ver.verified_issuers),
+                "trust_store_used": ver.trust_store_used,
                 "signature_present": ver.signature_present,
                 "signature_valid": ver.signature_valid,
+                "verification_receipt_line": ver.format_receipt_line(),
             })
         return JSONResponse({"cartridges": items})
 
@@ -849,15 +874,35 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
             raise HTTPException(status_code=400, detail="Missing `path`.")
         name = str(body.get("name") or Path(path).stem).strip()
         pub_key = body.get("public_key")
+        trust_store = body.get("trust_store")
+        policy_arg = body.get("policy")
         req_sig = bool(body.get("require_signature", False))
         try:
             async with runtime._lock:
-                ver = runtime.load_cartridge(name, path, public_key=pub_key, require_signature=req_sig)
+                ver = runtime.load_cartridge(
+                    name,
+                    path,
+                    public_key=pub_key,
+                    require_signature=req_sig,
+                    policy=str(policy_arg) if policy_arg is not None else None,
+                    trust_store=trust_store,
+                )
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return JSONResponse({"status": "loaded", "name": name, "manifest_sha256": ver.manifest_sha256})
+        return JSONResponse({
+            "status": "loaded",
+            "name": name,
+            "manifest_sha256": ver.manifest_sha256,
+            "manifest_sha384": ver.manifest_sha384,
+            "signing_profile": ver.signing_profile,
+            "verified_algorithms": list(ver.verified_algorithms),
+            "signer_key_ids": dict(ver.signer_key_ids),
+            "verified_issuers": dict(ver.verified_issuers),
+            "trust_store_used": ver.trust_store_used,
+            "verification_receipt_line": ver.format_receipt_line(),
+        })
 
     @srv_app.post("/v1/starbody/cartridges/swap")
     async def swap_cartridge_endpoint(body: Dict[str, Any] = Body(...)) -> JSONResponse:
@@ -866,10 +911,19 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         if not name or not path:
             raise HTTPException(status_code=400, detail="Both `name` and `path` are required.")
         pub_key = body.get("public_key")
+        trust_store = body.get("trust_store")
+        policy_arg = body.get("policy")
         req_sig = bool(body.get("require_signature", False))
         try:
             async with runtime._lock:
-                res = runtime.swap_cartridge(name, path, public_key=pub_key, require_signature=req_sig)
+                res = runtime.swap_cartridge(
+                    name,
+                    path,
+                    public_key=pub_key,
+                    require_signature=req_sig,
+                    policy=str(policy_arg) if policy_arg is not None else None,
+                    trust_store=trust_store,
+                )
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:

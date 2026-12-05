@@ -34,10 +34,17 @@ def inspect_cartridge(
     public_key: Any = None,
     require_signature: bool = False,
     policy: Optional[str] = None,
+    trust_store: Any = None,
 ) -> Dict[str, Any]:
     """Verifies `cartridge_path` fail-closed and returns structured audit & policy metadata."""
     p = Path(cartridge_path)
-    ver = verify_cartridge(p, public_key=public_key, require_signature=require_signature, policy=policy)
+    ver = verify_cartridge(
+        p,
+        public_key=public_key,
+        require_signature=require_signature,
+        policy=policy,
+        trust_store=trust_store,
+    )
     return {
         "path": str(p.resolve()),
         "filename": p.name,
@@ -65,8 +72,12 @@ def inspect_cartridge(
         "signing_profile": ver.signing_profile,
         "verified_algorithms": ver.verified_algorithms,
         "signer_key_ids": ver.signer_key_ids,
+        "verified_issuers": ver.verified_issuers,
+        "trust_store_used": ver.trust_store_used,
         "signature_present": ver.signature_present,
         "signature_valid": ver.signature_valid,
+        "verification_receipt": ver.verification_receipt(),
+        "verification_receipt_line": ver.format_receipt_line(),
         "guard_policy": ver.manifest.get("guard_policy", {}),
         "benchmarks": ver.receipt.get("benchmarks"),
         "composed_from": ver.manifest.get("composed_from"),
@@ -219,6 +230,7 @@ class StarbodyRegistry:
         require_signature: bool = False,
         metadata: Optional[Dict[str, Any]] = None,
         policy: Optional[str] = None,
+        trust_store: Any = None,
     ) -> Dict[str, Any]:
         clean_name = str(name).strip()
         clean_tag = str(tag).strip()
@@ -226,7 +238,13 @@ class StarbodyRegistry:
             raise ValueError("Both `name` and `tag` must be non-empty.")
 
         src_path = Path(cartridge_path)
-        ver = verify_cartridge(src_path, public_key=public_key, require_signature=require_signature, policy=policy)
+        ver = verify_cartridge(
+            src_path,
+            public_key=public_key,
+            require_signature=require_signature,
+            policy=policy,
+            trust_store=trust_store,
+        )
         blob_path = self.blobs_dir / f"{ver.manifest_sha256}.starbody"
         if not blob_path.exists():
             tmp_blob = blob_path.with_suffix(".starbody.tmp")
@@ -393,6 +411,7 @@ class StarbodyRegistry:
         public_key: Any = None,
         require_signatures: bool = False,
         policy: Optional[str] = None,
+        trust_store: Any = None,
     ) -> Dict[str, Any]:
         entries = self.list_entries()
         verified_count = 0
@@ -405,6 +424,7 @@ class StarbodyRegistry:
                     public_key=public_key,
                     require_signature=require_signatures,
                     policy=policy,
+                    trust_store=trust_store,
                 )
                 if ver.manifest_sha256 != row["manifest_sha256"]:
                     raise StarbodyIntegrityError(

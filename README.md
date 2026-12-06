@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/badge/release-v5.3.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.3.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
-[![PQC: FIPS 204 ML-DSA-87](https://img.shields.io/badge/crypto-FIPS%20204%20ML--DSA--87%20%7C%20SHA--384-6366f1)](SECURITY.md)
+[![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
 
 Additive activation steering silently explodes residual-stream norms, collapses state-space models like Mamba, and ships unverified `pickle` weights with zero runtime guardrails. `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, pre-collapse lock-in telemetry, and post-quantum signed `.starbody` cartridges you can compile, assimilate, or serve in 3 lines of Python.
 
@@ -75,7 +75,7 @@ Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumula
 | **Quantized Backbones (`4-bit` / `8-bit` `bitsandbytes`, AWQ, GPTQ)** | Tier-1 Verified | Detects quantized modules & preserves packed weights without forced `float32` casts |
 | **Consumer / Workstation NVIDIA GPUs (`4–24 GB`)** | Tier-1 Verified | Tested live on `RTX 3050` (`4 GB`) in strict `float32` (`allow_tf32=False`) and `bfloat16` |
 | **Apple Silicon (`mps` — M1/M2/M3/M4)** | Supported | Auto-selects `mps` and stages `float64` linear algebra & `matrix_exp` on CPU |
-| **CPU-Only / Air-Gapped Linux & Windows CI** | Tier-1 Verified | Zero external calls; honors `HF_HUB_CACHE`, `HF_HOME`, and `STARBODY_MAX_VRAM_MB` |
+| **CPU-Only Linux CI** | Tier-1 Verified | Honors `HF_HUB_CACHE`, `HF_HOME`, and `STARBODY_MAX_VRAM_MB`; use `--local-only` to load cached models without a network fetch |
 | **Supported Model Topologies** | Broad Auto-Detection | Llama, Qwen2, Mistral, Gemma, Phi, SmolLM2 (`model.model.layers`), Pythia (`gpt_neox.layers`), GPT-2 (`transformer.h`), OPT/BART (`model.decoder.layers`), MPT/DBRX (`transformer.blocks`), **`peft.PeftModel`** (`get_base_model()`), **Multimodal VLMs** (`language_model.model.layers`), **Mamba / RWKV** (`backbone.layers`, `rwkv.blocks`) |
 
 ---
@@ -149,7 +149,7 @@ python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16
 
 # Or build & run via non-root Dockerfile
 docker build -t starbody-core:5.3.0 .
-docker run --rm -p 8080:8080 -e STARBODY_API_KEY="secret" starbody-core:5.3.0
+docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.3.0  # (set your own key)
 ```
 
 ### Trust Model, Key Pinning & Load-Time Verification Proof

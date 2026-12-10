@@ -9,7 +9,7 @@ description = "Starter template for building an independently named vertical ram
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-  "starbody-core>=5.3.0",
+  "starbody-core>=5.4.0",
 ]
 
 [project.entry-points."starbody.profiles"]

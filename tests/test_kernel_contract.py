@@ -765,3 +765,46 @@ def test_ramification_template_plugin_discovery_and_packaging(tmp_path: Path) ->
             starbody.unregister_domain_profile("template-vertical")
         if str(tpl_root) in sys.path:
             sys.path.remove(str(tpl_root))
+
+
+def test_pitch_demo_90s_and_e7_smoke_cpu(tmp_path: Path) -> None:
+    p_demo = subprocess.run(
+        [sys.executable, "examples/pitch_demo_90s.py", "--json"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p_demo.returncode == 0, p_demo.stderr
+    demo_data = json.loads(p_demo.stdout)
+    assert demo_data["status"] == "PASS"
+    assert demo_data["int8_smaller_than_fp16"] is True
+    assert demo_data["dtypes_preserved"] is True
+    assert demo_data["cd_flip_blocked"] is True
+    assert demo_data["payload_flip_blocked"] is True
+    assert demo_data["revoked_key_blocked"] is True
+    assert demo_data["reboot_replay_blocked"] is True
+    assert demo_data["spoof_signers_blocked"] == 2
+    assert demo_data["human_attestation_verified"] is True
+
+    e7_out = tmp_path / "e7_smoke"
+    p_e7 = subprocess.run(
+        [
+            sys.executable,
+            "experiments/e7_public_bench_7b/run_e7_7b_int8_fidelity.py",
+            "--smoke-cpu",
+            "--output-dir",
+            str(e7_out),
+        ],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p_e7.returncode == 0, p_e7.stderr
+    rep = json.loads((e7_out / "e7_7b_mmlu_report.json").read_text(encoding="utf-8"))
+    assert rep["num_questions"] == 4
+    assert rep["packaging"]["zip_cd_tamper_blocked"] is True
+    assert rep["packaging"]["int8_cartridge_bytes"] < rep["packaging"]["native_cartridge_bytes"]
+    assert rep["packaging"]["reconstruction_int8"]["dtype_match_all"] is True
+

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "starbody-core"
-version = "5.3.0"
-description = "Synergetic Manifold Pharmacology (SMP v5.3 / Cartridge v2.0.0): Crypto-Agile NIST FIPS 204 ML-DSA-87/65 + SHA-384 Cartridges & Ledger, CUDA-Graph Taylor SO(k) Kernels, AutopilotGate, Stabilized Procrustes Migration & Order-Invariant Lie Composition"
+version = "5.4.0"
+description = "Synergetic Manifold Pharmacology (SMP v5.4 / Cartridge v2.0.0): Crypto-Agile NIST FIPS 204 ML-DSA-87/65 + SHA-384 Cartridges & Ledger, CUDA-Graph Taylor SO(k) Kernels, AutopilotGate, Stabilized Procrustes Migration & Order-Invariant Lie Composition"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

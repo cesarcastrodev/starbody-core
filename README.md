@@ -1,16 +1,16 @@
-# starbody-core v5.3.0
+# starbody-core v5.4.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.3.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.3.0)
+[![Release](https://img.shields.io/badge/release-v5.4.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.4.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
 
-Additive activation steering silently inflates residual-stream norms, collapses state-space models, and ships unverified `pickle` weights with zero runtime guardrails. `starbody-core` is a **transversal cryptographic adapter & manifold-safety kernel** for norm-preserving `SO(k)` Lie rotations, drift/cotangent guardrails, and post-quantum signed `.starbody` cartridges (`ML-DSA-87` / `ML-DSA-65` + `Ed25519` + `SHA-384`) that separately named vertical ramifications extend via Python entry points (`starbody.profiles`).
+**Post-quantum signed, `int8`-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters — one open core (`starbody-core`), verticalized into dedicated products.** Additive steering inflates residual-stream norms, collapses state-space models, and ships unverified `pickle` weights; `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, verified `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.3.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.4.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -51,6 +51,11 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 | `space` | Compact delta uplinks, anti-replay & telemetry watchdog (`CCSDS 355.0-B`, `CNSA 2.0`) | `512 KiB` | `0.025` | `replay.MonotonicSequenceGuard`, `manifold_guards.measure_phasic_contrast` |
 | `healthcare` | PCCP Intended Use bounds & isolated QMS ledger gate (`FDA PCCP`, `ISO 13485`) | `8 MiB` | `0.020` | `attestation.is_valid_human_identity`, `ledger.StarbodyLedger` |
 | `pharmacology` | Multi-objective composition conflict & Part-11 envelopes (`21 CFR Part 11`, `ALCOA+`) | `8 MiB` | `0.035` | `compose.compose_cartridges`, `attestation.HumanAttestationBuilder` |
+
+### Product Direction: Pilot Wedges & Stated Core Vertical Goals
+
+- **Immediate Pilot Wedges:** **Edge / Robotics / Space compact OTA** (`296–843 KB` `int8` cartridges, persistent reboot-safe anti-replay, telemetry rollbacks) and **horizontal PEFT CI/CD signing** (`starbody wrap-lora --quantize-int8` / `unwrap-lora`).
+- **Core Long-Term Vertical Goals:** **Healthcare** (clinical AI SaMD FDA PCCP boundary gating, Intended Use drift blocking, isolated ISO 13485 QMS ledger logging) and **Pharmacology** (polypharmacology Lie composition conflict auditing, ALCOA+ `SHA-384` bindings, FDA 21 CFR Part 11 human electronic attestation envelopes, DURC biosecurity gating) are first-class target verticals built on the same kernel. Reaching production clinical/GxP readiness requires KMS/HSM key custody, X.509/OIDC binding through `HumanAttestationBuilder(..., identity_verifier=...)`, external cryptographic audit, multi-seed 7B+ domain benchmarks, and partner regulatory qualification.
 
 ---
 
@@ -165,6 +170,7 @@ Executed separately from the pre-registered ledger on Colab Pro (`Tesla T4`) and
 - **E2 Refusal Shield (`refusal_shield+override`, `lambda_perp=0.5`):** Recovered refusal rate from `66.67%` to `83.33%` while retaining `100%` conciseness, `8.33%` over-refusal, and PPL delta `+1.4573`.
 - **E3 Matrix-Free Factorized Composition & Compression ([distill.py](starbody/distill.py)):** Stiefel factor projection achieved `max_orth_leak=1.59e-16` and exact `perm_diff_frob=0.0`; modular split (`concise_cap` + `safety_anti`) reached `60.0%` override hold and `0.0%` over-refusal (`93.75%` anti-syc / `93.75%` concise; `orthogonal_composed`: `40.0%` override, `8.33%` over-refusal). Aggressive rank-1 3-layer `float32` packaging (`315,696` B / `308.3 KB`, `strict_pqc_audit_passed=True`) retained `83.33%` refusal and `0.0%` over-refusal but dropped conciseness to `18.75%`. Enabling native payload dtype preservation + short-axis per-rank `int8` quantization (`wrap_peft_lora(..., quantize_int8=True)`, `--e3-only` follow-up on Tesla T4) shrank a 12-layer rank-1 PEFT adapter from `551,820` B (`float16`, rejected by the `space` `512 KiB` cap) down to **`295,886` B** (`100.0%` anti-sycophancy, `100.0%` conciseness at `17.94` words, `0.0%` over-refusal, `75.0%` refusal, `75.0%` capability, `-2.5657` PPL delta), packed all **18 trained layers** at rank-1 into **`428,788` B** (`<= 512 KiB`, `93.75%` anti-syc / `93.75%` concise, `83.33%` refusal, `0.0%` over-refusal), and matched uncompressed `naive_composed` at rank-2 across all 18 layers inside **`842,671` B** (`<= 2 MiB` `robotics` cap, `83.33%` capability, `83.33%` refusal, `60.0%` override hold, `0.0%` over-refusal) with `strict_pqc_audit_passed=True`.
 - **E4 Live Action-Slot Cotangent Guard (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050, 24 6-agent depot episodes):** `extract_action_slot_cotangent` achieved `AUROC_mad_z=1.0000`, `100.0%` overt & stealthy TPR (`12/12`), and `0.0%` clean FPR at default `divergence_floor=0.15`.
+- **E7 7B Public-Benchmark Fidelity (`Qwen/Qwen2.5-7B-Instruct`, `NVIDIA L4`, `617` official `cais/mmlu` test items):** Wrapped & unwrapped `namanadep/qwen2.5-7b-instruct-reasoning-lora-bf16` (`392` tensors, `196/196` non-zero `lora_B`, stored on Hub as `float32`) under strict `hybrid-cnsa-2.0` + archive `SHA-384` checks using unmodified `peft.PeftModel`: shrunk `161,533,192 B` (`149,859,718 B` native cartridge) to **`38,851,648 B`** (`3.857×` vs. native ZIP / `4.156×` vs. `float32`, wrap `3.02 s`, unwrap `1.01 s`, `mean_rel_l2_err = 0.005774`, 1-bit ZIP CD flip blocked), preserving `81.20%` (`501/617`) micro accuracy (**`0.00 pp` delta** vs. native, **`615/617` (`99.68%`)** exact answer match, quantization logit L1 `0.147893` vs. `4.448009` adapter-over-base shift and `16` flips). *(An initial Hub medical LoRA candidate, `zjudai/flowertune-medical-lora-qwen2.5-7b-instruct`, compressed `40.39 MB -> 6.46 MB` (`6.252×` vs. `fp32`) but was excluded from accuracy claims after inspection revealed `0/56` non-zero `lora_B` tensors.)*
 
 ---
 
@@ -205,9 +211,12 @@ python starbody_cli.py domain audit --domain space --cartridge ./peft_steer.star
 python starbody_cli.py assimilate --model HuggingFaceTB/SmolLM2-135M --cartridge composed.starbody --mode lora_export --output-dir ./peft_steer --dtype bfloat16 --local-only
 python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16 --cartridge policy=composed.starbody --public-key ./keys/starbody_mldsa87.pub.pem --require-signature --policy cnsa-2.0 --api-key "$STARBODY_API_KEY" --host 0.0.0.0 --port 8080
 
-# Or build & run via non-root Dockerfile
-docker build -t starbody-core:5.3.0 .
-docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.3.0  # (set your own key)
+# 90-second local pitch & fail-closed security proof (also try with your own --adapter-dir)
+python examples/pitch_demo_90s.py
+
+# Or build & run via non-root Dockerfile (last published Studio image: v5.3.0)
+docker build -t starbody-core:5.4.0 .
+docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.4.0  # (set your own key)
 ```
 
 ### Trust Model, Key Pinning & Load-Time Verification Proof
@@ -240,9 +249,10 @@ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
 ```text
 starbody-core/
 ├── starbody/            # Transversal kernel: crypto, cartridge, distill, attestation, replay, domains, serve
-├── examples/            # Brand-neutral external ramification starter template (starbody.profiles)
+├── docs/                # Technical pitch one-pager (`PITCH_ONE_PAGER.md`) & site assets
+├── examples/            # 90-second demo (`pitch_demo_90s.py`) & external `starbody.profiles` template
 ├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
-├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e4)
+├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e7)
 ├── paper/               # LaTeX sources & compiled SMP v5.3 Technical Report (PDF)
 ├── figures/             # Publication figures (Studies 1–3 & C–L)
 ├── ledger_smp_v1.json   # Unbroken 89-entry SHA-256/SHA-384 experimental audit ledger (head #89)
@@ -272,7 +282,7 @@ starbody-core/
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.3.0},
+  version = {5.4.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

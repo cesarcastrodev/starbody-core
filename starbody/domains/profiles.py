@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
+import unicodedata
 
 import torch
 
@@ -56,29 +57,97 @@ _NON_HUMAN_SIGNER_TOKENS = frozenset({
 })
 
 
+_HOMOGLYPH_FOLD_TABLE = str.maketrans({
+    # Cyrillic uppercase & lowercase confusables
+    "\u0410": "a", "\u0430": "a",  # А, а
+    "\u0412": "b", "\u0432": "b",  # В, в
+    "\u0415": "e", "\u0435": "e",  # Е, е
+    "\u0406": "i", "\u0456": "i",  # І, і
+    "\u041a": "k", "\u043a": "k",  # К, к
+    "\u041c": "m", "\u043c": "m",  # М, м
+    "\u041d": "h", "\u043d": "h",  # Н, н
+    "\u041e": "o", "\u043e": "o",  # О, о
+    "\u0420": "p", "\u0440": "p",  # Р, р
+    "\u0421": "c", "\u0441": "c",  # С, с
+    "\u0422": "t", "\u0442": "t",  # Т, т
+    "\u0423": "y", "\u0443": "y",  # У, у
+    "\u0425": "x", "\u0445": "x",  # Х, х
+    # Greek uppercase & lowercase confusables
+    "\u0391": "a", "\u03b1": "a",  # Α, α
+    "\u0392": "b", "\u03b2": "b",  # Β, β
+    "\u0395": "e", "\u03b5": "e",  # Ε, ε
+    "\u0397": "h", "\u03b7": "h",  # Η, η
+    "\u0399": "i", "\u03b9": "i",  # Ι, ι
+    "\u039a": "k", "\u03ba": "k",  # Κ, κ
+    "\u039c": "m", "\u03bc": "m",  # Μ, μ
+    "\u039d": "n",                 # Ν
+    "\u039f": "o", "\u03bf": "o",  # Ο, ο
+    "\u03a1": "p", "\u03c1": "p",  # Ρ, ρ
+    "\u03a4": "t", "\u03c4": "t",  # Τ, τ
+    "\u03a5": "u", "\u03c5": "u",  # Υ, υ
+    "\u03a7": "x", "\u03c7": "x",  # Χ, χ
+})
+
+_LEET_FOLD_TABLE = str.maketrans({
+    "0": "o",
+    "1": "i",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "7": "t",
+})
+
+
+def _strip_combining_marks(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
 def is_valid_human_identity(identity: Any) -> bool:
     """
     Validates that a purported QA/Part-11 signer string identifies a plausible human
-    rather than an empty token, service account, or automated AI/agent label.
+    rather than an empty token, service account, Unicode confusable/zero-width spoof,
+    or automated AI/agent label.
     """
     if not isinstance(identity, str):
         return False
-    clean = " ".join(identity.strip().split())
-    if len(clean) < 3:
+    # Block invisible formatting / control / surrogate characters (\u200b, \u202e, NUL, etc.)
+    if any(unicodedata.category(ch) in ("Cf", "Cc", "Cs") for ch in identity):
         return False
-    lowered = clean.lower()
-    tokens = [
-        tok.strip(".,:;()[]{}<>_-/")
-        for tok in lowered.replace("_", " ").replace("-", " ").split()
-        if tok.strip(".,:;()[]{}<>_-/")
-    ]
-    if not tokens:
+
+    nfkc = unicodedata.normalize("NFKC", identity)
+    clean = " ".join(nfkc.strip().split())
+    if len(clean) < 3 or not any(ch.isalpha() for ch in clean):
         return False
-    if lowered in _NON_HUMAN_SIGNER_TOKENS:
-        return False
-    if any(tok in _NON_HUMAN_SIGNER_TOKENS for tok in tokens):
-        return False
-    return any(ch.isalpha() for ch in clean)
+
+    stripped = _strip_combining_marks(clean)
+    folded = stripped.translate(_HOMOGLYPH_FOLD_TABLE).lower()
+    leet_folded = folded.translate(_LEET_FOLD_TABLE)
+
+    for variant in (folded, leet_folded):
+        tokens = [
+            tok.strip(".,:;()[]{}<>_-/\"'")
+            for tok in variant.replace("_", " ").replace("-", " ").replace(".", " ").split()
+            if tok.strip(".,:;()[]{}<>_-/\"'")
+        ]
+        if not tokens:
+            return False
+        if variant in _NON_HUMAN_SIGNER_TOKENS:
+            return False
+        if any(tok in _NON_HUMAN_SIGNER_TOKENS for tok in tokens):
+            return False
+        for tok in tokens:
+            tok_alpha = "".join(ch for ch in tok if ch.isalpha())
+            if tok_alpha in _NON_HUMAN_SIGNER_TOKENS:
+                return False
+            if any(tok_alpha.startswith(prefix) and len(tok_alpha) <= 8 for prefix in ("gpt", "llm", "bot")):
+                return False
+        skeleton = "".join(ch for ch in variant if ch.isalnum())
+        if skeleton in _NON_HUMAN_SIGNER_TOKENS:
+            return False
+        if any(skeleton.startswith(prefix) and len(skeleton) <= 8 for prefix in ("gpt", "llm", "bot")):
+            return False
+    return True
 
 
 @dataclass(frozen=True)

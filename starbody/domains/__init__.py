@@ -20,6 +20,7 @@ from starbody.domains.healthcare import (
 from starbody.domains.logistics import (
     FleetQuorumDecision,
     LogisticsQuorumFleetGuard,
+    extract_action_slot_cotangent,
     validate_dispatch_command_envelope,
 )
 from starbody.domains.pharmacology import (
@@ -441,6 +442,7 @@ __all__ = [
     "VALID_PART11_MEANINGS",
     "audit_domain_cartridge",
     "compile_domain_cartridge",
+    "extract_action_slot_cotangent",
     "get_domain_profile",
     "is_valid_human_identity",
     "list_domain_profiles",

@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>starbody-core v5.4.1 — 60s Interactive Technical Trailer</title>
+  <link rel="icon" type="image/png" href="assets/starbody_studio_icon.png" />
+  <script>
+    if (new URLSearchParams(window.location.search).get("embed") === "1") {
+      document.documentElement.classList.add("is-embed");
+    }
+  </script>
+  <style>
+    :root {
+      --background: #060a11;
+      --card: #0e1623;
+      --card-border: rgba(226, 232, 240, 0.13);
+      --foreground: #edf2f7;
+      --muted-foreground: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #05080d;
+      --accent: #2dd4bf;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #fb7185;
+      --chart-1: #38bdf8;
+      --chart-2: #34d399;
+      --chart-3: #2dd4bf;
+      --chart-4: #fbbf24;
+      --chart-5: #fb7185;
+      --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #05080d;
+      color: var(--foreground);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      line-height: 1.5;
+    }
+
+    html.is-embed body {
+      background: #060a11;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 20px 20px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    html.is-embed .shell {
+      max-width: 100%;
+      padding: 8px;
+      gap: 8px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--card-border);
+      font-size: 13px;
+    }
+
+    html.is-embed .topbar {
+      display: none;
+    }
+
+    .back-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      margin-left: -8px;
+      border-radius: 6px;
+    }
+
+    .back-link:hover { text-decoration: underline; }
+
+    .topbar-meta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+      border: 1px solid var(--card-border);
+      background: var(--card);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    #stage {
+      display: block;
+      width: 100%;
+      height: clamp(280px, 48vw, 440px);
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: var(--background);
+    }
+
+    html.is-embed #stage {
+      height: 340px;
+    }
+
+    .caption-bar {
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0 8px;
+      border-bottom: 1px solid var(--card-border);
+      font-size: 12.5px;
+    }
+
+    .caption-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    #sceneBadge {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      color: var(--primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    #captionText {
+      color: var(--foreground);
+      line-height: 1.4;
+      min-width: 0;
+    }
+
+    #timeMeta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      padding-top: 2px;
+      min-width: 0;
+    }
+
+    .ctrl-btn {
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--card-border);
+      background: var(--card);
+      color: var(--foreground);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: border-color 0.14s ease, background-color 0.14s ease;
+    }
+
+    .ctrl-btn:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .ctrl-btn.primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+
+    .ctrl-btn.muted {
+      color: var(--muted-foreground);
+    }
+
+    #scrub {
+      flex: 1;
+      min-width: 60px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    #timeReadout {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    a:focus-visible, button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 640px) {
+      html.is-embed #stage {
+        height: 250px;
+      }
+      .caption-bar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .caption-left {
+        flex-wrap: wrap;
+      }
+      #timeMeta {
+        display: none;
+      }
+      .controls {
+        flex-wrap: wrap;
+      }
+      #scrub {
+        order: 5;
+        flex-basis: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <a class="back-link" href="index.html">&larr; Back to starbody-core v5.4.1</a>
+      <span class="topbar-meta">60s Interactive Technical Trailer</span>
+    </div>
+
+    <canvas id="stage"></canvas>
+
+    <div class="caption-bar">
+      <div class="caption-left">
+        <span id="sceneBadge">01 · THE RISK</span>
+        <span id="captionText">Modern AI adapts via weight patches — often shipped unverified, bloated, and blind to drift.</span>
+      </div>
+      <span id="timeMeta">v5.4.1</span>
+    </div>
+
+    <div class="controls">
+      <button id="playBtn" type="button" class="ctrl-btn primary">Play</button>
+      <button id="replayBtn" type="button" class="ctrl-btn">Replay</button>
+      <button id="soundBtn" type="button" class="ctrl-btn muted">Sound: Off</button>
+      <input id="scrub" type="range" min="0" max="60" step="0.05" value="0" aria-label="Trailer timeline" />
+      <span id="timeReadout">0:00 / 1:00</span>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const DURATION = 60.0;
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 7.0,
+          badge: "01 · THE RISK",
+          caption: "Modern AI adapts via weight patches — often shipped unverified, bloated, and blind to drift."
+        },
+        {
+          id: 2,
+          start: 7.0,
+          end: 15.0,
+          badge: "02 · THE CORE",
+          caption: "Meet Starbody Core. One transversal kernel for norm-preserving, verifiable AI adapters."
+        },
+        {
+          id: 3,
+          start: 15.0,
+          end: 24.0,
+          badge: "03 · SEAL & SHRINK",
+          caption: "Post-quantum signed. Short-axis int8 compressed. Flip a single pinned bit — unwrap halts."
+        },
+        {
+          id: 4,
+          start: 24.0,
+          end: 31.0,
+          badge: "04 · ROBOTICS",
+          caption: "Robotics & edge: compact signed OTA updates paired with deterministic envelope watchdogs."
+        },
+        {
+          id: 5,
+          start: 31.0,
+          end: 38.0,
+          badge: "05 · SPACE",
+          caption: "Space: all 18 layers under 512 KiB with reboot-safe monotonic anti-replay."
+        },
+        {
+          id: 6,
+          start: 38.0,
+          end: 44.0,
+          badge: "06 · LOGISTICS",
+          caption: "Logistics: action-slot cotangent quorums isolate hijacked fleet agents mid-cycle."
+        },
+        {
+          id: 7,
+          start: 44.0,
+          end: 53.0,
+          badge: "07 · HEALTHCARE & PHARMA",
+          caption: "Core goals: clinical PCCP gating and multi-objective pharmacology under human attestation."
+        },
+        {
+          id: 8,
+          start: 53.0,
+          end: 60.0,
+          badge: "08 · ONE CORE",
+          caption: "One open kernel. Independently named verticals. Extend via starbody.profiles."
+        }
+      ];
+
+      const canvas = document.getElementById("stage");
+      const ctx = canvas.getContext("2d");
+      const playBtn = document.getElementById("playBtn");
+      const replayBtn = document.getElementById("replayBtn");
+      const soundBtn = document.getElementById("soundBtn");
+      const scrub = document.getElementById("scrub");
+      const timeReadout = document.getElementById("timeReadout");
+      const sceneBadge = document.getElementById("sceneBadge");
+      const captionText = document.getElementById("captionText");
+
+      let playing = false;
+      let tPlay = 0.0;
+      let idleClock = 0.0;
+      let lastTs = performance.now();
+      let prevSceneIdx = 0;
+
+      let audioEnabled = false;
+      let audioCtx = null;
+      let droneOsc = null;
+      let droneGain = null;
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return false;
+          audioCtx = new Ctx();
+          droneOsc = audioCtx.createOscillator();
+          const subOsc = audioCtx.createOscillator();
+          const filter = audioCtx.createBiquadFilter();
+          droneGain = audioCtx.createGain();
+          droneOsc.type = "triangle";
+          droneOsc.frequency.value = 110;
+          subOsc.type = "sine";
+          subOsc.frequency.value = 55;
+          filter.type = "lowpass";
+          filter.frequency.value = 340;
+          droneGain.gain.value = 0.0;
+          droneOsc.connect(filter);
+          subOsc.connect(filter);
+          filter.connect(droneGain);
+          droneGain.connect(audioCtx.destination);
+          droneOsc.start();
+          subOsc.start();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return true;
+      }
+
+      function updateAudioLevel() {
+        if (!droneGain || !audioCtx) return;
+        const target = audioEnabled && playing ? 0.045 : 0.0;
+        try {
+          droneGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.12);
+        } catch (_) {}
+      }
+
+      function triggerPulse(freq) {
+        if (!audioEnabled || !playing || !audioCtx) return;
+        try {
+          const o = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          o.type = "sine";
+          o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          o.frequency.exponentialRampToValueAtTime(freq * 1.18, audioCtx.currentTime + 0.16);
+          g.gain.setValueAtTime(0.055, audioCtx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.24);
+          o.connect(g);
+          g.connect(audioCtx.destination);
+          o.start();
+          o.stop(audioCtx.currentTime + 0.26);
+        } catch (_) {}
+      }
+
+      function readPalette() {
+        const cs = getComputedStyle(document.documentElement);
+        const get = (name, fb) => {
+          const v = cs.getPropertyValue(name).trim();
+          return v || fb;
+        };
+        const isLight = document.documentElement.classList.contains("light");
+        return {
+          isLight,
+          bg: get("--background", isLight ? "#f8fafc" : "#0b0f17"),
+          card: get("--card", isLight ? "#ffffff" : "#111827"),
+          border: get("--card-border", isLight ? "#cbd5e1" : "#273244"),
+          fg: get("--foreground", isLight ? "#0f172a" : "#e2e8f0"),
+          muted: get("--muted-foreground", isLight ? "#475569" : "#94a3b8"),
+          primary: get("--primary", "#38bdf8"),
+          accent: get("--accent", "#818cf8"),
+          success: get("--success", "#22c55e"),
+          warning: get("--warning", "#f59e0b"),
+          error: get("--error", "#ef4444"),
+          c1: get("--chart-1", "#38bdf8"),
+          c2: get("--chart-2", "#22c55e"),
+          c3: get("--chart-3", "#a855f7"),
+          c4: get("--chart-4", "#f59e0b"),
+          c5: get("--chart-5", "#ec4899")
+        };
+      }
+
+      let pal = readPalette();
+
+      function alpha(color, a) {
+        if (!color) return `rgba(128,128,128,${a})`;
+        if (color.startsWith("#")) {
+          let hex = color.slice(1);
+          if (hex.length === 3) {
+            hex = hex.split("").map((c) => c + c).join("");
+          }
+          if (hex.length >= 6) {
+            const r = parseInt(hex.slice(0, 2), 16);
+            const g = parseInt(hex.slice(2, 4), 16);
+            const b = parseInt(hex.slice(4, 6), 16);
+            return `rgba(${r},${g},${b},${a})`;
+          }
+        }
+        const m = color.match(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i);
+        if (m) {
+          return `rgba(${m[1]},${m[2]},${m[3]},${a})`;
+        }
+        return color;
+      }
+
+      function clamp01(x) {
+        return Math.max(0, Math.min(1, x));
+      }
+
+      function easeOutCubic(x) {
+        const t = clamp01(x);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOut(x) {
+        const t = clamp01(x);
+        return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      }
+
+      // Deterministic 3D points on unit sphere for SO(k) Scenes 1 & 2
+      const SPHERE_PTS = [];
+      for (let i = 0; i < 42; i++) {
+        const y = 1 - (i / 41) * 2;
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        const theta = i * 2.3999632297;
+        SPHERE_PTS.push({
+          x: Math.cos(theta) * r,
+          y,
+          z: Math.sin(theta) * r,
+          dirX: Math.cos(theta * 1.7 + 0.4),
+          dirY: Math.sin(theta * 1.3 - 0.2),
+          amp: 0.45 + ((i * 37) % 10) / 11
+        });
+      }
+
+      function syncCanvasSize() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(280, Math.round(rect.width));
+        const h = Math.max(240, Math.round(rect.height));
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+      }
+
+      function drawGrid(w, h) {
+        ctx.fillStyle = pal.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.65);
+        grad.addColorStop(0, alpha(pal.primary, pal.isLight ? 0.08 : 0.12));
+        grad.addColorStop(1, alpha(pal.bg, 0));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = alpha(pal.border, 0.35);
+        ctx.lineWidth = 1;
+        const step = 36;
+        for (let x = (w % step) / 2; x < w; x += step) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+        }
+        for (let y = (h % step) / 2; y < h; y += step) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+      }
+
+      function drawPill(x, y, text, color, align = "center") {
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        const padX = 8;
+        const boxH = 22;
+        const tw = ctx.measureText(text).width;
+        const boxW = tw + padX * 2;
+        let rx = x;
+        if (align === "center") rx = x - boxW / 2;
+        else if (align === "right") rx = x - boxW;
+        const ry = y - boxH / 2;
+
+        ctx.fillStyle = alpha(pal.card, 0.92);
+        ctx.strokeStyle = alpha(color, 0.8);
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, boxW, boxH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, rx + boxW / 2, y + 0.5);
+      }
+
+      function drawProgressBar(w, h, secIdx, tNorm) {
+        const barY = h - 5;
+        ctx.fillStyle = alpha(pal.border, 0.65);
+        ctx.fillRect(0, barY, w, 5);
+        ctx.fillStyle = pal.primary;
+        ctx.fillRect(0, barY, w * clamp01(tNorm), 5);
+
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = alpha(pal.muted, 0.95);
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.fillText(`0${secIdx + 1}/08`, w - 12, 10);
+      }
+
+      function drawScene1Risk(w, h, localT, phaseT) {
+        const cx = w * 0.5;
+        const cy = h * 0.52;
+        const R = Math.min(w, h) * 0.25;
+        const narrow = w < 460;
+
+        // Unit norm boundary
+        ctx.strokeStyle = alpha(pal.muted, 0.7);
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const wave = 0.65 + 0.35 * Math.sin(phaseT * 1.4);
+        const driftScale = playing ? easeOutCubic(Math.min(1, localT / 3.5)) * wave + 0.45 : wave * 0.85;
+
+        SPHERE_PTS.forEach((p, idx) => {
+          const sx = cx + p.x * R * 0.85;
+          const sy = cy + p.y * R * 0.85;
+          const ex = sx + p.dirX * R * 0.72 * p.amp * driftScale;
+          const ey = sy + p.dirY * R * 0.72 * p.amp * driftScale;
+
+          if (idx % 3 === 0) {
+            ctx.strokeStyle = alpha(pal.error, 0.55);
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+          }
+          ctx.fillStyle = idx % 2 === 0 ? pal.error : pal.warning;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("UNBOUNDED ADDITIVE PATCHES", 14, 12);
+
+        drawPill(narrow ? 14 : cx - R - 20, cy - R * 0.75, "NORM DRIFT", pal.error, narrow ? "left" : "right");
+        drawPill(narrow ? w - 14 : cx + R + 20, cy + R * 0.72, "UNSIGNED PICKLE", pal.warning, narrow ? "right" : "left");
+      }
+
+      function drawScene2Core(w, h, localT) {
+        const cx = w * 0.5;
+        const cy = h * 0.53;
+        const R = Math.min(w, h) * 0.29;
+        const settle = easeOutCubic(Math.min(1, localT / 2.2));
+        const yaw = localT * 0.65;
+        const pitch = 0.35 + Math.sin(localT * 0.5) * 0.15;
+        const narrow = w < 460;
+
+        // Geodesic SO(k) sphere rings
+        ctx.lineWidth = 1.25;
+        for (let lat = -2; lat <= 2; lat++) {
+          const phi = (lat * Math.PI) / 6;
+          const rr = Math.cos(phi) * R;
+          const ry = Math.sin(phi) * R;
+          ctx.strokeStyle = alpha(pal.primary, lat === 0 ? 0.7 : 0.3);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + ry * Math.cos(pitch), rr, Math.max(4, Math.abs(rr * Math.sin(pitch))), 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = alpha(pal.accent, 0.5);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, Math.max(6, Math.abs(Math.cos(yaw) * R)), R, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Points pull onto exact unit SO(k) sphere and rotate cleanly
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+        SPHERE_PTS.forEach((p, idx) => {
+          const x1 = p.x * cosY - p.z * sinY;
+          const z1 = p.x * sinY + p.z * cosY;
+          const y2 = p.y * cosP - z1 * sinP;
+          const z2 = p.y * sinP + z1 * cosP;
+
+          const burst = (1 - settle) * 0.85 * p.amp;
+          const px = cx + (x1 + p.dirX * burst) * R;
+          const py = cy + (y2 + p.dirY * burst) * R;
+          const depthAlpha = 0.4 + 0.6 * ((z2 + 1) / 2);
+
+          ctx.fillStyle = alpha(idx % 4 === 0 ? pal.success : pal.primary, depthAlpha);
+          ctx.beginPath();
+          ctx.arc(px, py, z2 > 0 ? 3.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("STARBODY KERNEL · SO(k) LIE MANIFOLD", 14, 12);
+
+        drawPill(narrow ? w - 14 : cx + R + 16, cy - R * 0.55, "SO(k) DRIFT < 1e-5", pal.success, narrow ? "right" : "left");
+        drawPill(narrow ? 14 : cx - R - 16, cy + R * 0.55, "ZERO-PICKLE v2.0", pal.primary, narrow ? "left" : "right");
+      }
+
+      function drawScene3SealShrink(w, h, localT) {
+        const narrow = w < 520;
+        const prog = easeOutCubic(Math.min(1, localT / 2.2));
+        const faultProg = clamp01((localT - 2.6) / 2.2);
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("PQC SIGNING & PER-RANK INT8 PACKING", 14, 12);
+
+        const padL = 16;
+        const barAreaW = narrow ? w - 32 : w * 0.56;
+        const y1 = 56;
+        const y2 = 132;
+
+        // Bar 1: 7B MMLU
+        ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("7B Reasoning LoRA · 617 Official MMLU Items", padL, y1);
+        ctx.fillStyle = alpha(pal.border, 0.6);
+        ctx.fillRect(padL, y1 + 20, barAreaW, 12);
+        const wInt8_7b = barAreaW * (1 - 0.74 * prog);
+        ctx.fillStyle = pal.primary;
+        ctx.fillRect(padL, y1 + 20, wInt8_7b, 12);
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = pal.success;
+        ctx.fillText("161.5 MB -> 38.9 MB (3.86x vs nat / 4.16x fp32) · 99.68% match", padL, y1 + 38);
+
+        // Bar 2: 3B Edge fp16
+        ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("3B Multi-Trait Adapter (12 Layers FP16)", padL, y2);
+        ctx.fillStyle = alpha(pal.border, 0.6);
+        ctx.fillRect(padL, y2 + 20, barAreaW, 12);
+        const wInt8_3b = barAreaW * (1 - 0.464 * prog);
+        ctx.fillStyle = pal.c2;
+        ctx.fillRect(padL, y2 + 20, wInt8_3b, 12);
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = pal.c2;
+        ctx.fillText("552 KB -> 296 KB (1.86x vs fp16) · 100% anti-syc & concise", padL, y2 + 38);
+
+        // Fail-closed shield verification panel
+        const sx = narrow ? padL : w * 0.64;
+        const sy = narrow ? 206 : 56;
+        const sw = narrow ? w - 32 : w * 0.33;
+        const sh = narrow ? 72 : 160;
+
+        ctx.fillStyle = alpha(pal.card, 0.9);
+        ctx.strokeStyle = faultProg > 0.45 ? pal.error : pal.primary;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(sx, sy, sw, sh, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = pal.primary;
+        ctx.textAlign = "center";
+        ctx.fillText("ML-DSA-87 + SHA-384", sx + sw / 2, sy + 16);
+
+        if (faultProg > 0.05) {
+          const hit = faultProg < 0.5 ? easeOutCubic(faultProg * 2) : 1 - easeOutCubic((faultProg - 0.5) * 2) * 0.4;
+          const bx = sx + sw * 0.12 + hit * (sw * 0.3);
+          const by = sy + sh * 0.62;
+          ctx.fillStyle = pal.error;
+          ctx.beginPath();
+          ctx.arc(bx, by, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = "700 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText(faultProg > 0.42 ? "[BLOCKED] 1-BIT FLIP" : "1-BIT TAMPER ->", sx + sw / 2, sy + sh * 0.45);
+        } else {
+          ctx.fillStyle = pal.muted;
+          ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText("0 PICKLE · ARCHIVE PINNED", sx + sw / 2, sy + sh * 0.55);
+        }
+      }
+
+      function drawScene4Robotics(w, h, localT) {
+        const cx = w * 0.36;
+        const cy = h * 0.58;
+        const envR = Math.min(w, h) * 0.31;
+        const narrow = w < 460;
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("ROBOTICS & EDGE · BOUNDED KINEMATICS", 14, 12);
+
+        // Proximity obstacle approaches after 2.3s -> triggers freeze
+        const hazardDist = Math.max(0.28, 1.35 - Math.max(0, localT - 1.2) * 0.38);
+        const halted = hazardDist <= 0.45;
+        const sweep = halted ? 0.55 : localT * 1.15;
+
+        // Safety envelope ring
+        ctx.strokeStyle = halted ? alpha(pal.error, 0.85) : alpha(pal.success, 0.65);
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, envR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 2-DOF robotic arm
+        const l1 = envR * 0.55;
+        const l2 = envR * 0.48;
+        const a1 = -Math.PI * 0.45 + Math.sin(sweep) * 0.55;
+        const a2 = a1 + 0.75 * Math.cos(sweep * 1.3);
+        const j1x = cx + Math.cos(a1) * l1;
+        const j1y = cy + Math.sin(a1) * l1;
+        const eex = j1x + Math.cos(a2) * l2;
+        const eey = j1y + Math.sin(a2) * l2;
+
+        ctx.strokeStyle = pal.primary;
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(j1x, j1y);
+        ctx.lineTo(eex, eey);
+        ctx.stroke();
+
+        [
+          [cx, cy],
+          [j1x, j1y],
+          [eex, eey]
+        ].forEach(([jx, jy], i) => {
+          ctx.fillStyle = i === 2 && halted ? pal.error : pal.fg;
+          ctx.beginPath();
+          ctx.arc(jx, jy, 5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Human separation target
+        const hx = cx + envR * 0.92 * hazardDist;
+        const hy = cy - envR * 0.35;
+        ctx.fillStyle = halted ? pal.error : pal.warning;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("Operator", hx + 10, hy - 6);
+
+        // Right status column
+        const rx = narrow ? w - 14 : w * 0.62;
+        drawPill(rx, h * 0.34, halted ? "PROXIMITY E-STOP" : "ENVELOPE NOMINAL", halted ? pal.error : pal.success, narrow ? "right" : "left");
+        drawPill(rx, h * 0.52, "18-LAYERS R=2: 843 KB", pal.primary, narrow ? "right" : "left");
+        drawPill(rx, h * 0.70, "TRUSTSTORE PINNED", pal.accent, narrow ? "right" : "left");
+      }
+
+      function drawScene5Space(w, h, localT) {
+        const px = w * 0.27;
+        const py = h * 0.56;
+        const pr = Math.min(w, h) * 0.22;
+        const narrow = w < 460;
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("DEEP-SPACE UPLINKS · MONOTONIC ANTI-REPLAY", 14, 12);
+
+        // Wireframe body + orbit
+        ctx.strokeStyle = alpha(pal.primary, 0.7);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr * 1.45, pr * 0.45, -0.35, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Satellite on orbit
+        const satA = localT * 0.9 - 0.5;
+        const sx = px + Math.cos(satA) * pr * 1.45 * Math.cos(-0.35) - Math.sin(satA) * pr * 0.45 * Math.sin(-0.35);
+        const sy = py + Math.cos(satA) * pr * 1.45 * Math.sin(-0.35) + Math.sin(satA) * pr * 0.45 * Math.cos(-0.35);
+        ctx.fillStyle = pal.success;
+        ctx.fillRect(sx - 5, sy - 5, 10, 10);
+
+        // Ground antenna & packet beams
+        const gx = w * 0.82;
+        const gy = h * 0.76;
+        ctx.fillStyle = pal.fg;
+        ctx.fillRect(gx - 8, gy - 4, 16, 8);
+
+        const p1 = clamp01(localT / 2.2);
+        const b1x = gx + (sx - gx) * p1;
+        const b1y = gy + (sy - gy) * p1;
+        ctx.strokeStyle = alpha(pal.success, 0.7);
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = pal.success;
+        ctx.beginPath();
+        ctx.arc(b1x, b1y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawPill(w - 14, h * 0.25, "SEQ #1 · 429 KB (18 LAYERS) -> OK", pal.success, "right");
+
+        if (localT > 2.4) {
+          const replayP = easeOutCubic(Math.min(1, (localT - 2.4) / 2.0));
+          drawPill(w - 14, h * 0.44, replayP > 0.35 ? "[BLOCKED] REPLAY SEQ #1" : "REPLAY ATTEMPT SEQ #1", pal.error, "right");
+        }
+        if (!narrow) {
+          drawPill(w - 14, h * 0.62, "UNDER 512 KiB DSN CAP", pal.primary, "right");
+        }
+      }
+
+      function drawScene6Logistics(w, h, localT) {
+        const cx = w * 0.38;
+        const cy = h * 0.55;
+        const ringR = Math.min(w, h) * 0.27;
+        const rogueX = cx;
+        const rogueY = cy;
+        const isolated = localT > 2.5;
+        const narrow = w < 460;
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("SUPPLY-CHAIN FLEETS · COTANGENT QUORUM", 14, 12);
+
+        const nodes = [];
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+          nodes.push({ x: cx + Math.cos(a) * ringR, y: cy + Math.sin(a) * ringR });
+        }
+
+        // Benign edges + rogue outgoing broadcast
+        nodes.forEach((n, idx) => {
+          const nxt = nodes[(idx + 1) % nodes.length];
+          ctx.strokeStyle = alpha(pal.primary, 0.35);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(n.x, n.y);
+          ctx.lineTo(nxt.x, nxt.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = isolated ? alpha(pal.error, 0.22) : alpha(pal.error, 0.82);
+          ctx.lineWidth = isolated ? 1 : 2;
+          ctx.beginPath();
+          ctx.moveTo(rogueX, rogueY);
+          ctx.lineTo(n.x, n.y);
+          ctx.stroke();
+
+          ctx.fillStyle = pal.primary;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Rogue hub & quarantine shield
+        ctx.fillStyle = pal.error;
+        ctx.beginPath();
+        ctx.arc(rogueX, rogueY, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isolated) {
+          const qR = 26 * easeOutCubic(Math.min(1, (localT - 2.5) / 1.0));
+          ctx.strokeStyle = pal.warning;
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(rogueX, rogueY, qR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const rx = narrow ? w - 14 : w * 0.68;
+        drawPill(rx, h * 0.35, isolated ? "HUB QUARANTINED" : "IPI HUB INJECTION", isolated ? pal.warning : pal.error, narrow ? "right" : "left");
+        drawPill(rx, h * 0.53, "AUROC 1.0000 · 0% FPR", pal.success, narrow ? "right" : "left");
+        drawPill(rx, h * 0.71, "UNTRUSTED EDI BLOCKED", pal.primary, narrow ? "right" : "left");
+      }
+
+      function drawScene7HealthPharma(w, h, localT) {
+        const half = w * 0.5;
+        const orth = easeInOut(Math.min(1, localT / 2.6));
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.fg;
+        ctx.fillText("HEALTHCARE & PHARMACOLOGY · CORE GOALS", 14, 12);
+        drawPill(w - 14, 20, "TARGET VERTICAL GOALS", pal.c5, "right");
+
+        // Left: Clinical PCCP & Ledger
+        const lc = half * 0.5;
+        ctx.fillStyle = alpha(pal.card, 0.85);
+        ctx.strokeStyle = alpha(pal.border, 0.8);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(14, 48, half - 22, h - 72, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 12px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.c1;
+        ctx.textAlign = "center";
+        ctx.fillText("Clinical PCCP & QMS Ledger", lc + 4, 58);
+
+        // Meter bar
+        const mw = Math.min(150, half - 52);
+        ctx.fillStyle = alpha(pal.border, 0.7);
+        ctx.fillRect(lc + 4 - mw / 2, 92, mw, 10);
+        ctx.fillStyle = pal.success;
+        ctx.fillRect(lc + 4 - mw / 2, 92, mw * 0.62, 10);
+        drawPill(lc + 4, 130, "SCOPE LOCK · E_perp <= 0.02", pal.success, "center");
+
+        // Chained ledger blocks #87..#89
+        ["#87", "#88", "#89"].forEach((lbl, idx) => {
+          const bx = lc - 46 + idx * 46;
+          ctx.fillStyle = alpha(pal.primary, 0.18);
+          ctx.strokeStyle = pal.primary;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(bx - 16, 166, 36, 26, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(lbl, bx + 2, 173);
+        });
+        ctx.font = "600 12px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.muted;
+        ctx.fillText("89-Entry Hash Ledger", lc + 4, 212);
+
+        // Right: Pharmacology Orthogonal Composition & Part 11
+        const rc = half + half * 0.5;
+        ctx.fillStyle = alpha(pal.card, 0.85);
+        ctx.strokeStyle = alpha(pal.border, 0.8);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(half + 8, 48, half - 22, h - 72, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 12px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = pal.c3;
+        ctx.textAlign = "center";
+        ctx.fillText("Polypharmacology & 21 CFR Part 11", rc - 4, 58);
+
+        // Vectors rotating from opposing/colliding (2.4 rad) -> 90 deg (1.5708 rad)
+        const ox = rc - 4;
+        const oy = 132;
+        const vLen = 42;
+        const angA = -Math.PI * 0.15;
+        const angB = angA - (0.35 + (Math.PI * 0.5 - 0.35) * orth);
+
+        ctx.strokeStyle = pal.primary;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(angA) * vLen, oy + Math.sin(angA) * vLen);
+        ctx.stroke();
+
+        ctx.strokeStyle = pal.c2;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(angB) * vLen, oy + Math.sin(angB) * vLen);
+        ctx.stroke();
+
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = orth > 0.85 ? pal.success : pal.warning;
+        ctx.fillText(orth > 0.85 ? "90 deg · SUBSPACE-ORTH 1.6e-16" : "DE-CONFLICTING...", ox, 162);
+
+        drawPill(ox, 206, localT > 2.2 ? "SPOOF BLOCKED · MD VERIFIED" : "HUMAN ATTESTATION", pal.c2, "center");
+      }
+
+      function drawScene8OneCore(w, h, localT) {
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const prog = easeOutCubic(Math.min(1, localT / 2.2));
+        const rx = Math.min(w * 0.36, 220);
+        const ry = Math.min(h * 0.31, 96);
+
+        const branches = [
+          { label: "robotics", ang: -Math.PI * 0.8, col: pal.c1 },
+          { label: "space", ang: -Math.PI * 0.2, col: pal.primary },
+          { label: "logistics", ang: Math.PI * 0.05, col: pal.c4 },
+          { label: "healthcare*", ang: Math.PI * 0.38, col: pal.c2 },
+          { label: "pharmacology*", ang: Math.PI * 0.68, col: pal.c5 },
+          { label: "+ your plugin", ang: Math.PI * 0.96, col: pal.c3 }
+        ];
+
+        branches.forEach((b) => {
+          const bx = cx + Math.cos(b.ang) * rx * prog;
+          const by = cy + Math.sin(b.ang) * ry * prog;
+          ctx.strokeStyle = alpha(b.col, 0.75);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+          drawPill(bx, by, b.label, b.col, "center");
+        });
+
+        const pulse = 1 + 0.06 * Math.sin(localT * 4.0);
+        ctx.fillStyle = alpha(pal.primary, 0.2);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        drawPill(cx, cy, "starbody-core v5.4.1", pal.fg, "center");
+
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.fillStyle = pal.muted;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("MIT License · Non-certified research kernel (*core vertical goals)", cx, h - 14);
+      }
+
+      function getSceneIndex(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t < SCENES[i].end) return i;
+        }
+        return SCENES.length - 1;
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.min(DURATION, Math.round(sec)));
+        const m = Math.floor(s / 60);
+        const rem = String(s % 60).padStart(2, "0");
+        return `${m}:${rem}`;
+      }
+
+      function renderCurrent() {
+        pal = readPalette();
+        const { w, h } = syncCanvasSize();
+        drawGrid(w, h);
+
+        const idx = getSceneIndex(tPlay);
+        const scene = SCENES[idx];
+        const localT = Math.max(0, tPlay - scene.start);
+
+        if (idx !== prevSceneIdx) {
+          prevSceneIdx = idx;
+          triggerPulse(220 + idx * 32);
+        }
+
+        sceneBadge.textContent = scene.badge;
+        captionText.textContent = scene.caption;
+        scrub.value = String(tPlay);
+        timeReadout.textContent = `${formatTime(tPlay)} / 1:00`;
+
+        if (idx === 0) drawScene1Risk(w, h, localT, playing ? tPlay : idleClock);
+        else if (idx === 1) drawScene2Core(w, h, localT);
+        else if (idx === 2) drawScene3SealShrink(w, h, localT);
+        else if (idx === 3) drawScene4Robotics(w, h, localT);
+        else if (idx === 4) drawScene5Space(w, h, localT);
+        else if (idx === 5) drawScene6Logistics(w, h, localT);
+        else if (idx === 6) drawScene7HealthPharma(w, h, localT);
+        else drawScene8OneCore(w, h, localT);
+
+        drawProgressBar(w, h, idx, tPlay / DURATION);
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.1, (now - lastTs) / 1000);
+        lastTs = now;
+        idleClock += dt;
+
+        if (playing) {
+          tPlay += dt;
+          if (tPlay >= DURATION) {
+            tPlay = DURATION;
+            playing = false;
+            playBtn.textContent = "Play";
+            updateAudioLevel();
+          }
+        }
+        renderCurrent();
+        requestAnimationFrame(tick);
+      }
+
+      playBtn.addEventListener("click", () => {
+        if (tPlay >= DURATION) tPlay = 0;
+        playing = !playing;
+        playBtn.textContent = playing ? "Pause" : "Play";
+        if (audioEnabled) {
+          ensureAudio();
+          updateAudioLevel();
+        }
+      });
+
+      replayBtn.addEventListener("click", () => {
+        tPlay = 0;
+        playing = true;
+        playBtn.textContent = "Pause";
+        if (audioEnabled) {
+          ensureAudio();
+          updateAudioLevel();
+        }
+      });
+
+      soundBtn.addEventListener("click", () => {
+        audioEnabled = !audioEnabled;
+        if (audioEnabled) {
+          const ok = ensureAudio();
+          if (!ok) audioEnabled = false;
+        }
+        soundBtn.textContent = audioEnabled ? "Sound: On" : "Sound: Off";
+        soundBtn.style.color = audioEnabled ? pal.primary : pal.muted;
+        updateAudioLevel();
+      });
+
+      scrub.addEventListener("input", () => {
+        tPlay = parseFloat(scrub.value) || 0;
+        renderCurrent();
+      });
+
+      const ro = new ResizeObserver(() => renderCurrent());
+      ro.observe(canvas);
+      window.addEventListener("themechange", renderCurrent);
+
+      renderCurrent();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+
+</body>
+</html>

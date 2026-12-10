@@ -323,3 +323,48 @@ def test_cli_trust_and_verify_end_to_end(
     assert rc_rev == 1
     assert "REJECTED | StarbodyKeyRevokedError:" in err_rev
     _ = priv_out
+
+
+def test_signed_trust_store_root_verification_and_collision_guard(tmp_path: Path) -> None:
+    use_pqc = bool(probe_pqc_backend().get("can_sign"))
+    root_kp = generate_keypair("ml-dsa-87" if use_pqc else "ed25519")
+    pub_kp = generate_keypair("ed25519")
+    other_root = generate_keypair("ed25519")
+
+    ts = StarbodyTrustStore()
+    added = ts.add_key(pub_kp.public_key, issuer="neuroratio-root-managed")
+    assert len(added[0].to_dict()["fingerprint_sha384"]) == 96
+
+    signed_store = tmp_path / "signed_trust_store.json"
+    ts.save_signed(signed_store, root_kp)
+
+    loaded_ok = StarbodyTrustStore.load(signed_store, root_public_key=root_kp.public_key)
+    assert len(loaded_ok) == 1
+
+    # Wrong root public key must fail closed
+    with pytest.raises(StarbodySignatureError):
+        StarbodyTrustStore.load(signed_store, root_public_key=other_root.public_key)
+
+    # Unsigned trust store rejected when root_public_key is enforced
+    unsigned_store = tmp_path / "unsigned_trust_store.json"
+    ts.save(unsigned_store)
+    with pytest.raises(StarbodySignatureError, match="root_signature"):
+        StarbodyTrustStore.load(unsigned_store, root_public_key=root_kp.public_key)
+
+    # Tampering (e.g., flipping a revoked key back to active) caught by root_signature
+    ts.revoke_key(pub_kp.key_id, reason="compromised")
+    ts.save_signed(signed_store, root_kp)
+    raw = json.loads(signed_store.read_text(encoding="utf-8"))
+    raw["keys"][0]["status"] = "active"
+    raw["keys"][0]["revoked_at"] = None
+    tampered_signed = tmp_path / "tampered_signed_store.json"
+    tampered_signed.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(StarbodySignatureError):
+        StarbodyTrustStore.load(tampered_signed, root_public_key=root_kp.public_key)
+
+    # Cartridge verify fails closed when trust_store_root_key mismatches
+    manifest, tensors, receipt = _sample_cartridge_inputs()
+    cart_p = compile_cartridge(tmp_path / "signed_store_cart.starbody", manifest, tensors, receipt, signing_key=pub_kp)
+    with pytest.raises(StarbodySignatureError):
+        verify_cartridge(cart_p, trust_store=tampered_signed, trust_store_root_key=root_kp.public_key)
+

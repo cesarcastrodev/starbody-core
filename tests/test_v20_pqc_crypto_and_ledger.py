@@ -226,7 +226,9 @@ def test_v2_cartridge_profiles_raw_manifest_signing_and_no_seed_leak(tmp_path: P
     assert res.signing_profile == "hybrid-cnsa-2.0"
     assert res.signature_present is True and res.signature_valid is True
     assert res.verified_algorithms == ["ml-dsa-87", "ed25519"]
-    assert res.ledger_entry_index == 85
+    expected_entries = len(json.loads(LEDGER_78_PATH.read_text(encoding="utf-8")))
+    assert expected_entries >= 89
+    assert res.ledger_entry_index == expected_entries
     assert len(res.ledger_head_sha384) == 96
 
     # Inspect raw ZIP structure & assert zero private key / seed leakage anywhere in archive
@@ -410,13 +412,15 @@ def test_v2_security_defenses_downgrade_nan_smuggling_and_context_replay(tmp_pat
 
 
 def test_ledger_78_chain_mldsa87_checkpoint_and_cli_roundtrip(tmp_path: Path) -> None:
-    # 1. Verify unbroken real 85-entry ledger READ-ONLY without mutating it
+    # 1. Verify unbroken real ledger READ-ONLY without mutating it
     before_bytes = LEDGER_78_PATH.read_bytes()
+    expected_entries = len(json.loads(before_bytes.decode("utf-8")))
+    assert expected_entries >= 89
     ledger = StarbodyLedger(LEDGER_78_PATH)
     status = ledger.verify_chain()
     assert status["chain_ok"] is True
-    assert status["num_entries"] == 85
-    assert status["head_index"] == 85
+    assert status["num_entries"] == expected_entries
+    assert status["head_index"] == expected_entries
     assert len(status["head_sha256"]) == 64
     assert len(status["head_sha384"]) == 96
     assert len(status["chain_cumulative_sha384"]) == 96
@@ -432,10 +436,10 @@ def test_ledger_78_chain_mldsa87_checkpoint_and_cli_roundtrip(tmp_path: Path) ->
     cp_path = tmp_path / "ledger.checkpoint.json"
     env = seal_ledger_checkpoint(tmp_ledger, kp87, output_path=cp_path)
     assert env["checkpoint"]["context"] == LEDGER_CHECKPOINT_CONTEXT.decode("ascii")
-    assert env["checkpoint"]["entry_count"] == 85
+    assert env["checkpoint"]["entry_count"] == expected_entries
 
     ver = verify_ledger_checkpoint(tmp_ledger, cp_path, kp87.public_key)
-    assert ver["checkpoint_valid"] is True and ver["entry_count"] == 85
+    assert ver["checkpoint_valid"] is True and ver["entry_count"] == expected_entries
 
     # Reject wrong-key, wrong-context, tampered entry_count, and stale post-append ledger
     other_kp87 = generate_keypair("ml-dsa-87")
@@ -443,12 +447,12 @@ def test_ledger_78_chain_mldsa87_checkpoint_and_cli_roundtrip(tmp_path: Path) ->
         verify_ledger_checkpoint(tmp_ledger, cp_path, other_kp87.public_key)
 
     tampered_cp = json.loads(cp_path.read_text(encoding="utf-8"))
-    tampered_cp["checkpoint"]["entry_count"] = 86
+    tampered_cp["checkpoint"]["entry_count"] = expected_entries + 1
     with pytest.raises(StarbodySignatureError):
         verify_ledger_checkpoint(tmp_ledger, tampered_cp, kp87.public_key)
 
-    # Append qualifying SEALED_PREDICTION + RUN_VERDICT (86 & 87) on tmp_path copy ->
-    # old 85-entry checkpoint MUST reject mismatch, while DriveExperimentVault & StarbodyLedger verify!
+    # Append qualifying SEALED_PREDICTION + RUN_VERDICT on tmp_path copy ->
+    # old checkpoint MUST reject mismatch, while DriveExperimentVault & StarbodyLedger verify!
     vault = DriveExperimentVault(local_fallback_dir=str(tmp_path))
     vault.ledger_path = tmp_ledger
     _ = vault.append_ledger_entry(
@@ -460,14 +464,14 @@ def test_ledger_78_chain_mldsa87_checkpoint_and_cli_roundtrip(tmp_path: Path) ->
             "runner_sha256": "ab" * 32,
         },
     )
-    head87 = vault.append_ledger_entry(
+    head_next = vault.append_ledger_entry(
         "RUN_VERDICT",
         "TEST_PQC_V86",
         {"overall_study_verdict": "PASS", "hypothesis_results": {"H1": "PASS"}, "pqc": True},
     )
-    assert len(head87) == 64
+    assert len(head_next) == 64
     assert vault.verify_ledger_chain() is True
-    assert StarbodyLedger(tmp_ledger).verify_chain()["num_entries"] == 87
+    assert StarbodyLedger(tmp_ledger).verify_chain()["num_entries"] == expected_entries + 2
 
     with pytest.raises(StarbodyIntegrityError, match="does not match current ledger state"):
         verify_ledger_checkpoint(tmp_ledger, cp_path, kp87.public_key)
@@ -583,4 +587,81 @@ def test_studio_v20_pqc_upload_migrate_and_path_traversal_guard(tmp_path: Path, 
         assert out_p.parent == vault_dir.resolve()
         assert not (tmp_path / "evil.starbody").exists()
         assert not (vault_dir.parent.parent / "evil.starbody").exists()
+
+
+def test_encrypted_seed_pems_context_bounds_verify_before_decompress_and_exact_sig_set(
+    tmp_path: Path,
+) -> None:
+    if not probe_pqc_backend(force_refresh=True)["can_sign"]:
+        pytest.skip("Native ML-DSA signing unavailable")
+
+    manifest, tensors, receipt = _sample_manifest_and_tensors()
+
+    # 1. Passphrase-encrypted seed-only PEM roundtrip + failure modes + 384-bit fingerprint
+    for alg in ("ml-dsa-87", "ml-dsa-65", "ed25519"):
+        kp = generate_keypair(alg)
+        assert len(kp.fingerprint_sha384) == 96
+        assert kp.fingerprint_sha384.startswith(kp.key_id)
+
+        enc_p = save_private_key(kp, tmp_path / f"{alg}_enc.pem", passphrase="strong-secret-passphrase")
+        assert len(enc_p.read_bytes()) < 640
+        loaded_ok = load_private_key(enc_p, passphrase="strong-secret-passphrase")
+        assert loaded_ok.key_id == kp.key_id
+        assert loaded_ok.fingerprint_sha384 == kp.fingerprint_sha384
+
+        with pytest.raises(StarbodyCryptoBackendError):
+            load_private_key(enc_p, passphrase="wrong-password")
+        with pytest.raises(ValueError):
+            save_private_key(kp, tmp_path / f"{alg}.seed", raw_seed=True, passphrase="abc")
+
+    # 2. Strict domain-separation context bounds (>255 bytes or NUL in Ed25519 context rejected)
+    ed_kp = generate_keypair("ed25519")
+    pq_kp = generate_keypair("ml-dsa-87")
+    with pytest.raises(StarbodyPolicyError, match="NUL"):
+        sign_payload(b"msg", ed_kp, context=b"bad\x00ctx")
+    with pytest.raises(StarbodyPolicyError, match="255"):
+        sign_payload(b"msg", pq_kp, context=b"a" * 256)
+
+    # 3. Verify-before-decompress: corrupted tensor digest + forged sig -> MUST raise SignatureError first
+    good_cart = tmp_path / "good.starbody"
+    stranger = generate_keypair("ml-dsa-87")
+    compile_cartridge(good_cart, manifest, tensors, receipt, signing_key=pq_kp, signing_profile="cnsa-2.0")
+
+    ver_ok = verify_cartridge(good_cart, public_key=pq_kp.public_key, require_signature=True)
+    assert ver_ok.verification_receipt()["signer_key_fingerprints"]["ml-dsa-87"] == pq_kp.fingerprint_sha384
+
+    bad_tensors_cart = tmp_path / "bad_tensors_first.starbody"
+    with zipfile.ZipFile(good_cart, "r") as src_z, zipfile.ZipFile(bad_tensors_cart, "w") as dst_z:
+        for item in src_z.infolist():
+            data = b"CORRUPT_TENSOR_STREAM" if item.filename == "tensors.safetensors" else src_z.read(item.filename)
+            dst_z.writestr(item.filename, data)
+    with pytest.raises(StarbodySignatureError):
+        verify_cartridge(bad_tensors_cart, public_key=stranger.public_key, require_signature=True)
+
+    # Oversized tensor stream blocked cleanly via max_tensors_bytes
+    with pytest.raises(StarbodyIntegrityError, match="zip bomb"):
+        verify_cartridge(good_cart, public_key=pq_kp.public_key, require_signature=True, max_tensors_bytes=32)
+
+    # 4. Extra unverified algorithm in signatures.json MUST be rejected fail-closed
+    extra_sig_cart = tmp_path / "extra_sig.starbody"
+    extra_sig_bytes = sign_payload(
+        ver_ok.manifest and zipfile.ZipFile(good_cart).read("manifest.json"),
+        ed_kp,
+        context=SIGNING_PROFILES["cnsa-2.0"]["context"],
+        alg="ed25519",
+    )["signature"]
+    with zipfile.ZipFile(good_cart, "r") as src_z, zipfile.ZipFile(extra_sig_cart, "w") as dst_z:
+        for item in src_z.infolist():
+            data = src_z.read(item.filename)
+            if item.filename == "signatures.json":
+                s_obj = json.loads(data.decode("utf-8"))
+                s_obj["signatures"].append(
+                    {"alg": "ed25519", "key_id": ed_kp.key_id, "file": f"signatures/ed25519_{ed_kp.key_id}.sig"}
+                )
+                data = strict_json_bytes(s_obj)
+            dst_z.writestr(item.filename, data)
+        dst_z.writestr(f"signatures/ed25519_{ed_kp.key_id}.sig", extra_sig_bytes)
+    with pytest.raises(StarbodyPolicyError, match="Unexpected extra signature"):
+        verify_cartridge(extra_sig_cart, public_key=pq_kp.public_key, require_signature=True)
+
 

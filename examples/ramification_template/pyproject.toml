@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starbody-ramification-template"
+version = "0.1.0"
+description = "Starter template for building an independently named vertical ramification on top of starbody-core."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "starbody-core>=5.4.0",
+]
+
+[project.entry-points."starbody.profiles"]
+template_vertical = "starbody_ramification_template:get_profile"
+
+[tool.setuptools]
+packages = ["starbody_ramification_template"]

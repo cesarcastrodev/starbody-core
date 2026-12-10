@@ -87,6 +87,13 @@ SIGNING_PROFILES: Dict[str, Dict[str, Any]] = {
 DEFAULT_PQC_PROFILE = "cnsa-2.0"
 DEFAULT_HYBRID_PROFILE = "hybrid-cnsa-2.0"
 LEDGER_CHECKPOINT_CONTEXT = b"starbody.ledger.v2.ml-dsa-87"
+TRUST_STORE_CONTEXTS: Dict[str, bytes] = {
+    "ml-dsa-87": b"starbody.trust_store.v1.ml-dsa-87",
+    "ml-dsa-65": b"starbody.trust_store.v1.ml-dsa-65",
+    "ed25519": b"starbody.trust_store.v1.ed25519",
+}
+_MAX_MLDSA_PLAIN_PEM_BYTES = 256
+_MAX_MLDSA_ENC_PEM_BYTES = 640
 
 # Test / simulation switches: allow testing mldsa-py verify fallback or missing backend cleanly
 _FORCE_DISABLE_CRYPTOGRAPHY_MLDSA: bool = False
@@ -205,11 +212,59 @@ def normalize_alg_name(alg: str) -> str:
     return aliases[clean]
 
 
-def compute_key_id(alg: str, raw_public_key_bytes: bytes) -> str:
-    """Deterministic key ID: first 16 hex chars of SHA-384(alg.encode('ascii') + b':' + raw_pub)."""
+def _write_secret_bytes(target: Path, data: bytes) -> None:
+    """Atomically writes private key bytes with restrictive `0o600` owner-only permissions."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f"{target.name}.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    fd = os.open(str(tmp), flags, 0o600)
+    try:
+        try:
+            os.fchmod(fd, 0o600)  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, target)
+    try:
+        os.chmod(target, 0o600)
+    except OSError:
+        pass
+
+
+def _normalize_passphrase(passphrase: Optional[Union[str, bytes]]) -> Optional[bytes]:
+    if passphrase is None:
+        return None
+    pwd = passphrase.encode("utf-8") if isinstance(passphrase, str) else bytes(passphrase)
+    if not pwd:
+        raise ValueError("Passphrase cannot be empty.")
+    return pwd
+
+
+def _validate_context(context: Union[bytes, bytearray], *, alg: str) -> bytes:
+    if not isinstance(context, (bytes, bytearray)) or not context:
+        raise ValueError("Signature context must be non-empty bytes.")
+    ctx = bytes(context)
+    if len(ctx) > 255:
+        raise StarbodyPolicyError(f"Signature context exceeds 255 bytes (got {len(ctx)}).")
+    if normalize_alg_name(alg) == "ed25519" and b"\x00" in ctx:
+        raise StarbodyPolicyError("Ed25519 domain-separation context must not contain NUL bytes.")
+    return ctx
+
+
+def compute_key_fingerprint(alg: str, raw_public_key_bytes: bytes) -> str:
+    """Full 384-bit (96 hex char) SHA-384 fingerprint of `alg + ':' + raw_public_key_bytes`."""
     norm_alg = normalize_alg_name(alg)
     if norm_alg not in ALG_SPECS:
-        raise ValueError(f"compute_key_id requires a single key algorithm, got '{alg}'.")
+        raise ValueError(f"compute_key_fingerprint requires a single key algorithm, got '{alg}'.")
     expected_len = int(ALG_SPECS[norm_alg]["pub_bytes"])
     if not isinstance(raw_public_key_bytes, (bytes, bytearray)) or len(raw_public_key_bytes) != expected_len:
         actual = len(raw_public_key_bytes) if isinstance(raw_public_key_bytes, (bytes, bytearray)) else -1
@@ -217,7 +272,12 @@ def compute_key_id(alg: str, raw_public_key_bytes: bytes) -> str:
             f"Invalid raw public key length for {norm_alg}: expected {expected_len} bytes, got {actual}."
         )
     raw = bytes(raw_public_key_bytes)
-    return hashlib.sha384(norm_alg.encode("ascii") + b":" + raw).hexdigest()[:16]
+    return hashlib.sha384(norm_alg.encode("ascii") + b":" + raw).hexdigest()
+
+
+def compute_key_id(alg: str, raw_public_key_bytes: bytes) -> str:
+    """Deterministic key ID: first 16 hex chars of SHA-384(alg.encode('ascii') + b':' + raw_pub)."""
+    return compute_key_fingerprint(alg, raw_public_key_bytes)[:16]
 
 
 @dataclass(frozen=True)
@@ -226,6 +286,10 @@ class LoadedPublicKey:
     raw_bytes: bytes
     key_id: str
     native_pub: Any = field(default=None, repr=False, compare=False)
+
+    @property
+    def fingerprint_sha384(self) -> str:
+        return compute_key_fingerprint(self.alg, self.raw_bytes)
 
 
 @dataclass
@@ -236,6 +300,10 @@ class StarbodyKeypair:
     _seed_bytes: bytes = field(repr=False)
     native_priv: Any = field(default=None, repr=False)
     native_pub: Any = field(default=None, repr=False)
+
+    @property
+    def fingerprint_sha384(self) -> str:
+        return compute_key_fingerprint(self.alg, self.public_bytes)
 
     @property
     def public_key(self) -> LoadedPublicKey:
@@ -446,18 +514,28 @@ def save_private_key(
     path: Union[str, Path],
     *,
     raw_seed: bool = False,
+    passphrase: Optional[Union[str, bytes]] = None,
 ) -> Union[Path, Dict[str, Path]]:
     """
     Serializes private key material strictly using 32-byte seed-only format
-    (raw 32-byte `.seed` file or compact seed-only PKCS#8 PEM).
+    (raw 32-byte `.seed` file or compact seed-only PKCS#8 PEM, optionally encrypted
+    via PBES2/BestAvailableEncryption) with owner-only `0o600` file permissions.
     """
+    pwd_bytes = _normalize_passphrase(passphrase)
+    if raw_seed and pwd_bytes is not None:
+        raise ValueError("Cannot encrypt raw `.seed` output; set `raw_seed=False` when providing `passphrase`.")
+
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(key, HybridKeypair):
         stem = target.with_suffix("")
         ext = ".seed" if raw_seed else ".pem"
-        p_pq = save_private_key(key.ml_dsa_87, stem.parent / f"{stem.name}_mldsa87{ext}", raw_seed=raw_seed)
-        p_cl = save_private_key(key.ed25519, stem.parent / f"{stem.name}_ed25519{ext}", raw_seed=raw_seed)
+        p_pq = save_private_key(
+            key.ml_dsa_87, stem.parent / f"{stem.name}_mldsa87{ext}", raw_seed=raw_seed, passphrase=pwd_bytes
+        )
+        p_cl = save_private_key(
+            key.ed25519, stem.parent / f"{stem.name}_ed25519{ext}", raw_seed=raw_seed, passphrase=pwd_bytes
+        )
         assert isinstance(p_pq, Path) and isinstance(p_cl, Path)
         return {"ml-dsa-87": p_pq, "ed25519": p_cl}
 
@@ -466,34 +544,43 @@ def save_private_key(
         raise StarbodyIntegrityError(f"Private key seed must be exactly 32 bytes, got {len(kp._seed_bytes)}.")
 
     if raw_seed:
-        target.write_bytes(kp._seed_bytes)
+        _write_secret_bytes(target, kp._seed_bytes)
         return target
 
     from cryptography.hazmat.primitives import serialization
 
+    enc_alg = (
+        serialization.BestAvailableEncryption(pwd_bytes)
+        if pwd_bytes is not None
+        else serialization.NoEncryption()
+    )
     pem = kp.native_priv.private_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
+        encryption_algorithm=enc_alg,
     )
-    if kp.alg.startswith("ml-dsa") and len(pem) >= 256:
+    max_len = _MAX_MLDSA_ENC_PEM_BYTES if pwd_bytes is not None else _MAX_MLDSA_PLAIN_PEM_BYTES
+    if kp.alg.startswith("ml-dsa") and len(pem) >= max_len:
         raise StarbodyIntegrityError(
-            f"Refusing non-seed-only ML-DSA private PEM ({len(pem)} bytes >= 256)."
+            f"Refusing non-seed-only ML-DSA private PEM ({len(pem)} bytes >= {max_len})."
         )
-    target.write_bytes(pem)
+    _write_secret_bytes(target, pem)
     return target
 
 
 def load_private_key(
     source: Union[str, Path, StarbodyKeypair, HybridKeypair, Any],
     alg: Optional[str] = None,
+    *,
+    passphrase: Optional[Union[str, bytes]] = None,
 ) -> Union[StarbodyKeypair, HybridKeypair]:
-    """Loads a 32-byte seed-only ML-DSA or Ed25519 private key from file/object."""
+    """Loads a 32-byte seed-only ML-DSA or Ed25519 private key from file/object (encrypted or plaintext PEM)."""
     if isinstance(source, (StarbodyKeypair, HybridKeypair)):
         return source
     if not isinstance(source, (str, Path)):
         return _native_priv_to_keypair(source)
 
+    pwd_bytes = _normalize_passphrase(passphrase)
     p = Path(source)
     raw = p.read_bytes()
     if len(raw) == 32:
@@ -517,15 +604,25 @@ def load_private_key(
     if b"-----BEGIN" in raw:
         from cryptography.hazmat.primitives import serialization
 
+        is_encrypted = b"ENCRYPTED PRIVATE KEY" in raw
         try:
-            loaded = serialization.load_pem_private_key(raw, password=None)
+            loaded = serialization.load_pem_private_key(raw, password=pwd_bytes)
+        except TypeError as exc:
+            raise StarbodyCryptoBackendError(f"Passphrase required or invalid for encrypted private key '{p}': {exc}") from exc
+        except ValueError as exc:
+            if is_encrypted:
+                raise StarbodyCryptoBackendError(f"Invalid passphrase or corrupt encrypted private key '{p}': {exc}") from exc
+            raise StarbodyCryptoBackendError(
+                f"Unable to load private key PEM '{p}' in current crypto runtime: {exc}"
+            ) from exc
         except Exception as exc:
-            # OpenSSL without ML-DSA raises UnsupportedAlgorithm / ValueError on ML-DSA PKCS8 PEM
+            # OpenSSL without ML-DSA raises UnsupportedAlgorithm on ML-DSA PKCS8 PEM
             raise StarbodyCryptoBackendError(
                 f"Unable to load private key PEM '{p}' in current crypto runtime: {exc}"
             ) from exc
         kp = _native_priv_to_keypair(loaded)
-        if kp.alg.startswith("ml-dsa") and len(raw) >= 256:
+        max_len = _MAX_MLDSA_ENC_PEM_BYTES if is_encrypted else _MAX_MLDSA_PLAIN_PEM_BYTES
+        if kp.alg.startswith("ml-dsa") and len(raw) >= max_len:
             raise StarbodyIntegrityError("Non-seed expanded ML-DSA PEM rejected; use 32-byte seed-only format.")
         if alg is not None and normalize_alg_name(alg) != kp.alg:
             raise StarbodyPolicyError(f"Expected private key alg '{alg}', loaded '{kp.alg}'.")
@@ -780,6 +877,7 @@ def sign_payload(
         raise StarbodyPolicyError("sign_payload expects a single algorithm key (use hybrid keys per algorithm).")
     if alg is not None and normalize_alg_name(alg) != kp.alg:
         raise StarbodyPolicyError(f"Key alg mismatch: expected {alg}, got {kp.alg}.")
+    ctx = _validate_context(ctx, alg=kp.alg)
 
     if kp.alg == "ed25519":
         sig = kp.native_priv.sign(ctx + b"\x00" + msg)
@@ -832,6 +930,7 @@ def verify_payload(
 
     if alg is not None and lk.alg != normalize_alg_name(alg):
         raise StarbodySignatureError(f"Algorithm mismatch: expected {alg}, key is {lk.alg}.")
+    ctx = _validate_context(ctx, alg=lk.alg)
 
     if expected_key_id is not None and not hmac.compare_digest(str(expected_key_id), lk.key_id):
         raise StarbodySignatureError(
@@ -922,11 +1021,16 @@ class TrustedKeyEntry:
     revoked_at: Optional[str] = None
     revoked_reason: Optional[str] = None
     notes: str = ""
+    fingerprint_sha384: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
+        fp = self.fingerprint_sha384
+        if not fp and self.public_key_b64:
+            fp = compute_key_fingerprint(self.alg, base64.b64decode(self.public_key_b64, validate=True))
         return {
             "alg": self.alg,
             "key_id": self.key_id,
+            "fingerprint_sha384": fp,
             "public_key_b64": self.public_key_b64,
             "issuer": self.issuer,
             "status": self.status,
@@ -937,11 +1041,52 @@ class TrustedKeyEntry:
         }
 
 
+def _verify_trust_store_root_signature(
+    core_dict: Mapping[str, Any],
+    root_sig: Any,
+    root_public_key: Any,
+) -> None:
+    if not isinstance(root_sig, Mapping):
+        raise StarbodySignatureError("Signed trust store required (`root_public_key` supplied), but `root_signature` is absent.")
+    alg_raw = str(root_sig.get("alg", ""))
+    try:
+        alg = normalize_alg_name(alg_raw)
+    except ValueError as exc:
+        raise StarbodyPolicyError(f"Unsupported trust-store root signature algorithm '{alg_raw}'.") from exc
+    if alg not in TRUST_STORE_CONTEXTS:
+        raise StarbodyPolicyError(f"Invalid trust-store root signature algorithm '{alg}'.")
+
+    expected_ctx = TRUST_STORE_CONTEXTS[alg]
+    if str(root_sig.get("context", "")) != expected_ctx.decode("ascii"):
+        raise StarbodyPolicyError(
+            f"Trust store root_signature context mismatch: expected '{expected_ctx.decode('ascii')}', got '{root_sig.get('context')}'."
+        )
+    core_bytes = strict_json_bytes(core_dict)
+    actual_sha384 = compute_digests(core_bytes)["sha384"]
+    if not hmac.compare_digest(actual_sha384, str(root_sig.get("store_sha384", ""))):
+        raise StarbodySignatureError("Trust store root_signature SHA-384 digest mismatch.")
+
+    expected_kid = str(root_sig.get("key_id", ""))
+    try:
+        sig_bytes = base64.b64decode(str(root_sig.get("signature_b64", "")), validate=True)
+    except Exception as exc:
+        raise StarbodySignatureError(f"Malformed base64 root_signature in trust store: {exc}") from exc
+
+    verify_payload(
+        core_bytes,
+        sig_bytes,
+        root_public_key,
+        context=expected_ctx,
+        alg=alg,
+        expected_key_id=expected_kid or None,
+    )
+
+
 class StarbodyTrustStore:
     """
     Fail-closed local trust store mapping pinned publisher keys (`alg`, `key_id`)
     to explicit `issuer` identities and `active` / `revoked` lifecycle status.
-    Rejects unpinned keys and revoked keys rather than trusting keys shipped in artifacts.
+    Supports optional offline root-key signatures over the canonical trust-store body.
     """
 
     FORMAT = "starbody.trust_store.v1"
@@ -955,12 +1100,21 @@ class StarbodyTrustStore:
         return len(self._entries)
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "StarbodyTrustStore":
+    def from_dict(
+        cls,
+        data: Mapping[str, Any],
+        *,
+        root_public_key: Any = None,
+    ) -> "StarbodyTrustStore":
         if not isinstance(data, Mapping) or data.get("format") != cls.FORMAT:
             raise StarbodyPolicyError(f"Unsupported trust store format: expected '{cls.FORMAT}'.")
         raw_keys = data.get("keys")
         if not isinstance(raw_keys, list):
             raise StarbodyIntegrityError("Malformed trust store: `keys` must be a list.")
+
+        if root_public_key is not None:
+            core_dict = {"format": data.get("format"), "keys": raw_keys}
+            _verify_trust_store_root_signature(core_dict, data.get("root_signature"), root_public_key)
 
         entries: List[TrustedKeyEntry] = []
         for row in raw_keys:
@@ -980,11 +1134,17 @@ class StarbodyTrustStore:
                 raw_pub = base64.b64decode(pub_b64, validate=True)
             except Exception as exc:
                 raise StarbodyIntegrityError(f"Malformed base64 public key in trust store: {exc}") from exc
-            computed_kid = compute_key_id(alg, raw_pub)
+            computed_fp = compute_key_fingerprint(alg, raw_pub)
+            computed_kid = computed_fp[:16]
             recorded_kid = str(row.get("key_id", ""))
             if not hmac.compare_digest(computed_kid, recorded_kid):
                 raise StarbodyIntegrityError(
                     f"Trust store tamper detected for {alg}: recorded key_id '{recorded_kid}' != computed '{computed_kid}'."
+                )
+            recorded_fp = row.get("fingerprint_sha384")
+            if recorded_fp is not None and str(recorded_fp) and not hmac.compare_digest(computed_fp, str(recorded_fp)):
+                raise StarbodyIntegrityError(
+                    f"Trust store tamper detected for {alg}: fingerprint_sha384 mismatch."
                 )
             entries.append(
                 TrustedKeyEntry(
@@ -997,17 +1157,23 @@ class StarbodyTrustStore:
                     revoked_at=str(row["revoked_at"]) if row.get("revoked_at") is not None else None,
                     revoked_reason=str(row["revoked_reason"]) if row.get("revoked_reason") is not None else None,
                     notes=str(row.get("notes") or ""),
+                    fingerprint_sha384=computed_fp,
                 )
             )
         return cls(entries)
 
     @classmethod
-    def load(cls, path: Union[str, Path]) -> "StarbodyTrustStore":
+    def load(
+        cls,
+        path: Union[str, Path],
+        *,
+        root_public_key: Any = None,
+    ) -> "StarbodyTrustStore":
         p = Path(path)
         if not p.exists():
             raise StarbodyIntegrityError(f"Trust store file not found: {p}")
         data = strict_json_loads(p.read_bytes())
-        return cls.from_dict(data)
+        return cls.from_dict(data, root_public_key=root_public_key)
 
     def to_dict(self) -> Dict[str, Any]:
         ordered = [self._entries[k].to_dict() for k in sorted(self._entries.keys())]
@@ -1017,7 +1183,45 @@ class StarbodyTrustStore:
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(f"{target.name}.tmp")
-        payload = json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
+        payload = json.dumps(self.to_dict(), indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+        return target
+
+    def save_signed(
+        self,
+        path: Union[str, Path],
+        root_signing_key: Any,
+        *,
+        alg: Optional[str] = None,
+        passphrase: Optional[Union[str, bytes]] = None,
+    ) -> Path:
+        """Saves `trust_store` atomically with a detached root signature over `{format, keys}`."""
+        kp = load_private_key(root_signing_key, alg=alg, passphrase=passphrase)
+        if not isinstance(kp, StarbodyKeypair) or kp.alg not in TRUST_STORE_CONTEXTS:
+            raise StarbodyPolicyError("Trust store root signing requires a single StarbodyKeypair.")
+        core_dict = self.to_dict()
+        core_bytes = strict_json_bytes(core_dict)
+        ctx = TRUST_STORE_CONTEXTS[kp.alg]
+        signed = sign_payload(core_bytes, kp, context=ctx, alg=kp.alg)
+        envelope = {
+            **core_dict,
+            "root_signature": {
+                "alg": kp.alg,
+                "key_id": signed["key_id"],
+                "fingerprint_sha384": kp.fingerprint_sha384,
+                "context": ctx.decode("ascii"),
+                "store_sha384": compute_digests(core_bytes)["sha384"],
+                "signature_b64": base64.b64encode(signed["signature"]).decode("ascii"),
+            },
+        }
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f"{target.name}.tmp")
+        payload = json.dumps(envelope, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False) + "\n"
         with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(payload)
             handle.flush()
@@ -1036,14 +1240,21 @@ class StarbodyTrustStore:
         added: List[TrustedKeyEntry] = []
         now_iso = _utc_now_iso()
         for lk in pub_items:
+            pub_b64 = base64.b64encode(lk.raw_bytes).decode("ascii")
+            existing = self._entries.get((lk.alg, lk.key_id))
+            if existing is not None and not hmac.compare_digest(existing.public_key_b64, pub_b64):
+                raise StarbodyIntegrityError(
+                    f"Key ID collision detected for {lk.alg}:{lk.key_id}; refusing overwrite."
+                )
             entry = TrustedKeyEntry(
                 alg=lk.alg,
                 key_id=lk.key_id,
-                public_key_b64=base64.b64encode(lk.raw_bytes).decode("ascii"),
+                public_key_b64=pub_b64,
                 issuer=clean_issuer,
                 status="active",
                 added_at=now_iso,
                 notes=str(notes),
+                fingerprint_sha384=lk.fingerprint_sha384,
             )
             self._entries[(lk.alg, lk.key_id)] = entry
             added.append(entry)
@@ -1079,6 +1290,7 @@ class StarbodyTrustStore:
                 revoked_at=now_iso,
                 revoked_reason=clean_reason,
                 notes=old.notes,
+                fingerprint_sha384=old.fingerprint_sha384,
             )
             self._entries[k] = rev
             updated.append(rev)
@@ -1125,12 +1337,20 @@ class StarbodyTrustStore:
         return out
 
 
-def load_trust_store(source: Union[StarbodyTrustStore, str, Path, Mapping[str, Any]]) -> StarbodyTrustStore:
-    """Loads a `StarbodyTrustStore` from an instance, JSON file path, or mapping."""
+def load_trust_store(
+    source: Union[StarbodyTrustStore, str, Path, Mapping[str, Any]],
+    *,
+    root_public_key: Any = None,
+) -> StarbodyTrustStore:
+    """Loads a `StarbodyTrustStore` from an instance, JSON file path, or mapping (optionally root-signed)."""
     if isinstance(source, StarbodyTrustStore):
+        if root_public_key is not None:
+            raise StarbodyPolicyError(
+                "Pass trust store file/dict rather than an in-memory StarbodyTrustStore when `root_public_key` is required."
+            )
         return source
     if isinstance(source, (str, Path)):
-        return StarbodyTrustStore.load(source)
+        return StarbodyTrustStore.load(source, root_public_key=root_public_key)
     if isinstance(source, Mapping):
-        return StarbodyTrustStore.from_dict(source)
+        return StarbodyTrustStore.from_dict(source, root_public_key=root_public_key)
     raise TypeError(f"Unsupported trust_store source: {type(source).__name__}")

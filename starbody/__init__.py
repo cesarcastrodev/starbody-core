@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.3.0"
+__version__ = "5.4.0"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -144,6 +144,37 @@ from starbody.interventions import (
     LoRAAlphaKnob,
     QuantizationStepKnob,
 )
+from starbody.attestation import (
+    DEFAULT_ATTESTATION_CONTEXT,
+    HumanAttestationBuilder,
+    VALID_ATTESTATION_MEANINGS,
+    is_valid_human_identity,
+)
+from starbody.replay import (
+    MonotonicSequenceGuard,
+)
+from starbody.distill import (
+    DEFAULT_TIER3_LAMBDA_PERP,
+    PEFT_INT8_SCHEME,
+    PEFT_SCALE_PREFIX,
+    PEFT_TENSOR_PREFIX,
+    Tier3DistillConfig,
+    compose_factorized_lora_deltas,
+    dequantize_factor_int8,
+    factorized_svd_truncate,
+    quantize_factor_int8,
+    unwrap_peft_lora,
+    wrap_peft_lora,
+)
+from starbody.manifold_guards import (
+    apply_angle_norm_so_k,
+    compute_cotangent_quorum_scores,
+    extract_action_slot_cotangent,
+    measure_phasic_contrast,
+    project_generator_onto_basis,
+    project_subspace_orthogonal_complement,
+    score_discriminative_layers,
+)
 from starbody.registry import (
     StarbodyRegistry,
     diff_cartridges,
@@ -152,6 +183,36 @@ from starbody.registry import (
 from starbody.serve import (
     StarbodyServingRuntime,
     create_serving_app,
+)
+from starbody.domains import (
+    DOMAIN_PROFILES,
+    DomainComplianceReport,
+    DomainProfile,
+    FleetQuorumDecision,
+    HealthcarePCCPGate,
+    LogisticsQuorumFleetGuard,
+    PART11_SIGN_CONTEXT,
+    PCCPDecision,
+    PCCPModificationProtocol,
+    Part11AuditRecordBuilder,
+    PolypharmacologyConflictAuditor,
+    RoboticsActionDecision,
+    RoboticsActionEnvelopeGuard,
+    RoboticsSafetyEnvelope,
+    SpaceAutonomyWatchdog,
+    SpaceUplinkAudit,
+    SpaceUplinkVerifier,
+    VALID_PART11_MEANINGS,
+    audit_domain_cartridge,
+    compile_domain_cartridge,
+    get_domain_profile,
+    list_domain_profiles,
+    load_entrypoint_domain_profiles,
+    register_domain_profile,
+    run_domain_simulation,
+    unregister_domain_profile,
+    validate_dispatch_command_envelope,
+    verify_robotics_ota_patch,
 )
 
 try:
@@ -277,4 +338,55 @@ __all__ = [
     "CudaGraphSelectiveHookRunner",
     "attach_autopilot_calibration",
     "clamp_skew_spectral_angle",
+    "apply_angle_norm_so_k",
+    "compute_cotangent_quorum_scores",
+    "measure_phasic_contrast",
+    "project_generator_onto_basis",
+    "project_subspace_orthogonal_complement",
+    "score_discriminative_layers",
+    "DEFAULT_ATTESTATION_CONTEXT",
+    "HumanAttestationBuilder",
+    "VALID_ATTESTATION_MEANINGS",
+    "is_valid_human_identity",
+    "MonotonicSequenceGuard",
+    "DEFAULT_TIER3_LAMBDA_PERP",
+    "PEFT_INT8_SCHEME",
+    "PEFT_SCALE_PREFIX",
+    "PEFT_TENSOR_PREFIX",
+    "Tier3DistillConfig",
+    "compose_factorized_lora_deltas",
+    "dequantize_factor_int8",
+    "factorized_svd_truncate",
+    "quantize_factor_int8",
+    "unwrap_peft_lora",
+    "wrap_peft_lora",
+    "DOMAIN_PROFILES",
+    "DomainComplianceReport",
+    "DomainProfile",
+    "FleetQuorumDecision",
+    "HealthcarePCCPGate",
+    "LogisticsQuorumFleetGuard",
+    "PART11_SIGN_CONTEXT",
+    "PCCPDecision",
+    "PCCPModificationProtocol",
+    "Part11AuditRecordBuilder",
+    "PolypharmacologyConflictAuditor",
+    "RoboticsActionDecision",
+    "RoboticsActionEnvelopeGuard",
+    "RoboticsSafetyEnvelope",
+    "SpaceAutonomyWatchdog",
+    "SpaceUplinkAudit",
+    "SpaceUplinkVerifier",
+    "VALID_PART11_MEANINGS",
+    "audit_domain_cartridge",
+    "compile_domain_cartridge",
+    "extract_action_slot_cotangent",
+    "get_domain_profile",
+    "list_domain_profiles",
+    "load_entrypoint_domain_profiles",
+    "register_domain_profile",
+    "run_domain_simulation",
+    "unregister_domain_profile",
+    "validate_dispatch_command_envelope",
+    "verify_robotics_ota_patch",
 ]

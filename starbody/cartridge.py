@@ -46,7 +46,9 @@ from starbody.crypto import (
     StarbodyPolicyError,
     StarbodySignatureError,
     StarbodyTrustStore,
+    _write_secret_bytes,
     compute_digests,
+    compute_key_fingerprint,
     derive_public_key,
     generate_hybrid_keypair,
     generate_keypair,
@@ -69,6 +71,10 @@ from starbody.ledger import read_head_summary
 
 logger = logging.getLogger("starbody.cartridge")
 _FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+MAX_RECEIPT_BYTES = 16 * 1024 * 1024
+MAX_SIG_BYTES = 64 * 1024
+DEFAULT_MAX_TENSORS_BYTES = 512 * 1024 * 1024
 
 _STALE_MANIFEST_KEYS = frozenset({
     "integrity",
@@ -103,6 +109,7 @@ class VerifiedCartridge:
     signing_profile: str = "legacy-v1"
     verified_algorithms: List[str] = field(default_factory=list)
     signer_key_ids: Dict[str, str] = field(default_factory=dict)
+    signer_key_fingerprints: Dict[str, str] = field(default_factory=dict)
     verified_issuers: Dict[str, str] = field(default_factory=dict)
     trust_store_used: bool = False
     zero_pickle: bool = True
@@ -125,6 +132,7 @@ class VerifiedCartridge:
             "signature_valid": self.signature_valid,
             "verified_algorithms": list(self.verified_algorithms),
             "signer_key_ids": dict(self.signer_key_ids),
+            "signer_key_fingerprints": dict(self.signer_key_fingerprints),
             "verified_issuers": dict(self.verified_issuers),
             "trust_store_used": self.trust_store_used,
             "manifest_sha384": self.manifest_sha384,
@@ -219,7 +227,7 @@ def generate_ed25519_keypair(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     )
-    priv_p.write_bytes(priv_pem)
+    priv_p.write_bytes if False else _write_secret_bytes(priv_p, priv_pem)
     pub_p.write_bytes(pub_pem)
     return priv_p, pub_p
 
@@ -422,6 +430,13 @@ def _expand_signing_keys_for_v2(
     return signers, expected_ids
 
 
+def _is_geometry_tensor_key(key: str) -> bool:
+    """Returns True for manifold geometry tensors whose invariants require float32+ precision."""
+    if key in ("u_parallel", "a_skew", "baseline_mean"):
+        return True
+    return key.startswith("layer_") and key.endswith((".u_parallel", ".a_skew", ".baseline_mean"))
+
+
 def compile_cartridge(
     output_path: Union[str, Path],
     manifest_dict: Dict[str, Any],
@@ -430,6 +445,7 @@ def compile_cartridge(
     signing_key: Any = None,
     ledger_path: Optional[Union[str, Path]] = None,
     signing_profile: Optional[str] = None,
+    preserve_dtypes: bool = False,
 ) -> Path:
     """
     Compiles a deterministic `.starbody` cartridge archive using `safetensors` (zero pickle).
@@ -438,6 +454,8 @@ def compile_cartridge(
     `signatures/<alg>_<key_id>.sig` detached over raw UTF-8 `manifest.json` bytes, SHA-384 + SHA-256).
     Explicitly passing `format_version == "starbody.v1"` without `signing_profile` and without PQC keys
     preserves legacy v1 compilation for existing v1 compatibility tests.
+    When `preserve_dtypes=True`, non-geometry payload tensors retain their native safetensors dtype
+    (e.g. `float16`, `bfloat16`, `int8`) while manifold geometry tensors remain `float32`.
     """
     out_file = Path(output_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -447,7 +465,10 @@ def compile_cartridge(
         t = tensors_dict[key]
         if not isinstance(t, torch.Tensor):
             raise TypeError(f"Expected Tensor for key '{key}', got {type(t).__name__}")
-        clean_tensors[key] = t.detach().cpu().contiguous().to(torch.float32)
+        t_clean = t.detach().cpu().contiguous()
+        if not preserve_dtypes or _is_geometry_tensor_key(key):
+            t_clean = t_clean.to(torch.float32)
+        clean_tensors[key] = t_clean
 
     tensors_bytes = safetensors_save(clean_tensors)
     lp = Path(ledger_path) if ledger_path is not None else None
@@ -642,26 +663,48 @@ def _resolve_verifier_for_alg(public_key: Any, alg: str) -> Any:
     return loaded
 
 
+def _read_bounded_zip_member(zf: zipfile.ZipFile, name: str, max_bytes: int) -> bytes:
+    """Reads a ZIP member with strict upper bounds on both header and decompressed stream size."""
+    info = zf.getinfo(name)
+    limit = int(max_bytes)
+    if limit <= 0:
+        raise ValueError(f"max_bytes must be positive, got {limit}")
+    if info.file_size > limit:
+        raise StarbodyIntegrityError(
+            f"ZIP member '{name}' declared size {info.file_size} exceeds limit {limit} bytes (zip bomb blocked)."
+        )
+    with zf.open(info, "r") as handle:
+        data = handle.read(limit + 1)
+    if len(data) > limit:
+        raise StarbodyIntegrityError(
+            f"ZIP member '{name}' decompressed size exceeds limit {limit} bytes (zip bomb blocked)."
+        )
+    return data
+
+
 def verify_cartridge(
     cartridge_path: Union[str, Path],
     public_key: Any = None,
     require_signature: bool = False,
     policy: Optional[str] = None,
     trust_store: Any = None,
+    trust_store_root_key: Any = None,
+    max_tensors_bytes: int = DEFAULT_MAX_TENSORS_BYTES,
 ) -> VerifiedCartridge:
     """
-    Verifies a `.starbody` v2.0.0 or legacy v1.x cartridge fail-closed:
-      1. Blocks duplicate ZIP members, path traversal, and non-allowlisted entries.
-      2. Parses `manifest.json` & `receipt.json` strictly (`NaN`/`Infinity` rejected).
-      3. For v2.0.0: verifies SHA-384 + SHA-256 digests, enforces `signing_policy` & optional `policy`,
-         and verifies detached ML-DSA-87 / ML-DSA-65 / Ed25519 signatures over raw UTF-8 `manifest.json` bytes
-         against an explicit `public_key` or pinned `trust_store` (rejecting unpinned or revoked keys).
-      4. For legacy `starbody.v1`: verifies SHA-256 digests and optional `signature.ed25519` (rejected if v2 `policy` requested).
-      5. Loads safetensors weights & asserts float64 orthogonality (<1e-5) and skew-symmetry (<1e-6).
+    Verifies a `.starbody` v2.0.0 or legacy v1.x cartridge fail-closed (verify-before-decompress):
+      1. Blocks duplicate ZIP members, path traversal, non-allowlisted entries, and oversized members.
+      2. Reads and parses `manifest.json` strictly (`NaN`/`Infinity` rejected) without decompressing tensors.
+      3. Verifies detached ML-DSA-87 / ML-DSA-65 / Ed25519 signatures and exact signing_policy over raw
+         UTF-8 `manifest.json` bytes against `public_key` or `trust_store` BEFORE decompressing `tensors.safetensors`.
+      4. Decompresses `receipt.json` & `tensors.safetensors` under explicit size bounds, checks SHA-384 + SHA-256 digests,
+         loads safetensors weights, and asserts float64 orthogonality (<1e-5) and skew-symmetry (<1e-6).
     """
     if public_key is not None and trust_store is not None:
         raise StarbodyPolicyError("Provide either `public_key` or `trust_store`, not both.")
-    ts: Optional[StarbodyTrustStore] = load_trust_store(trust_store) if trust_store is not None else None
+    ts: Optional[StarbodyTrustStore] = (
+        load_trust_store(trust_store, root_public_key=trust_store_root_key) if trust_store is not None else None
+    )
     effective_require_sig = bool(require_signature or ts is not None)
 
     path = Path(cartridge_path)
@@ -684,127 +727,298 @@ def verify_cartridge(
             for req in ("manifest.json", "receipt.json", "tensors.safetensors"):
                 if req not in names:
                     raise StarbodyIntegrityError(f"Cartridge missing required member '{req}'")
-            manifest_bytes = zf.read("manifest.json")
-            receipt_bytes = zf.read("receipt.json")
-            tensors_bytes = zf.read("tensors.safetensors")
-            sigs_json_bytes = zf.read("signatures.json") if "signatures.json" in names else None
-            legacy_sig_bytes = zf.read("signature.ed25519") if "signature.ed25519" in names else None
-            zip_sig_files = {n: zf.read(n) for n in names if n.startswith("signatures/") and n.endswith(".sig")}
+
+            # Verify-before-decompress: read only bounded manifest & signature metadata first.
+            manifest_bytes = _read_bounded_zip_member(zf, "manifest.json", MAX_MANIFEST_BYTES)
+            manifest = strict_json_loads(manifest_bytes)
+            if not isinstance(manifest, dict):
+                raise StarbodyIntegrityError("Cartridge manifest.json must be a JSON object.")
+            manifest_dig = compute_digests(manifest_bytes)
+
+            sigs_json_bytes = (
+                _read_bounded_zip_member(zf, "signatures.json", MAX_SIG_BYTES) if "signatures.json" in names else None
+            )
+            legacy_sig_bytes = (
+                _read_bounded_zip_member(zf, "signature.ed25519", MAX_SIG_BYTES)
+                if "signature.ed25519" in names
+                else None
+            )
+            zip_sig_files = {
+                n: _read_bounded_zip_member(zf, n, MAX_SIG_BYTES)
+                for n in sorted(names)
+                if n.startswith("signatures/") and n.endswith(".sig")
+            }
+
+            fmt_ver = str(manifest.get("format_version", "starbody.v1"))
+            is_v2 = fmt_ver.startswith("2.") or ("integrity" in manifest and "signing_policy" in manifest)
+
+            if not is_v2:
+                if policy is not None and policy not in ("legacy-v1", "v1"):
+                    raise StarbodyPolicyError(
+                        f"Cartridge uses legacy format '{fmt_ver}', rejected under strict policy '{policy}'."
+                    )
+                if sigs_json_bytes is not None or zip_sig_files:
+                    raise StarbodyPolicyError("Legacy v1 cartridge must not contain v2 `signatures.json` entries.")
+
+                sig_present = legacy_sig_bytes is not None and bool(manifest.get("signature_present", False))
+                sig_valid: Optional[bool] = None
+                verified_algs: List[str] = []
+                signer_key_ids: Dict[str, str] = {}
+                signer_key_fingerprints: Dict[str, str] = {}
+                verified_issuers: Dict[str, str] = {}
+                if effective_require_sig and public_key is None and ts is None:
+                    raise StarbodySignatureError(
+                        "Signature verification was required but no pinned public key or trust store was supplied."
+                    )
+                if effective_require_sig and not sig_present:
+                    raise StarbodySignatureError("Cartridge signature required, but `signature.ed25519` is absent.")
+                if sig_present and ts is not None and legacy_sig_bytes is not None:
+                    msg_v1 = manifest_dig["sha256"].encode("utf-8")
+                    for lk, ts_entry in ts.revoked_keys_for_alg("ed25519"):
+                        if _verify_signature_bytes_v1(msg_v1, legacy_sig_bytes, lk):
+                            raise StarbodyKeyRevokedError(
+                                f"Legacy v1 Ed25519 signer '{lk.key_id}' (issuer='{ts_entry.issuer}') was revoked: "
+                                f"{ts_entry.revoked_reason or 'revoked'}."
+                            )
+                    for lk, ts_entry in ts.active_keys_for_alg("ed25519"):
+                        if _verify_signature_bytes_v1(msg_v1, legacy_sig_bytes, lk):
+                            sig_valid = True
+                            verified_algs = ["ed25519"]
+                            signer_key_ids = {"ed25519": lk.key_id}
+                            signer_key_fingerprints = {"ed25519": lk.fingerprint_sha384}
+                            verified_issuers = {"ed25519": ts_entry.issuer}
+                            break
+                    if sig_valid is not True:
+                        raise StarbodySignatureError(
+                            "Legacy v1 Ed25519 signature did not match any active pinned key in trust store."
+                        )
+                elif sig_present and public_key is not None and legacy_sig_bytes is not None:
+                    sig_valid = _verify_signature_bytes_v1(
+                        manifest_dig["sha256"].encode("utf-8"), legacy_sig_bytes, public_key
+                    )
+                    if not sig_valid:
+                        raise StarbodySignatureError("Ed25519 signature verification failed on cartridge manifest.")
+                    verified_algs = ["ed25519"]
+
+                # Signatures (or explicit unsigned check) passed -> now decompress receipt & tensors under bounds.
+                receipt_bytes = _read_bounded_zip_member(zf, "receipt.json", MAX_RECEIPT_BYTES)
+                receipt = strict_json_loads(receipt_bytes)
+                if not isinstance(receipt, dict):
+                    raise StarbodyIntegrityError("Cartridge receipt.json must be a JSON object.")
+                tensors_bytes = _read_bounded_zip_member(zf, "tensors.safetensors", int(max_tensors_bytes))
+                tensors_dig = compute_digests(tensors_bytes)
+                receipt_dig = compute_digests(receipt_bytes)
+
+                expected_tensors_sha = str(manifest.get("tensors_sha256", ""))
+                expected_receipt_sha = str(manifest.get("receipt_sha256", ""))
+                if not hmac.compare_digest(tensors_dig["sha256"], expected_tensors_sha):
+                    raise StarbodyIntegrityError(
+                        f"SHA-256 mismatch on tensors.safetensors: expected {expected_tensors_sha}, got {tensors_dig['sha256']}"
+                    )
+                if not hmac.compare_digest(receipt_dig["sha256"], expected_receipt_sha):
+                    raise StarbodyIntegrityError(
+                        f"SHA-256 mismatch on receipt.json: expected {expected_receipt_sha}, got {receipt_dig['sha256']}"
+                    )
+
+                try:
+                    tensors = safetensors_load(tensors_bytes)
+                except Exception as exc:
+                    raise StarbodyIntegrityError(f"Failed safetensors load: {exc}") from exc
+                _validate_tensor_geometry(tensors)
+
+                return VerifiedCartridge(
+                    manifest=manifest,
+                    receipt=receipt,
+                    tensors=tensors,
+                    tensors_sha256=tensors_dig["sha256"],
+                    receipt_sha256=receipt_dig["sha256"],
+                    manifest_sha256=manifest_dig["sha256"],
+                    signature_present=sig_present,
+                    signature_valid=sig_valid,
+                    ledger_head_sha256=str(manifest.get("ledger_head_sha256", "")),
+                    format_version=fmt_ver,
+                    tensors_sha384=tensors_dig["sha384"],
+                    receipt_sha384=receipt_dig["sha384"],
+                    manifest_sha384=manifest_dig["sha384"],
+                    ledger_head_sha384="",
+                    ledger_entry_index=0,
+                    signing_profile="legacy-v1",
+                    verified_algorithms=verified_algs,
+                    signer_key_ids=signer_key_ids,
+                    signer_key_fingerprints=signer_key_fingerprints,
+                    verified_issuers=verified_issuers,
+                    trust_store_used=(ts is not None),
+                )
+
+            # ---------------- v2.0.0 Fail-Closed Crypto-Agile Path (Verify BEFORE Tensor Decompression) ----------------
+            if legacy_sig_bytes is not None:
+                raise StarbodyPolicyError("Legacy `signature.ed25519` member is forbidden inside v2.0.0 cartridge.")
+            if fmt_ver != "2.0.0":
+                raise StarbodyPolicyError(f"Unsupported v2 cartridge format_version '{fmt_ver}'.")
+
+            integrity = manifest.get("integrity")
+            signing_policy = manifest.get("signing_policy")
+            if not isinstance(integrity, Mapping) or not isinstance(signing_policy, Mapping):
+                raise StarbodyPolicyError("v2.0.0 cartridge manifest missing `integrity` or `signing_policy` object.")
+
+            t_dig_exp = integrity.get("tensors_digests")
+            r_dig_exp = integrity.get("receipt_digests")
+            if not isinstance(t_dig_exp, Mapping) or not isinstance(r_dig_exp, Mapping):
+                raise StarbodyIntegrityError("v2.0.0 cartridge missing `tensors_digests` or `receipt_digests`.")
+
+            profile = str(signing_policy.get("profile", ""))
+            manifest_ctx_str = signing_policy.get("context")
+            required_algs = signing_policy.get("required_algs")
+            expected_key_ids = signing_policy.get("expected_key_ids")
+            if not isinstance(required_algs, list) or not isinstance(expected_key_ids, Mapping):
+                raise StarbodyPolicyError("Malformed `signing_policy` in v2.0.0 manifest.")
+
+            if profile == "unsigned":
+                if required_algs or expected_key_ids or manifest_ctx_str is not None:
+                    raise StarbodyPolicyError(
+                        "Unsigned v2.0.0 policy must have empty required_algs/expected_key_ids and null context."
+                    )
+            elif profile == "custom-callable":
+                if required_algs != ["custom"] or manifest_ctx_str != "starbody.cartridge.v2.custom-callable":
+                    raise StarbodyPolicyError("Tampered `custom-callable` signing_policy in manifest.")
+            else:
+                if profile not in SIGNING_PROFILES:
+                    raise StarbodyPolicyError(f"Unknown v2.0.0 signing_policy.profile '{profile}'.")
+                canon = SIGNING_PROFILES[profile]
+                if required_algs != list(canon["required_algs"]):
+                    raise StarbodyPolicyError(
+                        f"Signing policy algorithm list tampered: profile '{profile}' requires {list(canon['required_algs'])}, got {required_algs}."
+                    )
+                if manifest_ctx_str != canon["context"].decode("ascii"):
+                    raise StarbodyPolicyError(
+                        f"Signing policy context tampered: expected '{canon['context'].decode('ascii')}', got '{manifest_ctx_str}'."
+                    )
+
+            if policy is not None and profile != policy:
+                raise StarbodyPolicyError(
+                    f"Cartridge signing profile '{profile}' rejected by required policy '{policy}'."
+                )
+
+            if sigs_json_bytes is None:
+                raise StarbodySignatureError("v2.0.0 cartridge missing required `signatures.json`.")
+            sigs_env = strict_json_loads(sigs_json_bytes)
+            if not isinstance(sigs_env, Mapping) or not isinstance(sigs_env.get("signatures"), list):
+                raise StarbodySignatureError("Malformed `signatures.json` envelope in v2.0.0 cartridge.")
+
+            if not hmac.compare_digest(manifest_dig["sha384"], str(sigs_env.get("manifest_sha384", ""))):
+                raise StarbodySignatureError(
+                    "signatures.json manifest_sha384 does not match raw manifest.json bytes."
+                )
+
+            sig_entries = sigs_env["signatures"]
+            sig_by_alg: Dict[str, Tuple[str, str, bytes]] = {}
+            referenced_files: set[str] = set()
+            for row in sig_entries:
+                if not isinstance(row, Mapping):
+                    raise StarbodySignatureError("Malformed entry inside `signatures.json`.")
+                alg_raw = str(row.get("alg", ""))
+                key_id = str(row.get("key_id", ""))
+                rel_file = str(row.get("file", ""))
+                if not alg_raw or not key_id or not rel_file:
+                    raise StarbodySignatureError("Signature metadata entry missing alg, key_id, or file.")
+                if alg_raw in sig_by_alg:
+                    raise StarbodySignatureError(f"Duplicate signature entry for algorithm '{alg_raw}'.")
+                expected_file = f"signatures/{alg_raw}_{key_id}.sig"
+                if rel_file != expected_file or rel_file not in zip_sig_files:
+                    raise StarbodySignatureError(
+                        f"Detached signature file mismatch or missing in archive: '{rel_file}'."
+                    )
+                referenced_files.add(rel_file)
+                sig_by_alg[alg_raw] = (key_id, rel_file, zip_sig_files[rel_file])
+
+            unreferenced = sorted(set(zip_sig_files.keys()) - referenced_files)
+            if unreferenced:
+                raise StarbodyIntegrityError(
+                    f"Unreferenced signature artifact(s) detected in cartridge: {unreferenced}"
+                )
+
+            req_set = {str(a) for a in required_algs}
+            if set(sig_by_alg.keys()) != req_set:
+                extra = sorted(set(sig_by_alg.keys()) - req_set)
+                missing = sorted(req_set - set(sig_by_alg.keys()))
+                if missing:
+                    raise StarbodyPolicyError(
+                        f"Cartridge missing required signature(s) {missing} under profile '{profile}'."
+                    )
+                raise StarbodyPolicyError(
+                    f"Unexpected extra signature algorithm(s) {extra} in signatures.json under profile '{profile}'."
+                )
+            if set(str(k) for k in expected_key_ids.keys()) != req_set:
+                raise StarbodyPolicyError("Manifest `expected_key_ids` keys do not match `required_algs`.")
+
+            for alg_s in [str(a) for a in required_algs]:
+                if not hmac.compare_digest(sig_by_alg[alg_s][0], str(expected_key_ids[alg_s])):
+                    raise StarbodySignatureError(
+                        f"Detached signature key_id '{sig_by_alg[alg_s][0]}' does not match manifest expected_key_ids['{alg_s}']='{expected_key_ids[alg_s]}'."
+                    )
+
+            sig_present = bool(required_algs) and len(sig_by_alg) == len(required_algs)
+            if effective_require_sig and public_key is None and ts is None:
+                raise StarbodySignatureError(
+                    "Signature verification was required but no pinned public key or trust store was supplied."
+                )
+            if effective_require_sig and (profile == "unsigned" or not sig_present):
+                raise StarbodySignatureError("Cartridge signature required, but bundle is unsigned.")
+
+            sig_valid = None
+            verified_algs = []
+            signer_key_ids = {k: str(v) for k, v in expected_key_ids.items()}
+            signer_key_fingerprints = {}
+            verified_issuers = {}
+
+            if sig_present and (public_key is not None or ts is not None):
+                ctx_bytes = str(manifest_ctx_str).encode("ascii")
+                for alg in required_algs:
+                    alg_s = str(alg)
+                    exp_kid, _, raw_sig = sig_by_alg[alg_s]
+                    if ts is not None:
+                        if alg_s == "custom":
+                            raise StarbodyPolicyError("Trust store cannot verify `custom-callable` signing profile.")
+                        verifier_key, ts_entry = ts.resolve_active_key(alg_s, exp_kid)
+                        lk_ver = verify_payload(
+                            manifest_bytes,
+                            raw_sig,
+                            verifier_key,
+                            context=ctx_bytes,
+                            alg=alg_s,
+                            expected_key_id=exp_kid,
+                        )
+                        verified_issuers[alg_s] = ts_entry.issuer
+                        signer_key_fingerprints[alg_s] = lk_ver.fingerprint_sha384
+                    else:
+                        verifier_key = _resolve_verifier_for_alg(public_key, alg_s)
+                        if alg_s == "custom":
+                            if not bool(verifier_key(manifest_bytes, raw_sig)):
+                                raise StarbodySignatureError("Custom signature verification failed on raw manifest.json.")
+                        else:
+                            lk_ver = verify_payload(
+                                manifest_bytes,
+                                raw_sig,
+                                verifier_key,
+                                context=ctx_bytes,
+                                alg=alg_s,
+                                expected_key_id=exp_kid,
+                            )
+                            signer_key_fingerprints[alg_s] = lk_ver.fingerprint_sha384
+                    verified_algs.append(alg_s)
+                sig_valid = True
+
+            # Signatures verified (or explicitly permitted unsigned) -> now decompress receipt & tensors under bounds.
+            receipt_bytes = _read_bounded_zip_member(zf, "receipt.json", MAX_RECEIPT_BYTES)
+            receipt = strict_json_loads(receipt_bytes)
+            if not isinstance(receipt, dict):
+                raise StarbodyIntegrityError("Cartridge receipt.json must be a JSON object.")
+            tensors_bytes = _read_bounded_zip_member(zf, "tensors.safetensors", int(max_tensors_bytes))
     except zipfile.BadZipFile as exc:
         raise StarbodyIntegrityError(f"Corrupt cartridge ZIP archive: {exc}") from exc
 
-    manifest = strict_json_loads(manifest_bytes)
-    receipt = strict_json_loads(receipt_bytes)
-    if not isinstance(manifest, dict) or not isinstance(receipt, dict):
-        raise StarbodyIntegrityError("Cartridge manifest.json and receipt.json must be JSON objects.")
-
     tensors_dig = compute_digests(tensors_bytes)
     receipt_dig = compute_digests(receipt_bytes)
-    manifest_dig = compute_digests(manifest_bytes)
-
-    fmt_ver = str(manifest.get("format_version", "starbody.v1"))
-    is_v2 = fmt_ver.startswith("2.") or ("integrity" in manifest and "signing_policy" in manifest)
-
-    if not is_v2:
-        # ---------------- Legacy v1.x verification path ----------------
-        if policy is not None and policy not in ("legacy-v1", "v1"):
-            raise StarbodyPolicyError(
-                f"Cartridge uses legacy format '{fmt_ver}', rejected under strict policy '{policy}'."
-            )
-        if sigs_json_bytes is not None or zip_sig_files:
-            raise StarbodyPolicyError("Legacy v1 cartridge must not contain v2 `signatures.json` entries.")
-
-        expected_tensors_sha = str(manifest.get("tensors_sha256", ""))
-        expected_receipt_sha = str(manifest.get("receipt_sha256", ""))
-        if not hmac.compare_digest(tensors_dig["sha256"], expected_tensors_sha):
-            raise StarbodyIntegrityError(
-                f"SHA-256 mismatch on tensors.safetensors: expected {expected_tensors_sha}, got {tensors_dig['sha256']}"
-            )
-        if not hmac.compare_digest(receipt_dig["sha256"], expected_receipt_sha):
-            raise StarbodyIntegrityError(
-                f"SHA-256 mismatch on receipt.json: expected {expected_receipt_sha}, got {receipt_dig['sha256']}"
-            )
-
-        sig_present = legacy_sig_bytes is not None and bool(manifest.get("signature_present", False))
-        sig_valid: Optional[bool] = None
-        verified_algs: List[str] = []
-        signer_key_ids: Dict[str, str] = {}
-        verified_issuers: Dict[str, str] = {}
-        if effective_require_sig and public_key is None and ts is None:
-            raise StarbodySignatureError(
-                "Signature verification was required but no pinned public key or trust store was supplied."
-            )
-        if effective_require_sig and not sig_present:
-            raise StarbodySignatureError("Cartridge signature required, but `signature.ed25519` is absent.")
-        if sig_present and ts is not None and legacy_sig_bytes is not None:
-            msg_v1 = manifest_dig["sha256"].encode("utf-8")
-            for lk, ts_entry in ts.revoked_keys_for_alg("ed25519"):
-                if _verify_signature_bytes_v1(msg_v1, legacy_sig_bytes, lk):
-                    raise StarbodyKeyRevokedError(
-                        f"Legacy v1 Ed25519 signer '{lk.key_id}' (issuer='{ts_entry.issuer}') was revoked: "
-                        f"{ts_entry.revoked_reason or 'revoked'}."
-                    )
-            for lk, ts_entry in ts.active_keys_for_alg("ed25519"):
-                if _verify_signature_bytes_v1(msg_v1, legacy_sig_bytes, lk):
-                    sig_valid = True
-                    verified_algs = ["ed25519"]
-                    signer_key_ids = {"ed25519": lk.key_id}
-                    verified_issuers = {"ed25519": ts_entry.issuer}
-                    break
-            if sig_valid is not True:
-                raise StarbodySignatureError(
-                    "Legacy v1 Ed25519 signature did not match any active pinned key in trust store."
-                )
-        elif sig_present and public_key is not None and legacy_sig_bytes is not None:
-            sig_valid = _verify_signature_bytes_v1(manifest_dig["sha256"].encode("utf-8"), legacy_sig_bytes, public_key)
-            if not sig_valid:
-                raise StarbodySignatureError("Ed25519 signature verification failed on cartridge manifest.")
-            verified_algs = ["ed25519"]
-
-        try:
-            tensors = safetensors_load(tensors_bytes)
-        except Exception as exc:
-            raise StarbodyIntegrityError(f"Failed safetensors load: {exc}") from exc
-        _validate_tensor_geometry(tensors)
-
-        return VerifiedCartridge(
-            manifest=manifest,
-            receipt=receipt,
-            tensors=tensors,
-            tensors_sha256=tensors_dig["sha256"],
-            receipt_sha256=receipt_dig["sha256"],
-            manifest_sha256=manifest_dig["sha256"],
-            signature_present=sig_present,
-            signature_valid=sig_valid,
-            ledger_head_sha256=str(manifest.get("ledger_head_sha256", "")),
-            format_version=fmt_ver,
-            tensors_sha384=tensors_dig["sha384"],
-            receipt_sha384=receipt_dig["sha384"],
-            manifest_sha384=manifest_dig["sha384"],
-            ledger_head_sha384="",
-            ledger_entry_index=0,
-            signing_profile="legacy-v1",
-            verified_algorithms=verified_algs,
-            signer_key_ids=signer_key_ids,
-            verified_issuers=verified_issuers,
-            trust_store_used=(ts is not None),
-        )
-
-    # ---------------- v2.0.0 Fail-Closed Crypto-Agile Path ----------------
-    if legacy_sig_bytes is not None:
-        raise StarbodyPolicyError("Legacy `signature.ed25519` member is forbidden inside v2.0.0 cartridge.")
-    if fmt_ver != "2.0.0":
-        raise StarbodyPolicyError(f"Unsupported v2 cartridge format_version '{fmt_ver}'.")
-
-    integrity = manifest.get("integrity")
-    signing_policy = manifest.get("signing_policy")
-    if not isinstance(integrity, Mapping) or not isinstance(signing_policy, Mapping):
-        raise StarbodyPolicyError("v2.0.0 cartridge manifest missing `integrity` or `signing_policy` object.")
-
-    t_dig_exp = integrity.get("tensors_digests")
-    r_dig_exp = integrity.get("receipt_digests")
-    if not isinstance(t_dig_exp, Mapping) or not isinstance(r_dig_exp, Mapping):
-        raise StarbodyIntegrityError("v2.0.0 cartridge missing `tensors_digests` or `receipt_digests`.")
 
     if not hmac.compare_digest(tensors_dig["sha384"], str(t_dig_exp.get("sha384", ""))):
         sha256_also = ""
@@ -831,136 +1045,6 @@ def verify_cartridge(
             f"SHA-256 mismatch on receipt.json: expected {r_dig_exp.get('sha256')}, got {receipt_dig['sha256']}"
         )
 
-    profile = str(signing_policy.get("profile", ""))
-    manifest_ctx_str = signing_policy.get("context")
-    required_algs = signing_policy.get("required_algs")
-    expected_key_ids = signing_policy.get("expected_key_ids")
-    if not isinstance(required_algs, list) or not isinstance(expected_key_ids, Mapping):
-        raise StarbodyPolicyError("Malformed `signing_policy` in v2.0.0 manifest.")
-
-    if profile == "unsigned":
-        if required_algs or expected_key_ids or manifest_ctx_str is not None:
-            raise StarbodyPolicyError("Unsigned v2.0.0 policy must have empty required_algs/expected_key_ids and null context.")
-    elif profile == "custom-callable":
-        if required_algs != ["custom"] or manifest_ctx_str != "starbody.cartridge.v2.custom-callable":
-            raise StarbodyPolicyError("Tampered `custom-callable` signing_policy in manifest.")
-    else:
-        if profile not in SIGNING_PROFILES:
-            raise StarbodyPolicyError(f"Unknown v2.0.0 signing_policy.profile '{profile}'.")
-        canon = SIGNING_PROFILES[profile]
-        if required_algs != list(canon["required_algs"]):
-            raise StarbodyPolicyError(
-                f"Signing policy algorithm list tampered: profile '{profile}' requires {list(canon['required_algs'])}, got {required_algs}."
-            )
-        if manifest_ctx_str != canon["context"].decode("ascii"):
-            raise StarbodyPolicyError(
-                f"Signing policy context tampered: expected '{canon['context'].decode('ascii')}', got '{manifest_ctx_str}'."
-            )
-
-    if policy is not None and profile != policy:
-        raise StarbodyPolicyError(
-            f"Cartridge signing profile '{profile}' rejected by required policy '{policy}'."
-        )
-
-    if sigs_json_bytes is None:
-        raise StarbodySignatureError("v2.0.0 cartridge missing required `signatures.json`.")
-    sigs_env = strict_json_loads(sigs_json_bytes)
-    if not isinstance(sigs_env, Mapping) or not isinstance(sigs_env.get("signatures"), list):
-        raise StarbodySignatureError("Malformed `signatures.json` envelope in v2.0.0 cartridge.")
-
-    if not hmac.compare_digest(manifest_dig["sha384"], str(sigs_env.get("manifest_sha384", ""))):
-        raise StarbodySignatureError(
-            "signatures.json manifest_sha384 does not match raw manifest.json bytes."
-        )
-
-    sig_entries = sigs_env["signatures"]
-    sig_by_alg: Dict[str, Tuple[str, str, bytes]] = {}
-    referenced_files: set[str] = set()
-    for row in sig_entries:
-        if not isinstance(row, Mapping):
-            raise StarbodySignatureError("Malformed entry inside `signatures.json`.")
-        alg_raw = str(row.get("alg", ""))
-        key_id = str(row.get("key_id", ""))
-        rel_file = str(row.get("file", ""))
-        if not alg_raw or not key_id or not rel_file:
-            raise StarbodySignatureError("Signature metadata entry missing alg, key_id, or file.")
-        if alg_raw in sig_by_alg:
-            raise StarbodySignatureError(f"Duplicate signature entry for algorithm '{alg_raw}'.")
-        expected_file = f"signatures/{alg_raw}_{key_id}.sig"
-        if rel_file != expected_file or rel_file not in zip_sig_files:
-            raise StarbodySignatureError(
-                f"Detached signature file mismatch or missing in archive: '{rel_file}'."
-            )
-        referenced_files.add(rel_file)
-        sig_by_alg[alg_raw] = (key_id, rel_file, zip_sig_files[rel_file])
-
-    unreferenced = sorted(set(zip_sig_files.keys()) - referenced_files)
-    if unreferenced:
-        raise StarbodyIntegrityError(
-            f"Unreferenced signature artifact(s) detected in cartridge: {unreferenced}"
-        )
-
-    for alg in required_algs:
-        alg_s = str(alg)
-        if alg_s not in sig_by_alg:
-            raise StarbodyPolicyError(
-                f"Cartridge missing required signature for '{alg_s}' under profile '{profile}'."
-            )
-        if alg_s not in expected_key_ids:
-            raise StarbodyPolicyError(f"Manifest `expected_key_ids` missing '{alg_s}'.")
-        if not hmac.compare_digest(sig_by_alg[alg_s][0], str(expected_key_ids[alg_s])):
-            raise StarbodySignatureError(
-                f"Detached signature key_id '{sig_by_alg[alg_s][0]}' does not match manifest expected_key_ids['{alg_s}']='{expected_key_ids[alg_s]}'."
-            )
-
-    sig_present = bool(required_algs) and len(sig_by_alg) >= len(required_algs)
-    if effective_require_sig and public_key is None and ts is None:
-        raise StarbodySignatureError(
-            "Signature verification was required but no pinned public key or trust store was supplied."
-        )
-    if effective_require_sig and (profile == "unsigned" or not sig_present):
-        raise StarbodySignatureError("Cartridge signature required, but bundle is unsigned.")
-
-    sig_valid: Optional[bool] = None
-    verified_algs: List[str] = []
-    signer_key_ids: Dict[str, str] = {k: str(v) for k, v in expected_key_ids.items()}
-    verified_issuers: Dict[str, str] = {}
-
-    if sig_present and (public_key is not None or ts is not None):
-        ctx_bytes = str(manifest_ctx_str).encode("ascii")
-        for alg in required_algs:
-            alg_s = str(alg)
-            exp_kid, _, raw_sig = sig_by_alg[alg_s]
-            if ts is not None:
-                if alg_s == "custom":
-                    raise StarbodyPolicyError("Trust store cannot verify `custom-callable` signing profile.")
-                verifier_key, ts_entry = ts.resolve_active_key(alg_s, exp_kid)
-                verify_payload(
-                    manifest_bytes,
-                    raw_sig,
-                    verifier_key,
-                    context=ctx_bytes,
-                    alg=alg_s,
-                    expected_key_id=exp_kid,
-                )
-                verified_issuers[alg_s] = ts_entry.issuer
-            else:
-                verifier_key = _resolve_verifier_for_alg(public_key, alg_s)
-                if alg_s == "custom":
-                    if not bool(verifier_key(manifest_bytes, raw_sig)):
-                        raise StarbodySignatureError("Custom signature verification failed on raw manifest.json.")
-                else:
-                    verify_payload(
-                        manifest_bytes,
-                        raw_sig,
-                        verifier_key,
-                        context=ctx_bytes,
-                        alg=alg_s,
-                        expected_key_id=exp_kid,
-                    )
-            verified_algs.append(alg_s)
-        sig_valid = True
-
     try:
         tensors = safetensors_load(tensors_bytes)
     except Exception as exc:
@@ -986,6 +1070,7 @@ def verify_cartridge(
         signing_profile=profile,
         verified_algorithms=verified_algs,
         signer_key_ids=signer_key_ids,
+        signer_key_fingerprints=signer_key_fingerprints,
         verified_issuers=verified_issuers,
         trust_store_used=(ts is not None),
     )
@@ -1139,6 +1224,7 @@ def apply_cartridge(
     public_key: Any = None,
     policy: Optional[str] = None,
     trust_store: Any = None,
+    trust_store_root_key: Any = None,
 ) -> AttachedCartridgeHandle:
     """
     Verifies and attaches a `.starbody` cartridge directly onto `model`, attaching
@@ -1150,6 +1236,7 @@ def apply_cartridge(
         require_signature=verify_signature,
         policy=policy,
         trust_store=trust_store,
+        trust_store_root_key=trust_store_root_key,
     )
     logger.info("[Starbody Verify] %s", verified.format_receipt_line())
     adapter = HuggingFaceAdapter(model)

@@ -35,6 +35,7 @@ def inspect_cartridge(
     require_signature: bool = False,
     policy: Optional[str] = None,
     trust_store: Any = None,
+    trust_store_root_key: Any = None,
 ) -> Dict[str, Any]:
     """Verifies `cartridge_path` fail-closed and returns structured audit & policy metadata."""
     p = Path(cartridge_path)
@@ -44,6 +45,7 @@ def inspect_cartridge(
         require_signature=require_signature,
         policy=policy,
         trust_store=trust_store,
+        trust_store_root_key=trust_store_root_key,
     )
     return {
         "path": str(p.resolve()),

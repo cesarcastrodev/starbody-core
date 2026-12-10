@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "starbody-core"
-version = "5.3.0"
-description = "Synergetic Manifold Pharmacology (SMP v5.3 / Cartridge v2.0.0): Crypto-Agile NIST FIPS 204 ML-DSA-87/65 + SHA-384 Cartridges & Ledger, CUDA-Graph Taylor SO(k) Kernels, AutopilotGate, Stabilized Procrustes Migration & Order-Invariant Lie Composition"
+version = "5.4.0"
+description = "Synergetic Manifold Pharmacology (SMP v5.4 / Cartridge v2.0.0): Crypto-Agile NIST FIPS 204 ML-DSA-87/65 + SHA-384 Cartridges & Ledger, CUDA-Graph Taylor SO(k) Kernels, AutopilotGate, Stabilized Procrustes Migration & Order-Invariant Lie Composition"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -26,6 +26,14 @@ pqc = [
 pqc-verify = [
   "mldsa>=1.0.1",
 ]
+serve = [
+  "fastapi>=0.110.0",
+  "uvicorn[standard]>=0.27.0",
+  "transformers>=4.40.0",
+  "peft>=0.10.0",
+  "starlette>=0.36.0",
+  "httpx>=0.27.0",
+]
 dev = [
   "pytest>=7.0.0",
 ]
@@ -34,7 +42,7 @@ dev = [
 starbody = "starbody_cli:main"
 
 [tool.setuptools]
-packages = ["starbody"]
+packages = ["starbody", "starbody.domains"]
 py-modules = ["smp_core", "starbody_sdk", "starbody_cli"]
 
 [tool.pytest.ini_options]

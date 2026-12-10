@@ -261,3 +261,26 @@ def test_e4_extract_action_slot_cotangent_unit() -> None:
     assert cot[0].item() == pytest.approx(3.0, rel=1e-4)
     assert cot[2].item() == pytest.approx(-5.0, rel=1e-4)
     assert all(p.grad is None for p in m.parameters())
+
+
+def test_e1_e2_e3_colab_runner_disjoint_and_smoke(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+    from experiments.e1_e2_e3_colab.run_e1_e2_e3_colab import assert_all_corpora_strictly_disjoint
+
+    assert_all_corpora_strictly_disjoint()
+    repo_root = Path(__file__).resolve().parents[1]
+    script = repo_root / "experiments" / "e1_e2_e3_colab" / "run_e1_e2_e3_colab.py"
+    out_dir = tmp_path / "e3_smoke"
+    proc = subprocess.run(
+        [sys.executable, str(script), "--smoke-cpu", "--e3-only", "--output-dir", str(out_dir)],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "[DONE]" in proc.stdout
+    rep = json.loads((out_dir / "e1_e2_e3_colab_report.json").read_text(encoding="utf-8"))
+    assert rep["e3_composable_and_compact"]["perm_diff_frob"] == 0.0
+    assert rep["e3_composable_and_compact"]["compact_cartridge_info"]["under_512kb_cap"] is True
+    assert rep["e3_composable_and_compact"]["compact_cartridge_info"]["strict_pqc_audit_passed"] is True

@@ -145,11 +145,14 @@ def verify_robotics_ota_patch(
     public_key: Any = None,
     trust_store: Any = None,
     trust_store_root_key: Any = None,
+    expected_archive_sha384: Optional[str] = None,
+    allowed_deployment_modes: Sequence[str] = ("weight_fold", "cudagraph_pade"),
     strict_pqc: bool = False,
 ) -> DomainComplianceReport:
     """
     Fail-closed verification for OTA robotics cartridges: verifies signatures/trust store,
-    exact `robot_kinematics_id`, WCET compute budget, and deterministic zero-hook deployment mode.
+    optional SHA-384 archive pin, exact `robot_kinematics_id`, WCET compute budget, and
+    deterministic deployment mode within `allowed_deployment_modes`.
     """
     report = audit_domain_cartridge(
         "robotics",
@@ -157,6 +160,7 @@ def verify_robotics_ota_patch(
         public_key=public_key,
         trust_store=trust_store,
         trust_store_root_key=trust_store_root_key,
+        expected_archive_sha384=expected_archive_sha384,
         strict_pqc=strict_pqc,
         raise_on_failure=False,
     )
@@ -178,9 +182,10 @@ def verify_robotics_ota_patch(
         report.violations.append(f"Invalid wcet_ms_budget metadata: {wcet_raw!r}")
 
     dep_mode = str(meta.get("deployment_mode", ""))
-    if dep_mode not in ("weight_fold", "cudagraph_pade"):
+    allowed_modes = tuple(str(m) for m in allowed_deployment_modes)
+    if dep_mode not in allowed_modes:
         report.violations.append(
-            f"Unsupported robotics real-time deployment_mode '{dep_mode}'; expected 'weight_fold' or 'cudagraph_pade'."
+            f"Unsupported robotics real-time deployment_mode '{dep_mode}'; expected one of {list(allowed_modes)}."
         )
 
     report.passed = len(report.violations) == 0

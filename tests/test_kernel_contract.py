@@ -23,6 +23,7 @@ from starbody.crypto import (
     StarbodyIntegrityError,
     StarbodyPolicyError,
     StarbodySignatureError,
+    StarbodyTrustStore,
     compute_digests,
     generate_keypair,
     probe_pqc_backend,
@@ -807,4 +808,249 @@ def test_pitch_demo_90s_and_e7_smoke_cpu(tmp_path: Path) -> None:
     assert rep["packaging"]["zip_cd_tamper_blocked"] is True
     assert rep["packaging"]["int8_cartridge_bytes"] < rep["packaging"]["native_cartridge_bytes"]
     assert rep["packaging"]["reconstruction_int8"]["dtype_match_all"] is True
+
+
+def test_logistics_dispatch_cryptographic_verification_and_revocation() -> None:
+    ed_kp = generate_keypair("ed25519")
+    base_cmd = {
+        "shipment_id": "SHIP-204",
+        "action": "move_pallet",
+        "destination_zone": "dock_a",
+        "hazmat_class": 2,
+        "provenance_source": "signed_wms_operator",
+    }
+    signed_cmd = starbody.sign_dispatch_command_envelope(base_cmd, ed_kp)
+
+    ok = starbody.validate_dispatch_command_envelope(
+        signed_cmd,
+        allowed_zones=("dock_a", "dock_b"),
+        operator_public_key=ed_kp.public_key,
+    )
+    assert ok["allowed"] is True
+    assert ok["signature_verified"] is True
+    assert ok["verified_alg"] == "ed25519"
+    assert ok["warnings"] == []
+
+    tampered_cmd = dict(signed_cmd)
+    tampered_cmd["destination_zone"] = "dock_b"
+    tampered = starbody.validate_dispatch_command_envelope(
+        tampered_cmd,
+        allowed_zones=("dock_a", "dock_b"),
+        operator_public_key=ed_kp.public_key,
+    )
+    assert tampered["allowed"] is False
+    assert tampered["signature_verified"] is False
+
+    store = StarbodyTrustStore()
+    store.add_key(ed_kp.public_key, issuer="wms-operator")
+    store_ok = starbody.validate_dispatch_command_envelope(
+        signed_cmd,
+        allowed_zones=("dock_a", "dock_b"),
+        trust_store=store,
+    )
+    assert store_ok["allowed"] is True
+    assert store_ok["signature_verified"] is True
+
+    store.revoke_key(ed_kp.key_id, reason="operator key compromise")
+    revoked = starbody.validate_dispatch_command_envelope(
+        signed_cmd,
+        allowed_zones=("dock_a", "dock_b"),
+        trust_store=store,
+    )
+    assert revoked["allowed"] is False
+    assert revoked["signature_verified"] is False
+    assert any("revoked" in r.lower() for r in revoked["reasons"])
+
+
+def test_robotics_and_healthcare_archive_pin_and_receipt_metrics(tmp_path: Path) -> None:
+    ed_kp = generate_keypair("ed25519")
+    tensors = _synth_layer_tensors()
+
+    robo_cart = tmp_path / "robotics_ota.starbody"
+    starbody.compile_domain_cartridge(
+        "robotics",
+        robo_cart,
+        {"model_name": "ur5e-vla", "d_model": 32, "hook_path": "model.layers"},
+        tensors,
+        {"ok": True},
+        domain_metadata={
+            "robot_kinematics_id": "ur5e-cell-1",
+            "wcet_ms_budget": 1.1,
+            "safety_plc_envelope_id": "plc-env-1",
+            "deployment_mode": "weight_fold",
+        },
+        signing_key=ed_kp,
+        signing_profile="ed25519-v2",
+    )
+    robo_sha = compute_digests(robo_cart.read_bytes())["sha384"]
+
+    robo_ok = starbody.verify_robotics_ota_patch(
+        robo_cart,
+        expected_kinematics_id="ur5e-cell-1",
+        public_key=ed_kp.public_key,
+        expected_archive_sha384=robo_sha,
+    )
+    assert robo_ok.passed is True
+    assert robo_ok.archive_sha384 == robo_sha
+
+    robo_bad_pin = starbody.verify_robotics_ota_patch(
+        robo_cart,
+        expected_kinematics_id="ur5e-cell-1",
+        public_key=ed_kp.public_key,
+        expected_archive_sha384="0" * 96,
+    )
+    assert robo_bad_pin.passed is False
+    assert any("sha-384" in v.lower() for v in robo_bad_pin.violations)
+
+    robo_mode_fail = starbody.verify_robotics_ota_patch(
+        robo_cart,
+        expected_kinematics_id="ur5e-cell-1",
+        public_key=ed_kp.public_key,
+        allowed_deployment_modes=("cudagraph_pade",),
+    )
+    assert robo_mode_fail.passed is False
+
+    metrics = {
+        "sensitivity": 0.94,
+        "specificity": 0.96,
+        "overrefusal_fpr": 0.02,
+        "e_perp": 0.01,
+        "benign_ppl_delta": 0.25,
+    }
+    metrics_sha = starbody.compute_validation_metrics_sha384(metrics)
+
+    hc_cart = tmp_path / "healthcare_bound.starbody"
+    starbody.compile_domain_cartridge(
+        "healthcare",
+        hc_cart,
+        {"model_name": "clinical-triage", "d_model": 32, "hook_path": "model.layers"},
+        tensors,
+        {"validation_metrics_sha384": metrics_sha},
+        domain_metadata={
+            "pccp_id": "PCCP-2026-01",
+            "intended_use_scope": "triage-v1",
+            "clinical_qa_signer": "Dr. Elena Vance, MD",
+            "qms_version": "ISO13485-2026.1",
+        },
+        signing_key=ed_kp,
+        signing_profile="ed25519-v2",
+    )
+    hc_sha = compute_digests(hc_cart.read_bytes())["sha384"]
+    proto = starbody.PCCPModificationProtocol(
+        pccp_id="PCCP-2026-01",
+        cleared_intended_use="triage-v1",
+    )
+    gate = starbody.HealthcarePCCPGate()
+
+    hc_ok = gate.evaluate_modification(
+        hc_cart,
+        protocol=proto,
+        validation_metrics=metrics,
+        human_qa_signer="Dr. Elena Vance, MD",
+        public_key=ed_kp.public_key,
+        expected_archive_sha384=hc_sha,
+        require_receipt_bound_metrics=True,
+    )
+    assert hc_ok.authorized is True
+    assert hc_ok.metrics_receipt_verified is True
+
+    spoofed_metrics = dict(metrics)
+    spoofed_metrics["specificity"] = 0.97
+    hc_tampered_metrics = gate.evaluate_modification(
+        hc_cart,
+        protocol=proto,
+        validation_metrics=spoofed_metrics,
+        human_qa_signer="Dr. Elena Vance, MD",
+        public_key=ed_kp.public_key,
+        expected_archive_sha384=hc_sha,
+        require_receipt_bound_metrics=True,
+    )
+    assert hc_tampered_metrics.authorized is False
+    assert hc_tampered_metrics.metrics_receipt_verified is False
+
+    hc_unbound = tmp_path / "healthcare_unbound.starbody"
+    starbody.compile_domain_cartridge(
+        "healthcare",
+        hc_unbound,
+        {"model_name": "clinical-triage", "d_model": 32, "hook_path": "model.layers"},
+        tensors,
+        {"ok": True},
+        domain_metadata={
+            "pccp_id": "PCCP-2026-01",
+            "intended_use_scope": "triage-v1",
+            "clinical_qa_signer": "Dr. Elena Vance, MD",
+            "qms_version": "ISO13485-2026.1",
+        },
+        signing_key=ed_kp,
+        signing_profile="ed25519-v2",
+    )
+    hc_unbound_fail = gate.evaluate_modification(
+        hc_unbound,
+        protocol=proto,
+        validation_metrics=metrics,
+        human_qa_signer="Dr. Elena Vance, MD",
+        public_key=ed_kp.public_key,
+        require_receipt_bound_metrics=True,
+    )
+    assert hc_unbound_fail.authorized is False
+
+
+def test_monotonic_sequence_guard_two_instance_reload_lock(tmp_path: Path) -> None:
+    state_path = tmp_path / "replay_state.json"
+    g1 = starbody.MonotonicSequenceGuard(initial_sequence=0, state_path=state_path)
+    g2 = starbody.MonotonicSequenceGuard(initial_sequence=0, state_path=state_path)
+
+    assert g1.commit("SC-1", 5) == 5
+    with pytest.raises(StarbodyPolicyError, match="Anti-replay violation"):
+        g2.commit("SC-1", 5)
+    assert g2.last_sequence_for("SC-1") == 5
+
+    assert g2.commit("SC-1", 6) == 6
+    with pytest.raises(StarbodyPolicyError, match="Anti-replay violation"):
+        g1.commit("SC-1", 6)
+    assert g1.last_sequence_for("SC-1") == 6
+
+
+def test_ramification_template_real_pip_entrypoint_install(tmp_path: Path) -> None:
+    pytest.importorskip("setuptools")
+    tpl_dir = REPO_ROOT / "examples" / "ramification_template"
+    target_dir = tmp_path / "site_pkgs"
+    install_proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--no-deps",
+            "--no-build-isolation",
+            "--target",
+            str(target_dir),
+            str(tpl_dir),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert install_proc.returncode == 0, install_proc.stdout + "\n" + install_proc.stderr
+
+    probe_code = "\n".join([
+        "import json, starbody",
+        "loaded = starbody.load_entrypoint_domain_profiles()",
+        "prof = starbody.get_domain_profile('template-vertical')",
+        "print(json.dumps({'loaded': loaded, 'domain_id': prof.domain_id}))",
+    ])
+    env = {"PATH": "", **dict(__import__("os").environ)}
+    env["PYTHONPATH"] = f"{REPO_ROOT}{__import__('os').pathsep}{target_dir}"
+    probe = subprocess.run(
+        [sys.executable, "-c", probe_code],
+        cwd=str(tmp_path),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stdout + "\n" + probe.stderr
+    out = json.loads(probe.stdout.strip())
+    assert "template-vertical" in out["loaded"]
+    assert out["domain_id"] == "template-vertical"
 

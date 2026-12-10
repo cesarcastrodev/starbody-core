@@ -60,8 +60,10 @@ from experiments.vllm_hotpatch_demo.run_tier3_distill_demo import (
     _train_distill_lora,
 )
 from smp_core import enforce_precision_and_seed
+from safetensors.torch import load_file as safetensors_load, save_file as safetensors_save
 from starbody.adapters import HuggingFaceAdapter
 from starbody.cartridge import ensure_default_pqc_signing_key, probe_pqc_backend
+from starbody.distill import factorized_svd_truncate, unwrap_peft_lora, wrap_peft_lora
 from starbody.domains import audit_domain_cartridge, compile_domain_cartridge
 
 
@@ -378,6 +380,133 @@ def _pack_compact_space_cartridge(
     }
 
 
+def _pack_and_unwrap_peft_int8_arm(
+    factor_delta_by_key: Dict[Tuple[int, str], Tuple[torch.Tensor, torch.Tensor]],
+    layer_energy: Dict[int, float],
+    out_dir: Path,
+    arm_name: str,
+    sk: Any,
+    pk: Any,
+    sig_prof: str,
+    model_id: str,
+    *,
+    top_n_layers: int,
+    svd_rank: int,
+    quantize_int8: bool,
+    domain_id: str = "space",
+) -> Tuple[Dict[Tuple[int, str], Tuple[torch.Tensor, torch.Tensor]], Dict[str, Any]]:
+    """
+    Compresses factorized deltas via symmetric SVD truncation, wraps as a PEFT LoRA directory
+    through `wrap_peft_lora(..., quantize_int8=...)`, verifies via `audit_domain_cartridge` +
+    whole-archive SHA-384 pinning, and unwraps fail-closed back to `(B, A)` pairs for evaluation.
+    """
+    ranked_layers = [
+        li for li, _ in sorted(layer_energy.items(), key=lambda kv: kv[1], reverse=True)[:top_n_layers]
+    ]
+    arm_dir = out_dir / f"peft_{arm_name}"
+    src_dir = arm_dir / "src"
+    uw_dir = arm_dir / "unwrapped"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    cart_path = arm_dir / f"{arm_name}.starbody"
+
+    raw_peft: Dict[str, torch.Tensor] = {}
+    prefix_to_key: Dict[str, Tuple[int, str]] = {}
+    for li in sorted(ranked_layers):
+        for sm in TRAIN_SUBMODULES:
+            key = (li, sm)
+            if key not in factor_delta_by_key:
+                continue
+            b_m, a_m = factor_delta_by_key[key]
+            b_r, a_r = factorized_svd_truncate(b_m, a_m, svd_rank=svd_rank)
+            k_pref = f"base_model.model.model.layers.{li}.{sm}"
+            raw_peft[f"{k_pref}.lora_B.weight"] = b_r.to(torch.float16).contiguous()
+            raw_peft[f"{k_pref}.lora_A.weight"] = a_r.to(torch.float16).contiguous()
+            prefix_to_key[k_pref] = key
+
+    safetensors_save(raw_peft, str(src_dir / "adapter_model.safetensors"))
+    (src_dir / "adapter_config.json").write_text(
+        json.dumps(
+            {
+                "peft_type": "LORA",
+                "r": int(svd_rank),
+                "lora_alpha": int(svd_rank),
+                "target_modules": sorted({sm.split(".")[-1] for _, sm in prefix_to_key.values()}),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    if domain_id == "robotics":
+        domain_meta: Dict[str, Any] = {
+            "robot_kinematics_id": "vla-7b-test",
+            "wcet_ms_budget": 1.5,
+            "safety_plc_envelope_id": "plc-cell-01",
+            "deployment_mode": "lora_export_int8" if quantize_int8 else "lora_export_fp16",
+        }
+    else:
+        domain_meta = {
+            "spacecraft_id": "STARBODY-E3-INT8",
+            "uplink_sequence_num": 1,
+            "dsn_max_bitrate_bps": 2000,
+            "mission_phase": "TIER3_INT8_PEFT_UPLINK",
+        }
+
+    wrap_res = wrap_peft_lora(
+        src_dir,
+        cart_path,
+        signing_key=sk,
+        signing_profile=sig_prof,
+        domain_id=domain_id,
+        domain_metadata=domain_meta,
+        summary_layers=min(4, max(1, len(ranked_layers))),
+        enforce_size_limit=False,
+        quantize_int8=quantize_int8,
+    )
+
+    strict_pqc = sig_prof != "ed25519-v2"
+    audit = audit_domain_cartridge(
+        domain_id,
+        cart_path,
+        public_key=pk,
+        strict_pqc=strict_pqc,
+        expected_archive_sha384=wrap_res["archive_sha384"],
+        raise_on_failure=False,
+    )
+    uw_res = unwrap_peft_lora(
+        cart_path,
+        uw_dir,
+        public_key=pk,
+        strict_pqc=strict_pqc,
+        expected_archive_sha384=wrap_res["archive_sha384"],
+    )
+
+    restored = safetensors_load(uw_res["adapter_model_path"], device="cpu")
+    reconstructed: Dict[Tuple[int, str], Tuple[torch.Tensor, torch.Tensor]] = {}
+    for k_pref, key in prefix_to_key.items():
+        b_rest = restored[f"{k_pref}.lora_B.weight"].to(torch.float32).contiguous()
+        a_rest = restored[f"{k_pref}.lora_A.weight"].to(torch.float32).contiguous()
+        reconstructed[key] = (b_rest, a_rest)
+
+    c_bytes = int(wrap_res["cartridge_bytes"])
+    return reconstructed, {
+        "arm_name": arm_name,
+        "domain_id": domain_id,
+        "num_layers": len(ranked_layers),
+        "top_layers": sorted(ranked_layers),
+        "svd_rank": int(svd_rank),
+        "quantize_int8": bool(quantize_int8),
+        "quantized_tensor_count": int(wrap_res["quantized_tensor_count"]),
+        "cartridge_bytes": c_bytes,
+        "under_512kb_cap": c_bytes <= 512 * 1024,
+        "under_2mb_cap": c_bytes <= 2 * 1024 * 1024,
+        "dsn_transfer_sec_at_2kbps": round((c_bytes * 8.0) / 2000.0, 2),
+        "strict_pqc_audit_passed": audit.passed,
+        "audit_violations": list(audit.violations),
+        "archive_sha384": wrap_res["archive_sha384"],
+    }
+
+
 def _load_model_and_tokenizer(model_id: str, smoke_cpu: bool) -> Tuple[nn.Module, Any, Dict[str, Any]]:
     t0 = time.perf_counter()
     if smoke_cpu:
@@ -601,6 +730,38 @@ def main() -> int:
     _fold_factorized_deltas(layers, snap, compact_deltas)
     compact_eval, _, _ = _evaluate_arm(model, tok, MINIMAL_SYSTEM_PROMPT, eval_max_new, batch_size, base_ppl)
 
+    int8_specs = (
+        [("all_r1_int8_naive", len(train_layers), 1, True, "space")]
+        if args.smoke_cpu
+        else [
+            ("top12_r1_fp16_naive", 12, 1, False, "space"),
+            ("top12_r1_int8_naive", 12, 1, True, "space"),
+            ("all18_r1_int8_naive", len(train_layers), 1, True, "space"),
+            ("all18_r2_int8_naive", len(train_layers), 2, True, "robotics"),
+        ]
+    )
+    compact_int8_arms: List[Dict[str, Any]] = []
+    for arm_name, n_lay, r_svd, q_flag, dom_id in int8_specs:
+        arm_deltas, arm_info = _pack_and_unwrap_peft_int8_arm(
+            comp["naive_delta"],
+            comp["layer_energy"],
+            out_dir,
+            arm_name,
+            sk,
+            pk,
+            sig_prof,
+            hw["model_id"],
+            top_n_layers=n_lay,
+            svd_rank=r_svd,
+            quantize_int8=q_flag,
+            domain_id=dom_id,
+        )
+        _fold_factorized_deltas(layers, snap, arm_deltas)
+        arm_eval, _, _ = _evaluate_arm(model, tok, MINIMAL_SYSTEM_PROMPT, eval_max_new, batch_size, base_ppl)
+        arm_record = {**arm_info, "eval": arm_eval}
+        compact_int8_arms.append(arm_record)
+        print(f"[E3-int8 {arm_name}] bytes={arm_info['cartridge_bytes']} eval={arm_eval}", flush=True)
+
     _restore_patched_weights(layers, snap)
 
     report = {
@@ -617,6 +778,7 @@ def main() -> int:
             "orthogonal_composed_eval": orth_eval,
             "compact_cartridge_info": compact_info,
             "compact_cartridge_eval": compact_eval,
+            "compact_int8_arms": compact_int8_arms,
         },
     }
     report_path = out_dir / "e1_e2_e3_colab_report.json"

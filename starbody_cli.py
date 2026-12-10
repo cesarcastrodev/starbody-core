@@ -1218,6 +1218,7 @@ def cmd_wrap_lora(args: argparse.Namespace) -> int:
             domain_id=args.domain,
             domain_metadata=meta,
             summary_layers=int(args.summary_layers),
+            quantize_int8=bool(args.quantize_int8),
         )
     except (StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError, ValueError, FileNotFoundError) as exc:
         print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -1453,6 +1454,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_wl.add_argument("--domain", type=str, default=None, help="Optional registered domain profile ID to enforce")
     p_wl.add_argument("--metadata-json", type=str, default=None, help="Inline JSON or @path with required domain metadata")
     p_wl.add_argument("--summary-layers", type=int, default=4, help="Max orthogonal summary basis layers")
+    p_wl.add_argument("--quantize-int8", action="store_true", help="Apply short-axis per-rank int8 quantization to 2D floating PEFT factors")
     p_wl.add_argument("--json", dest="json_out", action="store_true")
 
     p_uw = sub.add_parser("unwrap-lora", help="Fail-closed verify & extract a wrapped PEFT LoRA .starbody cartridge")

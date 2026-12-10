@@ -573,3 +573,195 @@ def test_backward_compatible_kernel_identities() -> None:
     assert prof_mod.is_valid_human_identity is att_mod.is_valid_human_identity
     assert starbody.is_valid_human_identity is att_mod.is_valid_human_identity
     assert starbody.register_domain_profile is dom_mod.register_domain_profile
+
+
+def test_preserve_dtypes_and_short_axis_int8_peft_roundtrip(tmp_path: Path) -> None:
+    sk, pk, profile = _sign_context(tmp_path)
+
+    # 1) compile_cartridge(preserve_dtypes=True) preserves payload dtype while forcing geometry float32
+    geom = _synth_layer_tensors()
+    geom["layer_2.u_parallel"] = geom["layer_2.u_parallel"].to(torch.float64)
+    geom["peft.sample_fp16"] = torch.randn((16, 4), dtype=torch.float16)
+    geom["peft.sample_int8"] = torch.randint(-50, 50, (16, 4), dtype=torch.int8)
+    pres_path = tmp_path / "preserve_dtypes.starbody"
+    starbody.compile_cartridge(
+        pres_path,
+        {"model_name": "stub"},
+        geom,
+        {"src": "test"},
+        signing_key=sk,
+        signing_profile=profile,
+        preserve_dtypes=True,
+    )
+    ver_pres = starbody.verify_cartridge(pres_path, public_key=pk, require_signature=True)
+    assert ver_pres.tensors["layer_2.u_parallel"].dtype == torch.float32
+    assert ver_pres.tensors["layer_2.a_skew"].dtype == torch.float32
+    assert ver_pres.tensors["peft.sample_fp16"].dtype == torch.float16
+    assert ver_pres.tensors["peft.sample_int8"].dtype == torch.int8
+
+    # 2) wrap_peft_lora(..., quantize_int8=True) uses short-axis per-rank scales & shrinks archive
+    peft_dir = tmp_path / "peft_large_src"
+    peft_dir.mkdir(parents=True, exist_ok=True)
+    gen = torch.Generator(device="cpu").manual_seed(123)
+    w_a = (0.05 * torch.randn((4, 128), generator=gen, dtype=torch.float32)).to(torch.float16)
+    w_b = (0.05 * torch.randn((128, 4), generator=gen, dtype=torch.float32)).to(torch.bfloat16)
+    w_small = torch.randn((4, 4), generator=gen, dtype=torch.float32)  # < 64 elements stays unquantized
+    safetensors_save(
+        {
+            "model.layers.0.mlp.down_proj.lora_A.weight": w_a,
+            "model.layers.0.mlp.down_proj.lora_B.weight": w_b,
+            "model.layers.0.tiny_bias": w_small,
+        },
+        str(peft_dir / "adapter_model.safetensors"),
+    )
+    (peft_dir / "adapter_config.json").write_text(json.dumps({"r": 4, "lora_alpha": 8}), encoding="utf-8")
+
+    fp16_cart = tmp_path / "wrap_native.starbody"
+    int8_cart = tmp_path / "wrap_int8.starbody"
+    wrap_fp16 = starbody.wrap_peft_lora(
+        peft_dir, fp16_cart, signing_key=sk, signing_profile=profile, quantize_int8=False
+    )
+    wrap_int8 = starbody.wrap_peft_lora(
+        peft_dir, int8_cart, signing_key=sk, signing_profile=profile, quantize_int8=True
+    )
+    assert wrap_int8["quantize_int8"] is True
+    assert wrap_int8["quantized_tensor_count"] == 2
+    assert wrap_int8["cartridge_bytes"] < wrap_fp16["cartridge_bytes"]
+
+    ver_int8 = starbody.verify_cartridge(int8_cart, public_key=pk, require_signature=True)
+    assert ver_int8.tensors["peft.model.layers.0.mlp.down_proj.lora_A.weight"].dtype == torch.int8
+    assert ver_int8.tensors["peft.model.layers.0.mlp.down_proj.lora_B.weight"].dtype == torch.int8
+    assert ver_int8.tensors["peft.model.layers.0.tiny_bias"].dtype == torch.float32
+    assert tuple(ver_int8.tensors["peft_scale.model.layers.0.mlp.down_proj.lora_A.weight"].shape) == (4, 1)
+    assert tuple(ver_int8.tensors["peft_scale.model.layers.0.mlp.down_proj.lora_B.weight"].shape) == (1, 4)
+
+    out_dir = tmp_path / "unwrap_int8_out"
+    starbody.unwrap_peft_lora(
+        int8_cart,
+        out_dir,
+        public_key=pk,
+        expected_archive_sha384=wrap_int8["archive_sha384"],
+    )
+    restored = safetensors_load(str(out_dir / "adapter_model.safetensors"), device="cpu")
+    assert restored["model.layers.0.mlp.down_proj.lora_A.weight"].dtype == torch.float16
+    assert restored["model.layers.0.mlp.down_proj.lora_B.weight"].dtype == torch.bfloat16
+    assert restored["model.layers.0.tiny_bias"].dtype == torch.float32
+    assert torch.equal(restored["model.layers.0.tiny_bias"], w_small)
+    err_a = float(
+        torch.linalg.norm(restored["model.layers.0.mlp.down_proj.lora_A.weight"].float() - w_a.float()).item()
+        / torch.linalg.norm(w_a.float()).item()
+    )
+    err_b = float(
+        torch.linalg.norm(restored["model.layers.0.mlp.down_proj.lora_B.weight"].float() - w_b.float()).item()
+        / torch.linalg.norm(w_b.float()).item()
+    )
+    assert err_a < 0.02 and err_b < 0.02
+
+    # 3) Stray or missing scale tensors fail closed
+    raw_tensors = dict(ver_int8.tensors)
+    raw_tensors.pop("peft_scale.model.layers.0.mlp.down_proj.lora_A.weight")
+    broken_cart = tmp_path / "missing_scale.starbody"
+    starbody.compile_cartridge(
+        broken_cart,
+        ver_int8.manifest,
+        raw_tensors,
+        ver_int8.receipt,
+        signing_key=sk,
+        signing_profile=profile,
+        preserve_dtypes=True,
+    )
+    with pytest.raises(StarbodyIntegrityError, match="Missing quantization scale"):
+        starbody.unwrap_peft_lora(broken_cart, tmp_path / "broken_out", public_key=pk)
+
+    stray_manifest = json.loads(json.dumps(ver_int8.manifest))
+    stray_manifest["peft_adapter"].pop("quantization", None)
+    stray_cart = tmp_path / "stray_scale.starbody"
+    starbody.compile_cartridge(
+        stray_cart,
+        stray_manifest,
+        ver_int8.tensors,
+        ver_int8.receipt,
+        signing_key=sk,
+        signing_profile=profile,
+        preserve_dtypes=True,
+    )
+    with pytest.raises(StarbodyIntegrityError, match="without `quantization` metadata"):
+        starbody.unwrap_peft_lora(stray_cart, tmp_path / "stray_out", public_key=pk)
+
+    # 4) CLI `wrap-lora --quantize-int8` round-trip
+    ed_kp = generate_keypair("ed25519")
+    sk_p = save_private_key(ed_kp, tmp_path / "ed_q.pem")
+    pk_p = save_public_key(public_key_from_signing_key(ed_kp), tmp_path / "ed_q.pub.pem")
+    cli_cart = tmp_path / "cli_int8.starbody"
+    p_cli = subprocess.run(
+        [
+            sys.executable,
+            "starbody_cli.py",
+            "wrap-lora",
+            "--adapter-dir", str(peft_dir),
+            "--output", str(cli_cart),
+            "--signing-key", str(sk_p),
+            "--signing-profile", "ed25519-v2",
+            "--quantize-int8",
+            "--json",
+        ],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert p_cli.returncode == 0, p_cli.stderr
+    cli_data = json.loads(p_cli.stdout)
+    assert cli_data["quantize_int8"] is True
+    cli_uw = starbody.unwrap_peft_lora(cli_cart, tmp_path / "cli_uw_out", public_key=pk_p)
+    assert cli_uw["tensor_count"] == 3
+
+
+def test_ramification_template_plugin_discovery_and_packaging(tmp_path: Path) -> None:
+    import tomllib
+
+    tpl_root = REPO_ROOT / "examples" / "ramification_template"
+    pyproject_data = tomllib.loads((tpl_root / "pyproject.toml").read_text(encoding="utf-8"))
+    ep_group = pyproject_data.get("project", {}).get("entry-points", {}).get("starbody.profiles", {})
+    assert "template_vertical" in ep_group
+
+    sys.path.insert(0, str(tpl_root))
+    try:
+        import starbody_ramification_template as tpl  # type: ignore[import-not-found]
+
+        prof = tpl.get_profile()
+        starbody.register_domain_profile(prof)
+
+        peft_dir = tmp_path / "tpl_peft"
+        peft_dir.mkdir(parents=True, exist_ok=True)
+        safetensors_save(
+            {
+                "model.layers.0.mlp.down_proj.lora_A.weight": torch.randn((4, 32), dtype=torch.float16),
+                "model.layers.0.mlp.down_proj.lora_B.weight": torch.randn((32, 4), dtype=torch.float16),
+            },
+            str(peft_dir / "adapter_model.safetensors"),
+        )
+        sk, pk, sprof = _sign_context(tmp_path)
+        cart_path = tmp_path / "tpl_adapter.starbody"
+        wrap_res = tpl.package_adapter(
+            peft_dir,
+            cart_path,
+            deployment_unit_id="unit-alpha-01",
+            policy_revision="2026.12",
+            operator_org="Example Lab",
+            signing_key=sk,
+            signing_profile=sprof,
+            quantize_int8=True,
+        )
+        assert wrap_res["domain_id"] == tpl.TEMPLATE_DOMAIN_ID
+        audit = tpl.audit_adapter(
+            cart_path,
+            public_key=pk,
+            expected_archive_sha384=wrap_res["archive_sha384"],
+        )
+        assert audit.passed is True
+    finally:
+        if "template-vertical" in prof_mod.DOMAIN_PROFILES:
+            starbody.unregister_domain_profile("template-vertical")
+        if str(tpl_root) in sys.path:
+            sys.path.remove(str(tpl_root))

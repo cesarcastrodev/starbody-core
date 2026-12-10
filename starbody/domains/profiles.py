@@ -344,6 +344,7 @@ def compile_domain_cartridge(
     ledger_path: Optional[Union[str, Path]] = None,
     signing_profile: Optional[str] = None,
     enforce_size_limit: bool = True,
+    preserve_dtypes: bool = False,
 ) -> Path:
     """
     Compiles a `.starbody` v2.0.0 cartridge annotated and size-checked against `domain_id`.
@@ -366,6 +367,7 @@ def compile_domain_cartridge(
         signing_key=signing_key,
         ledger_path=ledger_path,
         signing_profile=signing_profile,
+        preserve_dtypes=preserve_dtypes,
     )
 
     archive_bytes = out_path.stat().st_size

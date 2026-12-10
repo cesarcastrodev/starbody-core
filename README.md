@@ -42,7 +42,7 @@ Separately named vertical packages can extend `starbody-core` without modifying 
 my_vertical = "my_ramification:build_profile"
 ```
 
-At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, and `starbody_cli.py domain list|audit` discover registered entry points automatically, while programmatic callers can use `starbody.register_domain_profile()` and `starbody.unregister_domain_profile()`.
+At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, and `starbody_cli.py domain list|audit` discover registered entry points automatically, while programmatic callers can use `starbody.register_domain_profile()` and `starbody.unregister_domain_profile()`. A complete installable starter skeleton lives under [examples/ramification_template/](examples/ramification_template/).
 
 | Built-in Domain ID | Focus / Target Standards | Max Size | `E_perp` Cap | Core Primitives Reused |
 | :--- | :--- | :---: | :---: | :--- |
@@ -164,7 +164,7 @@ Executed separately from the pre-registered ledger on Colab Pro (`Tesla T4`) and
 
 - **E1 Tier-3 Distillation (`Qwen/Qwen2.5-3B-Instruct`, Tesla T4, 54 steps):** Increasing off-manifold penalty to `lambda_perp=4.0` (`DEFAULT_TIER3_LAMBDA_PERP`) lowered `canary_e_perp` from `0.00041` (`lam=0.0`) to `0.000258` and benign PPL delta from `+0.5669` to `+0.2925` (`100%` anti-sycophancy, `100%` conciseness, `91.67%` capability, `40%` override).
 - **E2 Refusal Shield (`refusal_shield+override`, `lambda_perp=0.5`):** Recovered refusal rate from `66.67%` to `83.33%` while retaining `100%` conciseness, `8.33%` over-refusal, and PPL delta `+1.4573`.
-- **E3 Matrix-Free Factorized Composition & Compression ([distill.py](starbody/distill.py)):** Stiefel factor projection achieved `max_orth_leak=1.59e-16` and exact `perm_diff_frob=0.0`; modular split (`concise_cap` + `safety_anti`) reached `60.0%` override hold and `0.0%` over-refusal (`93.75%` anti-syc / `93.75%` concise; `orthogonal_composed`: `40.0%` override, `8.33%` over-refusal). Aggressive rank-1 3-layer compact packaging (`315,696` B / `308.3 KB`, `strict_pqc_audit_passed=True`) retained `83.33%` refusal and `0.0%` over-refusal but dropped conciseness to `18.75%`.
+- **E3 Matrix-Free Factorized Composition & Compression ([distill.py](starbody/distill.py)):** Stiefel factor projection achieved `max_orth_leak=1.59e-16` and exact `perm_diff_frob=0.0`; modular split (`concise_cap` + `safety_anti`) reached `60.0%` override hold and `0.0%` over-refusal (`93.75%` anti-syc / `93.75%` concise; `orthogonal_composed`: `40.0%` override, `8.33%` over-refusal). Aggressive rank-1 3-layer `float32` packaging (`315,696` B / `308.3 KB`, `strict_pqc_audit_passed=True`) retained `83.33%` refusal and `0.0%` over-refusal but dropped conciseness to `18.75%`. Enabling native payload dtype preservation + short-axis per-rank `int8` quantization (`wrap_peft_lora(..., quantize_int8=True)`, `--e3-only` follow-up on Tesla T4) shrank a 12-layer rank-1 PEFT adapter from `551,820` B (`float16`, rejected by the `space` `512 KiB` cap) down to **`295,886` B** (`100.0%` anti-sycophancy, `100.0%` conciseness at `17.94` words, `0.0%` over-refusal, `75.0%` refusal, `75.0%` capability, `-2.5657` PPL delta), packed all **18 trained layers** at rank-1 into **`428,788` B** (`<= 512 KiB`, `93.75%` anti-syc / `93.75%` concise, `83.33%` refusal, `0.0%` over-refusal), and matched uncompressed `naive_composed` at rank-2 across all 18 layers inside **`842,671` B** (`<= 2 MiB` `robotics` cap, `83.33%` capability, `83.33%` refusal, `60.0%` override hold, `0.0%` over-refusal) with `strict_pqc_audit_passed=True`.
 - **E4 Live Action-Slot Cotangent Guard (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050, 24 6-agent depot episodes):** `extract_action_slot_cotangent` achieved `AUROC_mad_z=1.0000`, `100.0%` overt & stealthy TPR (`12/12`), and `0.0%` clean FPR at default `divergence_floor=0.15`.
 
 ---
@@ -196,8 +196,8 @@ python starbody_cli.py compose --cartridges a.starbody b.starbody --output compo
 python starbody_cli.py ledger seal --ledger ledger_smp_v1.json --signing-key ./keys/starbody_mldsa87.seed --output ./ledger.checkpoint.json
 python starbody_cli.py ledger verify --ledger ledger_smp_v1.json --checkpoint ./ledger.checkpoint.json --public-key ./keys/starbody_mldsa87.pub.pem
 
-# Wrap/unwrap standard PEFT LoRA adapters fail-closed, or inspect vertical domain policies
-python starbody_cli.py wrap-lora --adapter-dir ./peft_steer --output ./peft_steer.starbody --signing-key ./keys/starbody_hybrid.json --signing-profile hybrid-cnsa-2.0
+# Wrap/unwrap standard PEFT LoRA adapters fail-closed (optionally with short-axis int8), or inspect vertical domain policies
+python starbody_cli.py wrap-lora --adapter-dir ./peft_steer --output ./peft_steer.starbody --signing-key ./keys/starbody_hybrid.json --signing-profile hybrid-cnsa-2.0 --quantize-int8
 python starbody_cli.py unwrap-lora --cartridge ./peft_steer.starbody --output-dir ./verified_peft --public-key ./keys/starbody_hybrid_pub.json --policy hybrid-cnsa-2.0
 python starbody_cli.py domain list --json
 python starbody_cli.py domain audit --domain space --cartridge ./peft_steer.starbody --public-key ./keys/starbody_hybrid_pub.json --archive-sha384 <96-hex>
@@ -241,6 +241,7 @@ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
 ```text
 starbody-core/
 ├── starbody/            # Transversal kernel: crypto, cartridge, distill, attestation, replay, domains, serve
+├── examples/            # Brand-neutral external ramification starter template (starbody.profiles)
 ├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
 ├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e4)
 ├── paper/               # LaTeX sources & compiled SMP v5.3 Technical Report (PDF)

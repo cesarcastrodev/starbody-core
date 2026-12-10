@@ -430,6 +430,13 @@ def _expand_signing_keys_for_v2(
     return signers, expected_ids
 
 
+def _is_geometry_tensor_key(key: str) -> bool:
+    """Returns True for manifold geometry tensors whose invariants require float32+ precision."""
+    if key in ("u_parallel", "a_skew", "baseline_mean"):
+        return True
+    return key.startswith("layer_") and key.endswith((".u_parallel", ".a_skew", ".baseline_mean"))
+
+
 def compile_cartridge(
     output_path: Union[str, Path],
     manifest_dict: Dict[str, Any],
@@ -438,6 +445,7 @@ def compile_cartridge(
     signing_key: Any = None,
     ledger_path: Optional[Union[str, Path]] = None,
     signing_profile: Optional[str] = None,
+    preserve_dtypes: bool = False,
 ) -> Path:
     """
     Compiles a deterministic `.starbody` cartridge archive using `safetensors` (zero pickle).
@@ -446,6 +454,8 @@ def compile_cartridge(
     `signatures/<alg>_<key_id>.sig` detached over raw UTF-8 `manifest.json` bytes, SHA-384 + SHA-256).
     Explicitly passing `format_version == "starbody.v1"` without `signing_profile` and without PQC keys
     preserves legacy v1 compilation for existing v1 compatibility tests.
+    When `preserve_dtypes=True`, non-geometry payload tensors retain their native safetensors dtype
+    (e.g. `float16`, `bfloat16`, `int8`) while manifold geometry tensors remain `float32`.
     """
     out_file = Path(output_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -455,7 +465,10 @@ def compile_cartridge(
         t = tensors_dict[key]
         if not isinstance(t, torch.Tensor):
             raise TypeError(f"Expected Tensor for key '{key}', got {type(t).__name__}")
-        clean_tensors[key] = t.detach().cpu().contiguous().to(torch.float32)
+        t_clean = t.detach().cpu().contiguous()
+        if not preserve_dtypes or _is_geometry_tensor_key(key):
+            t_clean = t_clean.to(torch.float32)
+        clean_tensors[key] = t_clean
 
     tensors_bytes = safetensors_save(clean_tensors)
     lp = Path(ledger_path) if ledger_path is not None else None

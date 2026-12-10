@@ -155,6 +155,8 @@ from starbody.replay import (
 )
 from starbody.distill import (
     DEFAULT_TIER3_LAMBDA_PERP,
+    PEFT_INT8_SCHEME,
+    PEFT_SCALE_PREFIX,
     PEFT_TENSOR_PREFIX,
     Tier3DistillConfig,
     compose_factorized_lora_deltas,
@@ -348,6 +350,8 @@ __all__ = [
     "is_valid_human_identity",
     "MonotonicSequenceGuard",
     "DEFAULT_TIER3_LAMBDA_PERP",
+    "PEFT_INT8_SCHEME",
+    "PEFT_SCALE_PREFIX",
     "PEFT_TENSOR_PREFIX",
     "Tier3DistillConfig",
     "compose_factorized_lora_deltas",

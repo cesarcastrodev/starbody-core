@@ -13,7 +13,7 @@ import hmac
 import json
 from pathlib import Path
 import re
-from typing import Any, Dict, Mapping, Optional, Set, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Set, Tuple, Union
 
 from safetensors.torch import load_file as safetensors_load, save as safetensors_save
 import torch
@@ -30,6 +30,8 @@ from starbody.domains.profiles import compile_domain_cartridge
 
 DEFAULT_TIER3_LAMBDA_PERP: float = 4.0
 PEFT_TENSOR_PREFIX: str = "peft."
+PEFT_SCALE_PREFIX: str = "peft_scale."
+PEFT_INT8_SCHEME: str = "per_short_axis_int8_v1"
 
 _LAYER_INDEX_RE = re.compile(r"(?:layers?|blocks?|h)\.(\d+)\.")
 
@@ -267,14 +269,16 @@ def wrap_peft_lora(
     ledger_path: Optional[Union[str, Path]] = None,
     summary_layers: int = 4,
     enforce_size_limit: bool = True,
+    quantize_int8: bool = False,
 ) -> Dict[str, Any]:
     """
     Packages a PEFT LoRA directory (`adapter_model.safetensors` + optional `adapter_config.json`)
     into a zero-pickle, optionally PQC-signed `.starbody` v2.0.0 cartridge.
 
-    Note: `compile_cartridge` serializes stored safetensors as `float32`, which preserves
-    `float16`, `bfloat16`, `float32`, and `int8` PEFT values losslessly upon dtype restoration in
-    `unwrap_peft_lora` (`float64` narrows to `float32`).
+    Uses `preserve_dtypes=True` so native `float16`, `bfloat16`, and `int8` PEFT payloads stay
+    compact without `float32` bloat (while manifold summary geometry tensors remain `float32`).
+    When `quantize_int8=True`, 2D+ floating tensors with `numel >= 64` are additionally
+    compressed via `per_short_axis_int8_v1` (short-axis per-rank `int8` + `float32` scale).
     """
     src_dir = Path(adapter_dir)
     safetensors_path = src_dir / "adapter_model.safetensors"
@@ -298,20 +302,28 @@ def wrap_peft_lora(
 
     tensors_dict: Dict[str, torch.Tensor] = {}
     tensor_dtypes: Dict[str, str] = {}
+    quantized_keys: List[str] = []
     for k in sorted(raw_tensors.keys()):
         t = raw_tensors[k]
         dtype_name = str(t.dtype).replace("torch.", "")
         if dtype_name not in _ALLOWED_RESTORE_DTYPES:
             raise StarbodyPolicyError(f"Unsupported PEFT tensor dtype '{dtype_name}' on key '{k}'.")
         tensor_dtypes[k] = dtype_name
-        tensors_dict[f"{PEFT_TENSOR_PREFIX}{k}"] = t
+        if quantize_int8 and t.ndim >= 2 and t.is_floating_point() and int(t.numel()) >= 64:
+            short_axis = min(range(t.ndim), key=lambda d: int(t.shape[d]))
+            q_t, scale_t = quantize_factor_int8(t, axis=short_axis)
+            tensors_dict[f"{PEFT_TENSOR_PREFIX}{k}"] = q_t
+            tensors_dict[f"{PEFT_SCALE_PREFIX}{k}"] = scale_t
+            quantized_keys.append(k)
+        else:
+            tensors_dict[f"{PEFT_TENSOR_PREFIX}{k}"] = t
 
     summary = _build_peft_summary_tensors(raw_tensors, max_layers=summary_layers)
     tensors_dict.update(summary)
 
     manifest: Dict[str, Any] = dict(manifest_extra or {})
     manifest["artifact_kind"] = "peft_lora_v1"
-    manifest["peft_adapter"] = {
+    peft_manifest_entry: Dict[str, Any] = {
         "format": "starbody.peft_lora.v1",
         "tensor_prefix": PEFT_TENSOR_PREFIX,
         "tensor_count": len(raw_tensors),
@@ -319,6 +331,13 @@ def wrap_peft_lora(
         "has_adapter_config": has_cfg,
         "adapter_config": adapter_config,
     }
+    if quantized_keys:
+        peft_manifest_entry["quantization"] = {
+            "scheme": PEFT_INT8_SCHEME,
+            "scale_prefix": PEFT_SCALE_PREFIX,
+            "quantized_keys": quantized_keys,
+        }
+    manifest["peft_adapter"] = peft_manifest_entry
     receipt = {
         "source": "wrap_peft_lora",
         "tensor_count": len(raw_tensors),
@@ -341,6 +360,7 @@ def wrap_peft_lora(
             ledger_path=ledger_path,
             signing_profile=signing_profile,
             enforce_size_limit=enforce_size_limit,
+            preserve_dtypes=True,
         )
     else:
         out_path = compile_cartridge(
@@ -351,6 +371,7 @@ def wrap_peft_lora(
             signing_key=signing_key,
             ledger_path=ledger_path,
             signing_profile=signing_profile,
+            preserve_dtypes=True,
         )
 
     out_bytes = out_path.read_bytes()
@@ -360,6 +381,8 @@ def wrap_peft_lora(
         "archive_sha384": compute_digests(out_bytes)["sha384"],
         "tensor_count": len(raw_tensors),
         "domain_id": domain_id,
+        "quantize_int8": bool(quantized_keys),
+        "quantized_tensor_count": len(quantized_keys),
     }
 
 
@@ -380,7 +403,8 @@ def unwrap_peft_lora(
     back into `adapter_model.safetensors` (+ `adapter_config.json` when present).
 
     Defaults to `require_signature=True` so unsigned or unpinned archives are rejected before
-    creating or modifying files inside `output_dir`.
+    creating or modifying files inside `output_dir`. Supports `per_short_axis_int8_v1`
+    dequantization back to each tensor's recorded dtype.
     """
     path = Path(cartridge_path)
     if not path.exists():
@@ -419,6 +443,46 @@ def unwrap_peft_lora(
     dtype_map = peft_meta.get("tensor_dtypes")
     if not isinstance(dtype_map, Mapping) or not dtype_map:
         raise StarbodyIntegrityError("Missing or empty `tensor_dtypes` map in `peft_adapter` metadata.")
+    expected_keys = {str(k) for k in dtype_map.keys()}
+
+    quant_meta = peft_meta.get("quantization")
+    scale_prefix: Optional[str] = None
+    quantized_keys: Set[str] = set()
+    if quant_meta is not None:
+        if not isinstance(quant_meta, Mapping):
+            raise StarbodyIntegrityError("Malformed `quantization` object in `peft_adapter` metadata.")
+        if quant_meta.get("scheme") != PEFT_INT8_SCHEME:
+            raise StarbodyPolicyError(f"Unsupported PEFT quantization scheme: {quant_meta.get('scheme')!r}.")
+        scale_prefix = str(quant_meta.get("scale_prefix", PEFT_SCALE_PREFIX))
+        if not scale_prefix or scale_prefix == prefix:
+            raise StarbodyIntegrityError("Invalid `scale_prefix` in `peft_adapter.quantization`.")
+        q_keys_raw = quant_meta.get("quantized_keys")
+        if not isinstance(q_keys_raw, list) or not q_keys_raw or not all(isinstance(k, str) and k for k in q_keys_raw):
+            raise StarbodyIntegrityError("Invalid `quantized_keys` list in `peft_adapter.quantization`.")
+        if len(q_keys_raw) != len(set(q_keys_raw)):
+            raise StarbodyIntegrityError("Duplicate keys in `peft_adapter.quantization.quantized_keys`.")
+        quantized_keys = set(q_keys_raw)
+        if not quantized_keys.issubset(expected_keys):
+            extra_q = sorted(quantized_keys - expected_keys)
+            raise StarbodyIntegrityError(f"`quantized_keys` references unknown tensor(s): {extra_q}.")
+
+    scales: Dict[str, torch.Tensor] = {}
+    for full_key in sorted(verified.tensors.keys()):
+        if scale_prefix is not None and full_key.startswith(scale_prefix):
+            orig_key = full_key[len(scale_prefix) :]
+            if not orig_key or orig_key not in quantized_keys:
+                raise StarbodyIntegrityError(
+                    f"Unexpected quantization scale tensor '{full_key}' not registered in `quantized_keys`."
+                )
+            scales[orig_key] = verified.tensors[full_key].detach().cpu()
+        elif quant_meta is None and full_key.startswith(PEFT_SCALE_PREFIX):
+            raise StarbodyIntegrityError(
+                f"Unexpected quantization scale tensor '{full_key}' present without `quantization` metadata."
+            )
+
+    if quantized_keys and set(scales.keys()) != quantized_keys:
+        missing_s = sorted(quantized_keys - set(scales.keys()))
+        raise StarbodyIntegrityError(f"Missing quantization scale tensor(s): {missing_s}.")
 
     restored: Dict[str, torch.Tensor] = {}
     for full_key in sorted(verified.tensors.keys()):
@@ -431,9 +495,16 @@ def unwrap_peft_lora(
         target_dtype = _ALLOWED_RESTORE_DTYPES.get(dtype_name)
         if target_dtype is None:
             raise StarbodyPolicyError(f"Unsupported restore dtype '{dtype_name}' for tensor '{orig_key}'.")
-        restored[orig_key] = verified.tensors[full_key].detach().cpu().to(target_dtype).contiguous()
+        raw_t = verified.tensors[full_key].detach().cpu()
+        if orig_key in quantized_keys:
+            if raw_t.dtype != torch.int8:
+                raise StarbodyIntegrityError(
+                    f"Quantized PEFT tensor '{orig_key}' must have dtype int8, got {raw_t.dtype}."
+                )
+            restored[orig_key] = dequantize_factor_int8(raw_t, scales[orig_key], dtype=target_dtype)
+        else:
+            restored[orig_key] = raw_t.to(target_dtype).contiguous()
 
-    expected_keys = {str(k) for k in dtype_map.keys()}
     if not restored or set(restored.keys()) != expected_keys:
         missing = sorted(expected_keys - set(restored.keys()))
         raise StarbodyIntegrityError(f"PEFT payload missing expected tensor(s): {missing}.")
@@ -472,6 +543,8 @@ def unwrap_peft_lora(
 
 __all__ = [
     "DEFAULT_TIER3_LAMBDA_PERP",
+    "PEFT_INT8_SCHEME",
+    "PEFT_SCALE_PREFIX",
     "PEFT_TENSOR_PREFIX",
     "Tier3DistillConfig",
     "compose_factorized_lora_deltas",

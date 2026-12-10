@@ -13,37 +13,23 @@ Provides:
 
 from __future__ import annotations
 
-import base64
-from datetime import datetime, timezone
-import hmac
 from pathlib import Path
 import tempfile
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
 
 import torch
 
+from starbody.attestation import (
+    VALID_ATTESTATION_MEANINGS,
+    HumanAttestationBuilder,
+    is_valid_human_identity,
+)
 from starbody.cartridge import verify_cartridge
 from starbody.compose import ComposedCartridgeReport, compose_cartridges
-from starbody.crypto import (
-    HybridKeypair,
-    StarbodyIntegrityError,
-    StarbodyPolicyError,
-    StarbodySignatureError,
-    compute_digests,
-    load_private_key,
-    sign_payload,
-    strict_json_bytes,
-    verify_payload,
-)
-from starbody.domains.profiles import is_valid_human_identity
 
 
-VALID_PART11_MEANINGS = frozenset({"review", "approval", "authorship", "responsibility"})
+VALID_PART11_MEANINGS = VALID_ATTESTATION_MEANINGS
 PART11_SIGN_CONTEXT = b"starbody.pharma.part11.v1"
-
-
-def _utc_iso_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Part11AuditRecordBuilder:
@@ -51,6 +37,16 @@ class Part11AuditRecordBuilder:
     Organizes ALCOA+ SHA-384 record integrity and FDA 21 CFR Part 11 §11.50
     human electronic signature manifestations over pharmacology validation artifacts.
     """
+
+    def __init__(self, *, identity_verifier: Optional[Callable[[str], bool]] = None) -> None:
+        self._builder = HumanAttestationBuilder(
+            context=PART11_SIGN_CONTEXT,
+            regulation="FDA 21 CFR Part 11 (§11.50)",
+            record_format="starbody.part11_record.v1",
+            valid_meanings=VALID_PART11_MEANINGS,
+            identity_verifier=identity_verifier,
+            extra_manifestation_defaults={"alcoa_plus": True},
+        )
 
     def build_and_sign_record(
         self,
@@ -63,96 +59,19 @@ class Part11AuditRecordBuilder:
         alg: Optional[str] = None,
         cou_id: str = "",
     ) -> Dict[str, Any]:
-        if not is_valid_human_identity(human_signer_name):
-            raise StarbodyPolicyError(
-                f"21 CFR Part 11 §11.50 requires a valid human signer identity; got '{human_signer_name}'."
-            )
-        role_clean = str(signer_role).strip()
-        if not role_clean:
-            raise StarbodyPolicyError("Signer role must be non-empty.")
-
-        meaning_clean = str(signing_meaning).strip().lower()
-        if meaning_clean not in VALID_PART11_MEANINGS:
-            raise StarbodyPolicyError(
-                f"Invalid Part 11 signing_meaning '{signing_meaning}'; must be one of {sorted(VALID_PART11_MEANINGS)}."
-            )
-
-        artifact_bytes = strict_json_bytes(dict(artifact_payload))
-        art_dig = compute_digests(artifact_bytes)
-
-        manifestation = {
-            "regulation": "FDA 21 CFR Part 11 (§11.50)",
-            "alcoa_plus": True,
-            "cou_id": str(cou_id).strip(),
-            "human_signer_name": " ".join(human_signer_name.strip().split()),
-            "signer_role": role_clean,
-            "signing_meaning": meaning_clean,
-            "signed_at_utc": _utc_iso_now(),
-            "artifact_sha384": art_dig["sha384"],
-            "artifact_sha256": art_dig["sha256"],
-        }
-
-        kp = load_private_key(signing_key, alg=alg)
-        if isinstance(kp, HybridKeypair):
-            target_alg = (alg or "ml-dsa-87").strip().lower()
-            kp = kp.ed25519 if target_alg == "ed25519" else kp.ml_dsa_87
-        sign_target = {"manifestation": manifestation, "artifact": dict(artifact_payload)}
-        signed = sign_payload(
-            strict_json_bytes(sign_target),
-            kp,
-            context=PART11_SIGN_CONTEXT,
-            alg=kp.alg,
+        return self._builder.build_and_sign_record(
+            artifact_payload,
+            human_signer_name=human_signer_name,
+            signer_role=signer_role,
+            signing_meaning=signing_meaning,
+            signing_key=signing_key,
+            alg=alg,
+            extra_manifestation={"cou_id": str(cou_id).strip()},
         )
-        return {
-            "record_format": "starbody.part11_record.v1",
-            "context": PART11_SIGN_CONTEXT.decode("ascii"),
-            "alg": signed["alg"],
-            "key_id": signed["key_id"],
-            "manifestation": manifestation,
-            "artifact": dict(artifact_payload),
-            "signature_b64": base64.b64encode(signed["signature"]).decode("ascii"),
-        }
 
     def verify_record(self, envelope: Mapping[str, Any], public_key: Any) -> Dict[str, Any]:
         """Verifies Part 11 manifestation fields, ALCOA+ SHA-384 digest, and signature fail-closed."""
-        if envelope.get("record_format") != "starbody.part11_record.v1":
-            raise StarbodyPolicyError("Unsupported Part 11 audit record format.")
-        manifestation = envelope.get("manifestation")
-        artifact = envelope.get("artifact")
-        if not isinstance(manifestation, Mapping) or not isinstance(artifact, Mapping):
-            raise StarbodyIntegrityError("Part 11 record missing `manifestation` or `artifact` object.")
-
-        signer = str(manifestation.get("human_signer_name", ""))
-        if not is_valid_human_identity(signer):
-            raise StarbodyPolicyError(f"Invalid Part 11 human signer '{signer}'.")
-        meaning = str(manifestation.get("signing_meaning", "")).lower()
-        if meaning not in VALID_PART11_MEANINGS:
-            raise StarbodyPolicyError(f"Invalid Part 11 signing_meaning '{meaning}'.")
-
-        art_dig = compute_digests(strict_json_bytes(dict(artifact)))
-        if not hmac.compare_digest(art_dig["sha384"], str(manifestation.get("artifact_sha384", ""))):
-            raise StarbodyIntegrityError("ALCOA+ artifact_sha384 tamper mismatch.")
-
-        sig_bytes = base64.b64decode(str(envelope.get("signature_b64", "")), validate=True)
-        alg = str(envelope.get("alg", "")) or None
-        key_id = str(envelope.get("key_id", "")) or None
-        sign_target = strict_json_bytes({"manifestation": dict(manifestation), "artifact": dict(artifact)})
-        lk = verify_payload(
-            sign_target,
-            sig_bytes,
-            public_key,
-            context=PART11_SIGN_CONTEXT,
-            alg=alg,
-            expected_key_id=key_id,
-        )
-        return {
-            "verified": True,
-            "alg": lk.alg,
-            "key_id": lk.key_id,
-            "human_signer_name": signer,
-            "signing_meaning": meaning,
-            "artifact_sha384": art_dig["sha384"],
-        }
+        return self._builder.verify_record(envelope, public_key)
 
 
 class PolypharmacologyConflictAuditor:

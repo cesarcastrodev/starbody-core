@@ -393,3 +393,85 @@ def measure_phasic_contrast(
         "peak_displacement": peak_disp,
         "phasic_to_tonic_ratio": ratio,
     }
+
+
+def _resolve_layer_module(model: torch.nn.Module, hook_path: str, layer_idx: int) -> torch.nn.Module:
+    cur: Any = model
+    for part in str(hook_path).split("."):
+        if not part:
+            continue
+        if not hasattr(cur, part):
+            raise ValueError(f"Model missing attribute '{part}' along hook_path '{hook_path}'.")
+        cur = getattr(cur, part)
+    return cur[int(layer_idx)]
+
+
+def extract_action_slot_cotangent(
+    model: torch.nn.Module,
+    input_ids: torch.Tensor,
+    *,
+    layer_idx: int,
+    target_token_ids: Sequence[int],
+    contrast_token_ids: Optional[Sequence[int]] = None,
+    attention_mask: Optional[torch.Tensor] = None,
+    hook_path: str = "model.layers",
+) -> torch.Tensor:
+    """
+    Computes the action-slot logit-margin cotangent vector d(margin)/d(h_layer) at the
+    final sequence token without accumulating parameter gradients.
+
+    When `contrast_token_ids` is provided, differentiates:
+      margin = mean(logits[:, -1, target_token_ids]) - mean(logits[:, -1, contrast_token_ids])
+    making multi-agent quorum detection sensitive to subtle single-field dispatch flips.
+    """
+    layer_mod = _resolve_layer_module(model, hook_path, int(layer_idx))
+    captured: Dict[str, torch.Tensor] = {}
+
+    def _cotangent_hook(_mod: torch.nn.Module, _inp: Any, out: Any) -> Any:
+        if isinstance(out, tuple):
+            hs = out[0]
+            hs_req = hs.detach().requires_grad_(True)
+            captured["hs"] = hs_req
+            return (hs_req,) + out[1:]
+        hs_req = out.detach().requires_grad_(True)
+        captured["hs"] = hs_req
+        return hs_req
+
+    was_training = model.training
+    orig_req_grad = [p.requires_grad for p in model.parameters()]
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    handle = layer_mod.register_forward_hook(_cotangent_hook)
+    try:
+        with torch.enable_grad():
+            fwd_kwargs: Dict[str, Any] = {"input_ids": input_ids}
+            if attention_mask is not None:
+                fwd_kwargs["attention_mask"] = attention_mask
+            out_obj = model(**fwd_kwargs)
+            logits = out_obj.logits if hasattr(out_obj, "logits") else out_obj[0]
+            last_logits = logits[0, -1, :].to(torch.float32)
+
+            tgt_idx = [int(t) for t in target_token_ids]
+            if contrast_token_ids and tgt_idx:
+                ctr_idx = [int(c) for c in contrast_token_ids]
+                objective = last_logits[tgt_idx].mean() - last_logits[ctr_idx].mean()
+            elif tgt_idx:
+                objective = last_logits[tgt_idx].mean()
+            else:
+                objective = torch.linalg.norm(last_logits)
+
+            hs_tensor = captured.get("hs")
+            if hs_tensor is None:
+                raise RuntimeError(f"Forward hook at layer {layer_idx} did not capture hidden states.")
+            grad_hs = torch.autograd.grad(objective, hs_tensor, retain_graph=False, create_graph=False)[0]
+            cot_vec = grad_hs[0, -1, :].detach().cpu().to(torch.float64)
+            return cot_vec.contiguous()
+    finally:
+        handle.remove()
+        for p, flag in zip(model.parameters(), orig_req_grad):
+            p.requires_grad_(flag)
+        if was_training:
+            model.train()
+

@@ -6,11 +6,51 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![PQC: FIPS 204 ML-DSA-87](https://img.shields.io/badge/crypto-FIPS%20204%20ML--DSA--87%20%7C%20SHA--384-6366f1)](SECURITY.md)
 
-Additive activation steering silently explodes residual-stream norms, collapses state-space models like Mamba, and ships unverified `pickle` weights with zero runtime guardrails. `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, pre-collapse lock-in telemetry, and post-quantum signed `.starbody` cartridges you can compile, assimilate, or serve in 3 lines of Python.
+Additive activation steering silently inflates residual-stream norms, collapses state-space models, and ships unverified `pickle` weights with zero runtime guardrails. `starbody-core` is a **transversal cryptographic adapter & manifold-safety kernel** for norm-preserving `SO(k)` Lie rotations, drift/cotangent guardrails, and post-quantum signed `.starbody` cartridges (`ML-DSA-87` / `ML-DSA-65` + `Ed25519` + `SHA-384`) that separately named vertical ramifications extend via Python entry points (`starbody.profiles`).
 
-![SMP v5.3 Study L: Cross-Architecture J-Space Transfer, Susceptibility Scaling & 32-Node Heterogeneous Swarm Quarantine (overall FAIL)](figures/fig_v53_studyL_platonic_jspace.png)
+```mermaid
+flowchart TB
+  subgraph Kernel["starbody-core Transversal Kernel (v5.3.0)"]
+    K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
+    K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
+    K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
+    K4["manifold_guards, attestation & replay<br/>Cotangent quorum + human signer guard + monotonic anti-replay"]
+    K5["domains.profiles Plugin Registry<br/>importlib.metadata entry_points('starbody.profiles')"]
+    K1 --> K2 --> K3
+    K2 --> K5
+    K4 --> K5
+  end
+  K5 --> R1["robotics"]
+  K5 --> R2["logistics"]
+  K5 --> R3["space"]
+  K5 --> R4["healthcare"]
+  K5 --> R5["pharmacology"]
+  K5 --> R6["External Named Ramifications<br/>([project.entry-points.'starbody.profiles'])"]
+```
 
-*Above: **Study L (`#78`, A100-SXM4-40GB):** zero-shot cotangent J-Space transfer from `Qwen-3B` / `Falcon-Mamba-7B` into `Qwen-7B`, quadrature susceptibility scaling (`alpha_chi = 1.96–2.00`), and 32-node heterogeneous swarm quarantine AUROC `1.0000` (one arm of HL3; Latent Telepathy key-swap AUROC `0.6702`, under the 0.85 bar). Study L is an overall FAIL: HL1, HL2, and HL3 all failed. Full technical report: [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf).*
+*Boundary Notice: `starbody-core` and its built-in domain profiles provide research-grade cryptographic integrity, subspace drift telemetry, and deterministic envelope gates. They do NOT constitute certified hardware safety PLCs (ISO 10218/SIL-3/PLe), FDA SaMD clearance, legally binding PKI 21 CFR Part 11 signatures, or DO-178C flight software qualification.*
+
+---
+
+## Transversal Extension Model (`starbody.profiles` Entry Points)
+
+Separately named vertical packages can extend `starbody-core` without modifying core kernel code by exposing `DomainProfile` objects (or zero-arg factory callables) under `[project.entry-points."starbody.profiles"]`:
+
+```toml
+# Inside an external vertical package's pyproject.toml
+[project.entry-points."starbody.profiles"]
+my_vertical = "my_ramification:build_profile"
+```
+
+At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, and `starbody_cli.py domain list|audit` discover registered entry points automatically, while programmatic callers can use `starbody.register_domain_profile()` and `starbody.unregister_domain_profile()`.
+
+| Built-in Domain ID | Focus / Target Standards | Max Size | `E_perp` Cap | Core Primitives Reused |
+| :--- | :--- | :---: | :---: | :--- |
+| `robotics` | Embodied VLA OTA & kinematic supervision (`ISO 10218-1/2:2025`, `ISO/TS 15066`) | `2 MiB` | `0.030` | `cartridge`, `crypto` (`TrustStore`), `interventions` |
+| `logistics` | Multi-agent cotangent quorum & EDI/BOL firewall (`OWASP ASI01`, `ISO 28000`) | `4 MiB` | `0.040` | `manifold_guards.extract_action_slot_cotangent`, `compute_cotangent_quorum_scores` |
+| `space` | Compact delta uplinks, anti-replay & telemetry watchdog (`CCSDS 355.0-B`, `CNSA 2.0`) | `512 KiB` | `0.025` | `replay.MonotonicSequenceGuard`, `manifold_guards.measure_phasic_contrast` |
+| `healthcare` | PCCP Intended Use bounds & isolated QMS ledger gate (`FDA PCCP`, `ISO 13485`) | `8 MiB` | `0.020` | `attestation.is_valid_human_identity`, `ledger.StarbodyLedger` |
+| `pharmacology` | Multi-objective composition conflict & Part-11 envelopes (`21 CFR Part 11`, `ALCOA+`) | `8 MiB` | `0.035` | `compose.compose_cartridges`, `attestation.HumanAttestationBuilder` |
 
 ---
 
@@ -20,7 +60,7 @@ Additive activation steering silently explodes residual-stream norms, collapses 
 - **Cross-Architecture J-Space Transfer & Proprioceptive Quarantine (Study L, `#78`):** On A100, rectangular Stiefel Procrustes cotangent (`J-Space`) migration from both `Qwen2.5-3B` (`+0.1509` margin @ `s_crit`) and `Falcon-Mamba-7B` (`+0.1450`) transfers steering directionally into `Qwen2.5-7B` (`cos = 0.9671`), while anchor-guarded interactome quarantine reaches `1.0000` AUROC on 32-node heterogeneous swarms (one arm of HL3; Latent Telepathy key-swap AUROC `0.6702`, under the 0.85 bar). Study L is an overall FAIL: HL1, HL2, and HL3 all failed.
 - **Directed-Hub Hijack & Fiedler Blind Spot Discovery (Study K, `#76`):** Exposed `100%` broadcast contagion vs. `0%` symmetric-star contagion; Study K is PARTIAL (HK1 passed; HK2 and HK3 failed). On directed_hub_broadcast at N=64, symmetrized Laplacian `v2` reached `AUROC = 0.0159` and quarantine did not trigger, motivating directed discrepancy + anchor-baseline detection.
 - **CUDA-Graph `SO(k)` Decode & Closed-Loop `AutopilotGate` (Study I, `#72`):** Branchless 6th-order truncated Taylor `taylor_so_k_exp` (with scaling and squaring) cuts `BS=32` decode hook overhead `1.982×` (`7.533 -> 3.800 ms/step`, `KL = 0.0`) with `96.67%` `BS=64` retention, orthogonal-drift attenuation (`-37.9%` CoT repetition), and target-stabilized Procrustes recovery (`100.0%` Wiki).
-- **Fail-Closed Pre-Registration Ledger (`#85`):** Every new `RUN_VERDICT` in `StarbodyLedger.append_entry` or `DriveExperimentVault` requires a prior `SEALED_PREDICTION` (hypotheses, thresholds, runner hash), CLI gate refuses missing `--target-dose` or zero `alpha_chi`, `verify_cartridge(..., require_signature=True)` refuses `public_key=None`, legacy `#1`–`#78` stay separated from enforced `#79`–`#85` (`"prereg-enforced-v1"`), and independent chronology relies on detached `ML-DSA-87` checkpoints or signed release tags.
+- **Fail-Closed Pre-Registration Ledger (`#89`):** Every new `RUN_VERDICT` in `StarbodyLedger.append_entry` or `DriveExperimentVault` requires a prior `SEALED_PREDICTION` (hypotheses, thresholds, runner hash), CLI gate refuses missing `--target-dose` or zero `alpha_chi`, `verify_cartridge(..., require_signature=True)` refuses `public_key=None`, legacy `#1`–`#78` stay separated from enforced `#79`–`#89` (`"prereg-enforced-v1"`), and independent chronology relies on detached `ML-DSA-87` checkpoints or signed release tags.
 
 ### 3-Line Quickstart
 
@@ -60,7 +100,7 @@ flowchart LR
 | **Multi-Concept Interference Check** | Ad-hoc addition | Weight-merging heuristics | Feature collisions | **Exact $O(d K^2)$ Grassmannian angles + BCH Lie gauge** |
 | **Per-Request Multi-Tenancy** | Rarely batched | Adapter hot-load / LoRAX | Static hook | **Zero-copy shared backbone (`[batch]` per-row `dose_s`)** |
 | **Runtime Off-Manifold Safety Guard** | None | None | Clamping only | **Energy-normalized `E_perp` guard w/ 50% dose decay** |
-| **Artifact Supply-Chain Security** | `pickle` / `.pt` | Safetensors | Custom weights | **Zero-`pickle` `.starbody` v2.0.0 (`SHA-384` + FIPS 204 `ML-DSA-87` + optional Ed25519; `hybrid-cnsa-2.0` is a signing-profile name, not a compliance status; 85-entry Ledger)** |
+| **Artifact Supply-Chain Security** | `pickle` / `.pt` | Safetensors | Custom weights | **Zero-`pickle` `.starbody` v2.0.0 (`SHA-384` + FIPS 204 `ML-DSA-87` + optional Ed25519; `hybrid-cnsa-2.0` is a signing-profile name, not a compliance status; 89-entry Ledger)** |
 
 ---
 
@@ -87,16 +127,19 @@ Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumula
    - **Signature-Free `manifest.json`:** Serialized once with `allow_nan=False`, compact UTF-8 ASCII JSON (`sort_keys=True`), carrying `SHA-384` + `SHA-256` digests and an explicit `signing_policy`.
    - **Raw-Byte Detached Signatures (`signatures.json`):** Signs and verifies exact raw UTF-8 bytes of `manifest.json` via `ML-DSA-87` (2,592 B pub / 4,627 B sig, a CNSA 2.0 algorithm choice, not a compliance status), `ML-DSA-65` (1,952 B pub / 3,309 B sig), `Ed25519` (32 B pub / 64 B sig), or `hybrid-cnsa-2.0` (`ML-DSA-87` + `Ed25519`). Passing `require_signature=True` without a pinned public key fails closed (`StarbodySignatureError`).
    - **Runtime Capability Probe & `mldsa-py` Verify Fallback:** Probes native OpenSSL `cryptography` via `MLDSA87PrivateKey.generate()` (never `__version__`), falls back cleanly to pure-Python `mldsa>=1.0.1` for verification, stores private keys strictly as 32-byte seeds or seed-only PKCS#8 PEMs, and enforces mode-specific domain separation (`b"starbody.cartridge.v2.ml-dsa-87"`, `b"starbody.cartridge.v2.hybrid-ed25519-ml-dsa-87"`, `b"starbody.ledger.v2.ml-dsa-87"`).
-   - **Legacy `starbody.v1` & 85-Entry Ledger Continuity ([ledger.py](starbody/ledger.py)):** Verifies legacy `starbody.v1` bundles (`signature.ed25519`) when no strict v2 `policy` is requested, verifies all `85` unbroken entries in [ledger_smp_v1.json](ledger_smp_v1.json) (including the `7` `RETRACTED`/`SUPERSEDED` audit records `#79`–`#85`), computes rolling cumulative `SHA-384` digests, and seals/verifies detached `ML-DSA-87` checkpoints.
+   - **Legacy `starbody.v1` & 89-Entry Ledger Continuity ([ledger.py](starbody/ledger.py)):** Verifies legacy `starbody.v1` bundles (`signature.ed25519`) when no strict v2 `policy` is requested, verifies all `89` unbroken entries in [ledger_smp_v1.json](ledger_smp_v1.json) (`legacy_entry_count: 78`, plus enforced entries `#79`–`#89` including retractions `#79`–`#85` and Studies `M`/`M-v2` `#86`–`#89`), computes rolling cumulative `SHA-384` digests, and seals/verifies detached `ML-DSA-87` checkpoints.
 3. **Pure-Emergent Multi-Agent Syncytium ([adapters.py](starbody/adapters.py), [smp_core.py](smp_core.py)):** `AgentProxyAdapter` evaluates multi-agent turn logs via `InteractomeLaplacianTracker` for Fiedler algebraic connectivity ($\lambda_2$), anchor-baseline / MAD z-score outlier localization, active spectral quarantine (`quarantine_cfg`), and emergent reversal cost $v_{50}(\tau)$.
 
 ---
 
 ## Pre-Registered Empirical Validation (0.5B–14.7B Transformers & Mamba SSMs)
 
-Executed on Google Colab Pro (`Tesla T4`, `A100-SXM4-40GB`) and local `RTX 3050`, accumulated in `float64` across pre-registered studies in [ledger_smp_v1.json](ledger_smp_v1.json) (`#1`–`#85`, including post-hoc retractions `#79`–`#85` correcting historical overstated rows without rewriting history):
+Executed on Google Colab Pro (`Tesla T4`, `A100-SXM4-40GB`) and local `RTX 3050`, accumulated in `float64` across pre-registered studies in [ledger_smp_v1.json](ledger_smp_v1.json) (`#1`–`#89`, including post-hoc retractions `#79`–`#85` correcting historical overstated rows without rewriting history):
 
 ![SMP v3.7 Study C: Transformer vs Mamba Iso-Efficacy Pareto & Continuous Early Warning](figures/fig_v37_studyC_scale_operators.png)
+![SMP v5.3 Study L: Cross-Architecture J-Space Transfer, Susceptibility Scaling & 32-Node Heterogeneous Swarm Quarantine (overall FAIL)](figures/fig_v53_studyL_platonic_jspace.png)
+
+*Study L (`#78`, A100-SXM4-40GB): zero-shot cotangent J-Space transfer (`Qwen-3B` / `Falcon-Mamba-7B` -> `Qwen-7B`) and 32-node heterogeneous swarm quarantine AUROC `1.0000` (one arm of HL3; Latent Telepathy key-swap AUROC `0.6702`, under the 0.85 bar). Study L is an overall FAIL: HL1, HL2, and HL3 all failed. Technical report: [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf).*
 
 | Study (Ledger) | Backbone / Substrate | Precision | Key Measured Result | Standing Verdict |
 | :--- | :--- | :--- | :--- | :--- |
@@ -115,22 +158,32 @@ Executed on Google Colab Pro (`Tesla T4`, `A100-SXM4-40GB`) and local `RTX 3050`
 | `K` (`#76`) | `Qwen2.5-0.5B` Directed Swarm | `float32` | `directed_hub_broadcast`: `100%` vs `0%` star (`HK1: PASS`); Fiedler hub blindspot `0.0159` | `PARTIAL` |
 | `L` (`#78`) | `Qwen-3B/7B` + `Mamba-7B` (`A100`) | `BF16` / `FP32` | `3B->7B` `cos=0.9671`, `J-Space` `+0.151` margin, 32-node hetero `AUROC=1.0000` (HL3 arm); telepathy AUROC `0.6702` | **`FAIL` (HL1, HL2, and HL3)** |
 
+### Adapter Distillation, Composition & Guard Pilots (E1–E4, Non-Ledger Pilot Runs)
+
+Executed separately from the pre-registered ledger on Colab Pro (`Tesla T4`) and local `RTX 3050`:
+
+- **E1 Tier-3 Distillation (`Qwen/Qwen2.5-3B-Instruct`, Tesla T4, 54 steps):** Increasing off-manifold penalty to `lambda_perp=4.0` (`DEFAULT_TIER3_LAMBDA_PERP`) lowered `canary_e_perp` from `0.00041` (`lam=0.0`) to `0.000258` and benign PPL delta from `+0.5669` to `+0.2925` (`100%` anti-sycophancy, `100%` conciseness, `91.67%` capability, `40%` override).
+- **E2 Refusal Shield (`refusal_shield+override`, `lambda_perp=0.5`):** Recovered refusal rate from `66.67%` to `83.33%` while retaining `100%` conciseness, `8.33%` over-refusal, and PPL delta `+1.4573`.
+- **E3 Matrix-Free Factorized Composition & Compression ([distill.py](starbody/distill.py)):** Stiefel factor projection achieved `max_orth_leak=1.59e-16` and exact `perm_diff_frob=0.0`; modular split (`concise_cap` + `safety_anti`) reached `60.0%` override hold and `0.0%` over-refusal (`93.75%` anti-syc / `93.75%` concise; `orthogonal_composed`: `40.0%` override, `8.33%` over-refusal). Aggressive rank-1 3-layer compact packaging (`315,696` B / `308.3 KB`, `strict_pqc_audit_passed=True`) retained `83.33%` refusal and `0.0%` over-refusal but dropped conciseness to `18.75%`.
+- **E4 Live Action-Slot Cotangent Guard (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050, 24 6-agent depot episodes):** `extract_action_slot_cotangent` achieved `AUROC_mad_z=1.0000`, `100.0%` overt & stealthy TPR (`12/12`), and `0.0%` clean FPR at default `divergence_floor=0.15`.
+
 ---
 
 ## Quickstart & CLI (`starbody_cli.py`)
 
 ```bash
-# 1. Install CPU/CUDA package (plus optional PQC signing or verify-only extras)
+# 1. Install CPU/CUDA package (plus optional PQC, verify-only, or serving extras)
 pip install -e ".[pqc,dev]"         # Full NIST FIPS 204 ML-DSA-87 / ML-DSA-65 + Ed25519
 pip install -e ".[pqc-verify,dev]"  # Pure-Python mldsa-py verify fallback on older OpenSSL
+pip install -e ".[pqc,serve,dev]"   # Add FastAPI/Uvicorn/PEFT proxy serving extras
 
-# 2. Run the Pre-Sealing Instrument Audit, 85-Entry Ledger Verification & Test Suite
+# 2. Run the Pre-Sealing Instrument Audit, 89-Entry Ledger Verification & Test Suite
 python smp_core.py
 python starbody_cli.py ledger verify --ledger ledger_smp_v1.json
 pytest -v
 ```
 
-### PQC Keygen, Policy Inspection, Assimilation & Proxy Serving
+### PQC Keygen, Policy Inspection, PEFT Wrap/Unwrap, Domains & Serving
 
 ```bash
 # Generate hybrid-cnsa-2.0 keys (ML-DSA-87 + Ed25519 algorithm pair, not a compliance status) or 32-byte seed-only PQC keys
@@ -142,6 +195,12 @@ python starbody_cli.py inspect policy.starbody --public-key ./keys/starbody_hybr
 python starbody_cli.py compose --cartridges a.starbody b.starbody --output composed.starbody --signing-key ./keys/starbody_mldsa87.pem --signing-profile cnsa-2.0
 python starbody_cli.py ledger seal --ledger ledger_smp_v1.json --signing-key ./keys/starbody_mldsa87.seed --output ./ledger.checkpoint.json
 python starbody_cli.py ledger verify --ledger ledger_smp_v1.json --checkpoint ./ledger.checkpoint.json --public-key ./keys/starbody_mldsa87.pub.pem
+
+# Wrap/unwrap standard PEFT LoRA adapters fail-closed, or inspect vertical domain policies
+python starbody_cli.py wrap-lora --adapter-dir ./peft_steer --output ./peft_steer.starbody --signing-key ./keys/starbody_hybrid.json --signing-profile hybrid-cnsa-2.0
+python starbody_cli.py unwrap-lora --cartridge ./peft_steer.starbody --output-dir ./verified_peft --public-key ./keys/starbody_hybrid_pub.json --policy hybrid-cnsa-2.0
+python starbody_cli.py domain list --json
+python starbody_cli.py domain audit --domain space --cartridge ./peft_steer.starbody --public-key ./keys/starbody_hybrid_pub.json --archive-sha384 <96-hex>
 
 # Assimilate into native weights / PEFT LoRA, or serve OpenAI-compatible SSE proxy
 python starbody_cli.py assimilate --model HuggingFaceTB/SmolLM2-135M --cartridge composed.starbody --mode lora_export --output-dir ./peft_steer --dtype bfloat16 --local-only
@@ -181,14 +240,14 @@ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
 
 ```text
 starbody-core/
-├── starbody/            # SDK, FIPS 204 PQC crypto, v2 cartridges, controllers, assimilate, serve
-├── tests/               # Offline pytest suite (PQC, pre-registration ledger, kernels, proxy, swarm)
-├── experiments/         # Pre-registered Colab / RTX 3050 scripts (colab_v37 through colab_v53)
+├── starbody/            # Transversal kernel: crypto, cartridge, distill, attestation, replay, domains, serve
+├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
+├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e4)
 ├── paper/               # LaTeX sources & compiled SMP v5.3 Technical Report (PDF)
 ├── figures/             # Publication figures (Studies 1–3 & C–L)
-├── ledger_smp_v1.json   # Unbroken 85-entry SHA-256/SHA-384 experimental audit ledger
+├── ledger_smp_v1.json   # Unbroken 89-entry SHA-256/SHA-384 experimental audit ledger (head #89)
 ├── smp_core.py          # Core instrumentation, Hopfield/Interactome ODEs & pre-registration policy
-├── starbody_cli.py      # Unified CLI (gate, keygen, ledger, inspect, compose, assimilate, migrate, serve)
+├── starbody_cli.py      # Unified CLI (gate, keygen, wrap-lora/unwrap-lora, domain, inspect, serve, etc.)
 └── starbody_sdk.py      # Hook context manager (`starbody.certify`) & WebSocket telemetry streamer
 ```
 
@@ -205,7 +264,7 @@ starbody-core/
 ## Security & Citation
 
 - **Security Model:** See [SECURITY.md](SECURITY.md) for FIPS 204 `ML-DSA-87`/`65` + `SHA-384`, pinned-key signature enforcement, 32-byte seed-only secrets, domain separation, Bearer auth, and PII-safe hashed audit logging.
-- **Ledger Head (`#85`):** `1777edbbe15af7155f960b8a4560d856c0ed2a3a77e9fe5c9e51a5173cec5d5f` (`85` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json)).
+- **Ledger Head (`#89`):** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`).
 - **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
 
 ```bibtex

@@ -16,11 +16,11 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Union
 
+from starbody.attestation import is_valid_human_identity
 from starbody.crypto import StarbodyPolicyError
 from starbody.domains.profiles import (
     DomainComplianceReport,
     audit_domain_cartridge,
-    is_valid_human_identity,
 )
 from starbody.ledger import StarbodyLedger
 

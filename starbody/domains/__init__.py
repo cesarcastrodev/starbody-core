@@ -38,6 +38,9 @@ from starbody.domains.profiles import (
     get_domain_profile,
     is_valid_human_identity,
     list_domain_profiles,
+    load_entrypoint_domain_profiles,
+    register_domain_profile,
+    unregister_domain_profile,
 )
 from starbody.domains.robotics import (
     RoboticsActionDecision,
@@ -446,7 +449,10 @@ __all__ = [
     "get_domain_profile",
     "is_valid_human_identity",
     "list_domain_profiles",
+    "load_entrypoint_domain_profiles",
+    "register_domain_profile",
     "run_domain_simulation",
+    "unregister_domain_profile",
     "validate_dispatch_command_envelope",
     "verify_robotics_ota_patch",
 ]

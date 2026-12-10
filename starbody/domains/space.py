@@ -22,8 +22,10 @@ from typing import Any, Dict, List, Optional, Union
 
 import torch
 
+from starbody.crypto import StarbodyPolicyError
 from starbody.domains.profiles import DomainComplianceReport, audit_domain_cartridge
 from starbody.manifold_guards import measure_phasic_contrast
+from starbody.replay import MonotonicSequenceGuard
 
 
 @dataclass
@@ -49,12 +51,20 @@ class SpaceUplinkVerifier:
     monotonicity, archive compactness (`<= 512 KB`), and optional strict CNSA 2.0 ML-DSA-87.
     """
 
-    def __init__(self, initial_sequence_num: int = 0) -> None:
-        self._seq_by_craft: Dict[str, int] = {}
-        self.default_initial_seq = max(0, int(initial_sequence_num))
+    def __init__(
+        self,
+        initial_sequence_num: int = 0,
+        state_path: Optional[Union[str, Path]] = None,
+    ) -> None:
+        if isinstance(initial_sequence_num, bool):
+            raise StarbodyPolicyError(f"Invalid initial_sequence_num: {initial_sequence_num!r}")
+        init_val = max(0, int(initial_sequence_num))
+        self._replay_guard = MonotonicSequenceGuard(initial_sequence=init_val, state_path=state_path)
+        self.default_initial_seq = self._replay_guard.initial_sequence
+        self._seq_by_craft: Dict[str, int] = self._replay_guard._seq_by_scope
 
     def last_sequence_for(self, spacecraft_id: str) -> int:
-        return self._seq_by_craft.get(str(spacecraft_id), self.default_initial_seq)
+        return self._replay_guard.last_sequence_for(spacecraft_id)
 
     def verify_uplink(
         self,
@@ -67,6 +77,7 @@ class SpaceUplinkVerifier:
         trust_store: Any = None,
         trust_store_root_key: Any = None,
         strict_pqc: bool = False,
+        expected_archive_sha384: Optional[str] = None,
     ) -> SpaceUplinkAudit:
         report = audit_domain_cartridge(
             "space",
@@ -75,6 +86,7 @@ class SpaceUplinkVerifier:
             trust_store=trust_store,
             trust_store_root_key=trust_store_root_key,
             strict_pqc=strict_pqc,
+            expected_archive_sha384=expected_archive_sha384,
             raise_on_failure=False,
         )
         reasons = list(report.violations)
@@ -85,16 +97,11 @@ class SpaceUplinkVerifier:
                 f"spacecraft_id mismatch: expected '{expected_spacecraft_id}', got '{craft or 'missing'}'."
             )
 
-        prev_seq = self.last_sequence_for(expected_spacecraft_id)
         seq_val = -1
         try:
-            seq_val = int(meta.get("uplink_sequence_num"))  # type: ignore[arg-type]
-            if seq_val <= prev_seq:
-                reasons.append(
-                    f"Anti-replay violation: uplink_sequence_num={seq_val} <= last_accepted_seq={prev_seq}."
-                )
-        except (TypeError, ValueError):
-            reasons.append(f"Invalid uplink_sequence_num: {meta.get('uplink_sequence_num')!r}")
+            seq_val = self._replay_guard.check(expected_spacecraft_id, meta.get("uplink_sequence_num"))
+        except StarbodyPolicyError as exc:
+            reasons.append(str(exc))
 
         c_bytes = max(1, int(report.cartridge_bytes))
         compression_ratio = float(full_model_bytes) / float(c_bytes)
@@ -102,7 +109,7 @@ class SpaceUplinkVerifier:
 
         accepted = len(reasons) == 0
         if accepted:
-            self._seq_by_craft[str(expected_spacecraft_id)] = seq_val
+            self._replay_guard.commit(expected_spacecraft_id, seq_val)
             report.passed = True
         else:
             report.violations = reasons

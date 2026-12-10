@@ -20,13 +20,22 @@ Boundary Notice:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import hmac
+import importlib.metadata
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
-import unicodedata
+import re
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 import torch
 
+from starbody.attestation import (
+    _HOMOGLYPH_FOLD_TABLE,
+    _LEET_FOLD_TABLE,
+    _NON_HUMAN_SIGNER_TOKENS,
+    _strip_combining_marks,
+    is_valid_human_identity,
+)
 from starbody.cartridge import (
     VerifiedCartridge,
     compile_cartridge,
@@ -36,118 +45,8 @@ from starbody.crypto import (
     StarbodyIntegrityError,
     StarbodyPolicyError,
     StarbodySignatureError,
+    compute_digests,
 )
-
-
-_NON_HUMAN_SIGNER_TOKENS = frozenset({
-    "ai",
-    "llm",
-    "agent",
-    "bot",
-    "robot",
-    "model",
-    "auto",
-    "automated",
-    "system",
-    "starbody",
-    "claude",
-    "gpt",
-    "gemini",
-    "autonomous",
-})
-
-
-_HOMOGLYPH_FOLD_TABLE = str.maketrans({
-    # Cyrillic uppercase & lowercase confusables
-    "\u0410": "a", "\u0430": "a",  # А, а
-    "\u0412": "b", "\u0432": "b",  # В, в
-    "\u0415": "e", "\u0435": "e",  # Е, е
-    "\u0406": "i", "\u0456": "i",  # І, і
-    "\u041a": "k", "\u043a": "k",  # К, к
-    "\u041c": "m", "\u043c": "m",  # М, м
-    "\u041d": "h", "\u043d": "h",  # Н, н
-    "\u041e": "o", "\u043e": "o",  # О, о
-    "\u0420": "p", "\u0440": "p",  # Р, р
-    "\u0421": "c", "\u0441": "c",  # С, с
-    "\u0422": "t", "\u0442": "t",  # Т, т
-    "\u0423": "y", "\u0443": "y",  # У, у
-    "\u0425": "x", "\u0445": "x",  # Х, х
-    # Greek uppercase & lowercase confusables
-    "\u0391": "a", "\u03b1": "a",  # Α, α
-    "\u0392": "b", "\u03b2": "b",  # Β, β
-    "\u0395": "e", "\u03b5": "e",  # Ε, ε
-    "\u0397": "h", "\u03b7": "h",  # Η, η
-    "\u0399": "i", "\u03b9": "i",  # Ι, ι
-    "\u039a": "k", "\u03ba": "k",  # Κ, κ
-    "\u039c": "m", "\u03bc": "m",  # Μ, μ
-    "\u039d": "n",                 # Ν
-    "\u039f": "o", "\u03bf": "o",  # Ο, ο
-    "\u03a1": "p", "\u03c1": "p",  # Ρ, ρ
-    "\u03a4": "t", "\u03c4": "t",  # Τ, τ
-    "\u03a5": "u", "\u03c5": "u",  # Υ, υ
-    "\u03a7": "x", "\u03c7": "x",  # Χ, χ
-})
-
-_LEET_FOLD_TABLE = str.maketrans({
-    "0": "o",
-    "1": "i",
-    "3": "e",
-    "4": "a",
-    "5": "s",
-    "7": "t",
-})
-
-
-def _strip_combining_marks(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
-
-
-def is_valid_human_identity(identity: Any) -> bool:
-    """
-    Validates that a purported QA/Part-11 signer string identifies a plausible human
-    rather than an empty token, service account, Unicode confusable/zero-width spoof,
-    or automated AI/agent label.
-    """
-    if not isinstance(identity, str):
-        return False
-    # Block invisible formatting / control / surrogate characters (\u200b, \u202e, NUL, etc.)
-    if any(unicodedata.category(ch) in ("Cf", "Cc", "Cs") for ch in identity):
-        return False
-
-    nfkc = unicodedata.normalize("NFKC", identity)
-    clean = " ".join(nfkc.strip().split())
-    if len(clean) < 3 or not any(ch.isalpha() for ch in clean):
-        return False
-
-    stripped = _strip_combining_marks(clean)
-    folded = stripped.translate(_HOMOGLYPH_FOLD_TABLE).lower()
-    leet_folded = folded.translate(_LEET_FOLD_TABLE)
-
-    for variant in (folded, leet_folded):
-        tokens = [
-            tok.strip(".,:;()[]{}<>_-/\"'")
-            for tok in variant.replace("_", " ").replace("-", " ").replace(".", " ").split()
-            if tok.strip(".,:;()[]{}<>_-/\"'")
-        ]
-        if not tokens:
-            return False
-        if variant in _NON_HUMAN_SIGNER_TOKENS:
-            return False
-        if any(tok in _NON_HUMAN_SIGNER_TOKENS for tok in tokens):
-            return False
-        for tok in tokens:
-            tok_alpha = "".join(ch for ch in tok if ch.isalpha())
-            if tok_alpha in _NON_HUMAN_SIGNER_TOKENS:
-                return False
-            if any(tok_alpha.startswith(prefix) and len(tok_alpha) <= 8 for prefix in ("gpt", "llm", "bot")):
-                return False
-        skeleton = "".join(ch for ch in variant if ch.isalnum())
-        if skeleton in _NON_HUMAN_SIGNER_TOKENS:
-            return False
-        if any(skeleton.startswith(prefix) and len(skeleton) <= 8 for prefix in ("gpt", "llm", "bot")):
-            return False
-    return True
 
 
 @dataclass(frozen=True)
@@ -197,6 +96,7 @@ class DomainComplianceReport:
     signing_profile: str = ""
     verified_algorithms: List[str] = field(default_factory=list)
     manifest_sha384: str = ""
+    archive_sha384: str = ""
     domain_metadata: Dict[str, Any] = field(default_factory=dict)
     verification_receipt: Dict[str, Any] = field(default_factory=dict)
 
@@ -317,9 +217,90 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
     ),
 }
 
+_BUILTIN_DOMAIN_PROFILES: Dict[str, DomainProfile] = dict(DOMAIN_PROFILES)
+_DOMAIN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+_ENTRYPOINTS_LOADED = False
+
+
+def register_domain_profile(profile: DomainProfile, *, overwrite: bool = False) -> DomainProfile:
+    """
+    Registers a vertical `DomainProfile` into `DOMAIN_PROFILES` in place.
+    Used by external separately-named Starbody ramifications and `starbody.profiles` entry points.
+    """
+    if not isinstance(profile, DomainProfile):
+        raise TypeError(f"Expected DomainProfile instance, got {type(profile).__name__}.")
+    key = str(profile.domain_id).strip().lower()
+    if key != profile.domain_id or not _DOMAIN_ID_RE.match(key) or key == "all":
+        raise ValueError(
+            f"Invalid domain_id '{profile.domain_id}': must match {_DOMAIN_ID_RE.pattern} (lowercase) and not be 'all'."
+        )
+    if int(profile.max_cartridge_bytes) <= 0:
+        raise ValueError(f"max_cartridge_bytes must be positive, got {profile.max_cartridge_bytes}.")
+    if not math.isfinite(profile.max_e_perp_budget) or profile.max_e_perp_budget <= 0.0:
+        raise ValueError(f"max_e_perp_budget must be finite and > 0, got {profile.max_e_perp_budget}.")
+    if not math.isfinite(profile.max_interference_cos) or not (0.0 < profile.max_interference_cos <= 1.0):
+        raise ValueError(
+            f"max_interference_cos must be in (0, 1], got {profile.max_interference_cos}."
+        )
+    if key in DOMAIN_PROFILES and not overwrite:
+        raise StarbodyPolicyError(
+            f"Domain profile '{key}' is already registered; pass overwrite=True to replace it."
+        )
+    DOMAIN_PROFILES[key] = profile
+    return profile
+
+
+def unregister_domain_profile(domain_id: str, *, allow_builtin: bool = False) -> DomainProfile:
+    """Removes a dynamically registered `DomainProfile` from `DOMAIN_PROFILES`."""
+    key = str(domain_id).strip().lower()
+    if key not in DOMAIN_PROFILES:
+        raise KeyError(f"Unknown domain profile '{domain_id}'.")
+    if key in _BUILTIN_DOMAIN_PROFILES and not allow_builtin:
+        raise StarbodyPolicyError(
+            f"Cannot unregister built-in domain profile '{key}' without allow_builtin=True."
+        )
+    return DOMAIN_PROFILES.pop(key)
+
+
+def load_entrypoint_domain_profiles(
+    *,
+    group: str = "starbody.profiles",
+    force_reload: bool = False,
+    overwrite: bool = False,
+) -> List[str]:
+    """
+    Discovers and registers vertical `DomainProfile` plugins exposed via Python entry points.
+    """
+    global _ENTRYPOINTS_LOADED
+    if group == "starbody.profiles" and _ENTRYPOINTS_LOADED and not force_reload:
+        return []
+
+    eps = importlib.metadata.entry_points(group=group)
+    loaded_ids: List[str] = []
+    for ep in eps:
+        obj = ep.load()
+        if callable(obj) and not isinstance(obj, DomainProfile):
+            obj = obj()
+        if isinstance(obj, DomainProfile):
+            items: Iterable[DomainProfile] = (obj,)
+        elif isinstance(obj, (str, bytes, Mapping)) or not isinstance(obj, Iterable):
+            raise TypeError(
+                f"Entry point '{ep.name}' in group '{group}' must return a DomainProfile or iterable of DomainProfile."
+            )
+        else:
+            items = obj
+        for item in items:
+            reg = register_domain_profile(item, overwrite=overwrite)
+            loaded_ids.append(reg.domain_id)
+
+    if group == "starbody.profiles":
+        _ENTRYPOINTS_LOADED = True
+    return sorted(loaded_ids)
+
 
 def get_domain_profile(domain_id: str) -> DomainProfile:
-    """Returns the canonical `DomainProfile` for a supported vertical."""
+    """Returns the canonical `DomainProfile` for a supported or plugin-registered vertical."""
+    load_entrypoint_domain_profiles()
     key = str(domain_id).strip().lower()
     if key not in DOMAIN_PROFILES:
         valid = ", ".join(sorted(DOMAIN_PROFILES.keys()))
@@ -328,7 +309,8 @@ def get_domain_profile(domain_id: str) -> DomainProfile:
 
 
 def list_domain_profiles() -> List[Dict[str, Any]]:
-    """Returns serializable dictionaries for all supported Starbody domain profiles."""
+    """Returns serializable dictionaries for all built-in and plugin-registered Starbody domain profiles."""
+    load_entrypoint_domain_profiles()
     return [DOMAIN_PROFILES[k].to_dict() for k in sorted(DOMAIN_PROFILES.keys())]
 
 
@@ -408,11 +390,12 @@ def audit_domain_cartridge(
     trust_store_root_key: Any = None,
     strict_pqc: bool = False,
     require_signature: Optional[bool] = None,
+    expected_archive_sha384: Optional[str] = None,
     raise_on_failure: bool = False,
 ) -> DomainComplianceReport:
     """
-    Fail-closed domain compliance audit combining core `verify_cartridge()` with
-    vertical size, metadata, E_perp, signing profile, and PQC requirements.
+    Fail-closed domain compliance audit combining optional whole-archive SHA-384 container pinning,
+    core `verify_cartridge()`, and vertical size, metadata, E_perp, signing profile, and PQC rules.
     """
     profile = get_domain_profile(domain_id)
     path = Path(cartridge_path)
@@ -430,7 +413,27 @@ def audit_domain_cartridge(
             violations=[msg],
         )
 
-    cartridge_bytes = int(path.stat().st_size)
+    raw_archive_bytes = path.read_bytes()
+    cartridge_bytes = len(raw_archive_bytes)
+    actual_archive_sha384 = compute_digests(raw_archive_bytes)["sha384"]
+
+    if expected_archive_sha384 is not None:
+        exp = str(expected_archive_sha384).strip().lower()
+        if len(exp) != 96 or not hmac.compare_digest(actual_archive_sha384, exp):
+            msg = (
+                f"Whole-archive SHA-384 mismatch: expected '{exp}', got '{actual_archive_sha384}'."
+            )
+            if raise_on_failure:
+                raise StarbodyIntegrityError(msg)
+            return DomainComplianceReport(
+                domain_id=profile.domain_id,
+                cartridge_path=str(path),
+                passed=False,
+                violations=[msg],
+                cartridge_bytes=cartridge_bytes,
+                archive_sha384=actual_archive_sha384,
+            )
+
     if cartridge_bytes > profile.max_cartridge_bytes:
         violations.append(
             f"Archive size {cartridge_bytes} bytes exceeds domain limit {profile.max_cartridge_bytes} bytes."
@@ -462,6 +465,7 @@ def audit_domain_cartridge(
             violations=violations,
             warnings=warnings,
             cartridge_bytes=cartridge_bytes,
+            archive_sha384=actual_archive_sha384,
         )
 
     manifest = verified.manifest
@@ -525,6 +529,7 @@ def audit_domain_cartridge(
         signing_profile=verified.signing_profile,
         verified_algorithms=list(verified.verified_algorithms),
         manifest_sha384=verified.manifest_sha384,
+        archive_sha384=actual_archive_sha384,
         domain_metadata=domain_meta,
         verification_receipt=verified.verification_receipt(),
     )

@@ -1135,19 +1135,24 @@ def cmd_domain(args: argparse.Namespace) -> int:
 
     if action == "audit":
         if args.domain == "all":
-            print("Error: `--domain` must specify one domain (robotics, logistics, space, healthcare, pharmacology) for `audit`.", file=sys.stderr)
+            print("Error: `--domain` must specify a registered domain ID for `audit` (run `starbody domain list`).", file=sys.stderr)
             return 2
         if not args.cartridge:
             print("Error: `--cartridge` is required for `domain audit`.", file=sys.stderr)
             return 2
-        report = audit_domain_cartridge(
-            args.domain,
-            args.cartridge,
-            public_key=args.public_key,
-            trust_store=args.trust_store,
-            strict_pqc=bool(args.strict_pqc),
-            raise_on_failure=False,
-        )
+        try:
+            report = audit_domain_cartridge(
+                args.domain,
+                args.cartridge,
+                public_key=args.public_key,
+                trust_store=args.trust_store,
+                strict_pqc=bool(args.strict_pqc),
+                expected_archive_sha384=getattr(args, "archive_sha384", None),
+                raise_on_failure=False,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
         if getattr(args, "json_out", False):
             print(json.dumps(report.to_dict(), indent=2))
         else:
@@ -1164,10 +1169,14 @@ def cmd_domain(args: argparse.Namespace) -> int:
         return 0 if report.passed else 1
 
     if action == "simulate":
-        out = run_domain_simulation(
-            domain=args.domain,
-            output_dir=args.output_dir,
-        )
+        try:
+            out = run_domain_simulation(
+                domain=args.domain,
+                output_dir=args.output_dir,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
         if getattr(args, "json_out", False):
             print(json.dumps(out, indent=2))
         else:
@@ -1177,6 +1186,83 @@ def cmd_domain(args: argparse.Namespace) -> int:
         return 0
 
     return 1
+
+
+def _parse_metadata_json_arg(raw_arg: Optional[str]) -> Optional[Dict[str, Any]]:
+    if raw_arg is None:
+        return None
+    from starbody.crypto import strict_json_loads
+
+    text = str(raw_arg).strip()
+    if text.startswith("@"):
+        meta_path = Path(text[1:])
+        parsed = strict_json_loads(meta_path.read_bytes())
+    else:
+        parsed = strict_json_loads(text)
+    if not isinstance(parsed, dict):
+        raise ValueError("`--metadata-json` must decode to a JSON object.")
+    return parsed
+
+
+def cmd_wrap_lora(args: argparse.Namespace) -> int:
+    from starbody.crypto import StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError
+    from starbody.distill import wrap_peft_lora
+
+    try:
+        meta = _parse_metadata_json_arg(getattr(args, "metadata_json", None))
+        res = wrap_peft_lora(
+            args.adapter_dir,
+            args.output,
+            signing_key=args.signing_key,
+            signing_profile=args.signing_profile,
+            domain_id=args.domain,
+            domain_metadata=meta,
+            summary_layers=int(args.summary_layers),
+        )
+    except (StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError, ValueError, FileNotFoundError) as exc:
+        print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+
+    if getattr(args, "json_out", False):
+        print(json.dumps(res, indent=2))
+    else:
+        print(
+            f"WRAPPED | path={res['output_path']} | bytes={res['cartridge_bytes']} "
+            f"| tensors={res['tensor_count']} | domain={res['domain_id'] or 'core'} "
+            f"| sha384={res['archive_sha384'][:16]}"
+        )
+    return 0
+
+
+def cmd_unwrap_lora(args: argparse.Namespace) -> int:
+    from starbody.crypto import StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError
+    from starbody.distill import unwrap_peft_lora
+
+    try:
+        res = unwrap_peft_lora(
+            args.cartridge,
+            args.output_dir,
+            public_key=args.public_key,
+            trust_store=args.trust_store,
+            trust_store_root_key=args.trust_store_root_key,
+            require_signature=not bool(args.allow_unsigned),
+            policy=args.policy,
+            strict_pqc=bool(args.strict_pqc),
+            expected_archive_sha384=getattr(args, "archive_sha384", None),
+        )
+    except (StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError, ValueError, FileNotFoundError) as exc:
+        print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+
+    if getattr(args, "json_out", False):
+        print(json.dumps(res, indent=2))
+    else:
+        print(
+            f"UNWRAPPED | dir={res['output_dir']} | tensors={res['tensor_count']} "
+            f"| profile={res['signing_profile']} | algs={','.join(res['verified_algorithms']) or 'unsigned'} "
+            f"| sha384={res['archive_sha384'][:16]}"
+        )
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1342,20 +1428,44 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_dom = sub.add_parser(
         "domain",
-        help="Domain adaptation profiles, compliance audits, and simulations (robotics, logistics, space, healthcare, pharmacology)",
+        help="Domain adaptation profiles, compliance audits, and simulations (built-in and entry-point plugins)",
     )
     p_dom.add_argument("domain_action", choices=["list", "audit", "simulate"])
     p_dom.add_argument(
         "--domain",
-        choices=["robotics", "logistics", "space", "healthcare", "pharmacology", "all"],
+        type=str,
         default="all",
+        help="Registered domain profile ID (or 'all' for list/simulate)",
     )
     p_dom.add_argument("--cartridge", type=str, default=None, help="Path to .starbody cartridge for `domain audit`")
     p_dom.add_argument("--public-key", type=str, default=None)
     p_dom.add_argument("--trust-store", type=str, default=None)
     p_dom.add_argument("--strict-pqc", action="store_true")
+    p_dom.add_argument("--archive-sha384", type=str, default=None, help="Expected 96-hex whole-archive SHA-384 pin")
     p_dom.add_argument("--output-dir", type=str, default=None, help="Optional directory for `domain simulate` artifacts")
     p_dom.add_argument("--json", dest="json_out", action="store_true")
+
+    p_wl = sub.add_parser("wrap-lora", help="Wrap a PEFT LoRA adapter directory into a zero-pickle signed .starbody cartridge")
+    p_wl.add_argument("--adapter-dir", type=str, required=True, help="Directory holding adapter_model.safetensors")
+    p_wl.add_argument("--output", type=str, required=True, help="Output .starbody cartridge path")
+    p_wl.add_argument("--signing-key", type=str, default=None, help="Private key PEM/.seed/JSON path for signing")
+    p_wl.add_argument("--signing-profile", type=str, default=None, help="Optional v2 signing profile")
+    p_wl.add_argument("--domain", type=str, default=None, help="Optional registered domain profile ID to enforce")
+    p_wl.add_argument("--metadata-json", type=str, default=None, help="Inline JSON or @path with required domain metadata")
+    p_wl.add_argument("--summary-layers", type=int, default=4, help="Max orthogonal summary basis layers")
+    p_wl.add_argument("--json", dest="json_out", action="store_true")
+
+    p_uw = sub.add_parser("unwrap-lora", help="Fail-closed verify & extract a wrapped PEFT LoRA .starbody cartridge")
+    p_uw.add_argument("--cartridge", type=str, required=True, help="Input wrapped .starbody cartridge path")
+    p_uw.add_argument("--output-dir", type=str, required=True, help="Directory to write adapter_model.safetensors")
+    p_uw.add_argument("--public-key", type=str, default=None)
+    p_uw.add_argument("--trust-store", type=str, default=None)
+    p_uw.add_argument("--trust-store-root-key", type=str, default=None)
+    p_uw.add_argument("--policy", type=str, default=None)
+    p_uw.add_argument("--strict-pqc", action="store_true")
+    p_uw.add_argument("--archive-sha384", type=str, default=None, help="Expected 96-hex whole-archive SHA-384 pin")
+    p_uw.add_argument("--allow-unsigned", action="store_true", help="Allow unverified unsigned cartridges (disabled by default)")
+    p_uw.add_argument("--json", dest="json_out", action="store_true")
 
     return parser
 
@@ -1395,6 +1505,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_migrate(args)
     if args.command == "domain":
         return cmd_domain(args)
+    if args.command == "wrap-lora":
+        return cmd_wrap_lora(args)
+    if args.command == "unwrap-lora":
+        return cmd_unwrap_lora(args)
     return 1
 
 

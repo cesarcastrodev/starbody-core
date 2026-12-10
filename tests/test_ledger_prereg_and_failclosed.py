@@ -218,9 +218,11 @@ def test_repo_ledger_chain_and_appended_corrections(tmp_path: Path) -> None:
     assert by_index[1]["index"] == 1
     assert entry_enforcement_status(by_index[1]) == "legacy"
     assert entry_enforcement_status(by_index[78]) == "legacy"
-    corrections = [e for e in entries if e["index"] > 78]
+    enforced = [e for e in entries if e["index"] > 78]
+    corrections = [e for e in enforced if e.get("entry_type") in ("RETRACTED", "SUPERSEDED")]
     assert len(corrections) == 7, f"expected 7 appended correction entries, got {len(corrections)}"
-    assert all(entry_enforcement_status(e) == "enforced" for e in corrections)
+    assert len(enforced) >= 7
+    assert all(entry_enforcement_status(e) == "enforced" for e in enforced)
     by_target = {}
     for entry in corrections:
         payload = entry["payload"]

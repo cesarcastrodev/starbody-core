@@ -3,7 +3,7 @@ OpenAI-Compatible Multi-Tenant Steering Serving Proxy (SMP v3.3 Sprint 2).
 
 Serves one shared float32 GPU/CPU backbone simultaneously across multiple verified
 `.starbody` cartridges with per-request `model:cartridge` aliases, `X-Starbody-*` headers,
-SSE streaming, fail-closed Ed25519 verification, and single-batch multi-tenant routing
+SSE streaming, fail-closed PQC/Ed25519 verification (ML-DSA-87 / ML-DSA-65 / Ed25519), and single-batch multi-tenant routing
 where zero-dose rows stay bit-exact with baseline while non-zero rows rotate on SO(k).
 """
 

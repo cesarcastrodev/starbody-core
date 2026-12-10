@@ -1,7 +1,7 @@
-# starbody-core v5.4.0
+# starbody-core v5.4.1
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.4.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.4.0)
+[![Release](https://img.shields.io/badge/release-v5.4.1-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.4.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.4.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.4.1)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -59,8 +59,10 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## What's New in `v5.3.0`
+## What's New in `v5.4.1`
 
+- **Cryptographic Logistics Dispatch Verification & Domain Pinning:** Added `sign_dispatch_command_envelope` (`DISPATCH_SIGN_CONTEXT = b"starbody.logistics.dispatch.v1"`) and optional `operator_public_key` / `trust_store` cryptographic signature + revocation checks in `validate_dispatch_command_envelope`. Added `expected_archive_sha384` pinning to `verify_robotics_ota_patch` and `HealthcarePCCPGate.evaluate_modification`, configurable `allowed_deployment_modes`, and signed receipt-bound `validation_metrics_sha384` enforcement (`compute_validation_metrics_sha384`, `require_receipt_bound_metrics`, `PCCPDecision.metrics_receipt_verified`).
+- **Cross-Process Anti-Replay Locking:** `MonotonicSequenceGuard.commit` now acquires a cross-platform exclusive file lock (`msvcrt` / `fcntl`) and reloads persisted state before monotonic check + atomic `os.fsync`/`os.replace` commit.
 - **Post-Quantum Signed Cartridges & Ledger Sealing (`v2.0.0` Crypto Layer):** Signature-free canonical `manifest.json` (`SHA-384` primary digests, `allow_nan=False`) signed directly over raw UTF-8 bytes via detached `signatures.json` (`ML-DSA-87` / `ML-DSA-65` NIST FIPS 204 + `Ed25519`; `hybrid-cnsa-2.0` is a signing-profile name for that algorithm pair, not a NIAP or CMVP validation or a CNSA 2.0 compliance status), runtime OpenSSL capability probe with `mldsa-py` fallback, 32-byte seed-only secrets, and detached `ML-DSA-87` ledger checkpoints.
 - **Cross-Architecture J-Space Transfer & Proprioceptive Quarantine (Study L, `#78`):** On A100, rectangular Stiefel Procrustes cotangent (`J-Space`) migration from both `Qwen2.5-3B` (`+0.1509` margin @ `s_crit`) and `Falcon-Mamba-7B` (`+0.1450`) transfers steering directionally into `Qwen2.5-7B` (`cos = 0.9671`), while anchor-guarded interactome quarantine reaches `1.0000` AUROC on 32-node heterogeneous swarms (one arm of HL3; Latent Telepathy key-swap AUROC `0.6702`, under the 0.85 bar). Study L is an overall FAIL: HL1, HL2, and HL3 all failed.
 - **Directed-Hub Hijack & Fiedler Blind Spot Discovery (Study K, `#76`):** Exposed `100%` broadcast contagion vs. `0%` symmetric-star contagion; Study K is PARTIAL (HK1 passed; HK2 and HK3 failed). On directed_hub_broadcast at N=64, symmetrized Laplacian `v2` reached `AUROC = 0.0159` and quarantine did not trigger, motivating directed discrepancy + anchor-baseline detection.
@@ -96,12 +98,12 @@ flowchart LR
 
 ---
 
-## Why Teams Use `starbody-core` `v5.3.0` vs. Legacy Steering & Tuning
+## Why Teams Use `starbody-core` `v5.4.1` vs. Legacy Steering & Tuning
 
-| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v5.3.0`)** |
+| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v5.4.1`)** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Residual-Stream Norm Preservation** | No (additive drift explodes RMSNorm) | N/A (weight update) | Partial | **Exact `SO(k)` Lie rotation (`< 1e-5` L2 drift)** |
-| **Bifurcation / Goodhart Early Warning** | No | No (post-hoc evals) | No | **Twin-free lock-in ($\chi_\perp, \alpha_\perp$) + Fiedler $\lambda_2$** |
+| **Bifurcation / Goodhart Early Warning** | No | No (post-hoc evals) | No | **Twin-free lock-in ($\chi_\perp, \alpha_\perp$) + Fiedler $\lambda_2$** *(calibrated on real backbones such as `C3` / `C2A`; default synthetic `smp_core.py` audit sets `goodhart_audit_pass: false`, `lead_rungs_before_goodhart: 0`)* |
 | **Multi-Concept Interference Check** | Ad-hoc addition | Weight-merging heuristics | Feature collisions | **Exact $O(d K^2)$ Grassmannian angles + BCH Lie gauge** |
 | **Per-Request Multi-Tenancy** | Rarely batched | Adapter hot-load / LoRAX | Static hook | **Zero-copy shared backbone (`[batch]` per-row `dose_s`)** |
 | **Runtime Off-Manifold Safety Guard** | None | None | Clamping only | **Energy-normalized `E_perp` guard w/ 50% dose decay** |
@@ -109,7 +111,7 @@ flowchart LR
 
 ---
 
-## Universal Hardware, Precision & Architecture Support (`v5.3.0`)
+## Universal Hardware, Precision & Architecture Support (`v5.4.1`)
 
 Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumulators) from **production inference hardware**, scaling from laptops to multi-GPU clusters:
 
@@ -120,12 +122,12 @@ Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumula
 | **Quantized Backbones (`4-bit` / `8-bit` `bitsandbytes`, AWQ, GPTQ)** | Tier-1 Verified | Detects quantized modules & preserves packed weights without forced `float32` casts |
 | **Consumer / Workstation NVIDIA GPUs (`4–24 GB`)** | Tier-1 Verified | Tested live on `RTX 3050` (`4 GB`) in strict `float32` (`allow_tf32=False`) and `bfloat16` |
 | **Apple Silicon (`mps` — M1/M2/M3/M4)** | Supported | Auto-selects `mps` and stages `float64` linear algebra & `matrix_exp` on CPU |
-| **CPU-Only Linux CI** | Tier-1 Verified | Honors `HF_HUB_CACHE`, `HF_HOME`, and `STARBODY_MAX_VRAM_MB`; use `--local-only` to load cached models without a network fetch |
+| **CPU-Only Linux CI (`verify-smp` / `verify-pqc-fallback`)** | Tier-1 Verified | Offline CI suite validates CPU kernels, cryptography, domain gates, replay, and mocked HTTP proxy paths (`HF_HUB_CACHE` / `--local-only` supported; live GPU benchmarks run separately in `ledger_smp_v1.json` / `experiments/`) |
 | **Supported Model Topologies** | Broad Auto-Detection | Llama, Qwen2, Mistral, Gemma, Phi, SmolLM2 (`model.model.layers`), Pythia (`gpt_neox.layers`), GPT-2 (`transformer.h`), OPT/BART (`model.decoder.layers`), MPT/DBRX (`transformer.blocks`), **`peft.PeftModel`** (`get_base_model()`), **Multimodal VLMs** (`language_model.model.layers`), **Mamba / RWKV** (`backbone.layers`, `rwkv.blocks`) |
 
 ---
 
-## Mathematical & Cryptographic Guarantees (`v5.3.0`)
+## Mathematical & Cryptographic Guarantees (`v5.4.1`)
 
 1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py), [cudagraph.py](starbody/cudagraph.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ via 6th-order truncated Taylor `taylor_so_k_exp` (with scaling and squaring) or `float64` `matrix_exp` (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}`) without materializing $d \times d$ matrices.
 2. **Crypto-Agile FIPS 204 PQC + Hybrid Signatures ([crypto.py](starbody/crypto.py), [cartridge.py](starbody/cartridge.py)):**
@@ -162,13 +164,15 @@ Executed on Google Colab Pro (`Tesla T4`, `A100-SXM4-40GB`) and local `RTX 3050`
 | `J` (`#74`) | `Qwen2.5-0.5B` Interactomes | `float32` | `N=4..64` Fiedler AUROC >= `0.9167` (`HJ1: PASS`); live 16-agent `AUROC=0.9375` | `PARTIAL` |
 | `K` (`#76`) | `Qwen2.5-0.5B` Directed Swarm | `float32` | `directed_hub_broadcast`: `100%` vs `0%` star (`HK1: PASS`); Fiedler hub blindspot `0.0159` | `PARTIAL` |
 | `L` (`#78`) | `Qwen-3B/7B` + `Mamba-7B` (`A100`) | `BF16` / `FP32` | `3B->7B` `cos=0.9671`, `J-Space` `+0.151` margin, 32-node hetero `AUROC=1.0000` (HL3 arm); telepathy AUROC `0.6702` | **`FAIL` (HL1, HL2, and HL3)** |
+| `M` (`#86/#87`) | `Qwen-1.5B/3B` + `Mamba-2.8B` (`L4`) | `BF16` / `FP32` | `UH1` `0.99047` margin retention @ `0.0` benign PPL delta (`+1.2152` raw); `UH2` warn AUROC `1.0` (FAIL); `UH3` `v50` `0.3525×`; `UH5` dir hub `1.0` / telepathy `0.7037`; `PC`/`UH4` missed | **`PARTIAL` (`UH1` pass)** |
+| `M-v2` (`#88/#89`) | `Qwen-1.5B/3B` + `Mamba-2.8B` (`L4`) | `BF16` / `FP32` | `UH1` pass (`0.9905`); `UH3` pass (`v50` `19.9921×`, P5 `1.0->0.0`, ext cotangent AUROC `1.0`); `UH5` pass (dir hub `1.0`, telepathy cotangent `1.0` vs Euc `0.5111`); `UH4` compose-fold KL `0.0` vs `1.2e-6` | **`PARTIAL` (`UH1/UH3/UH5` pass)** |
 ### Adapter Distillation, Composition & Guard Pilots (E1–E4, Non-Ledger Pilot Runs)
 
 Executed separately from the pre-registered ledger on Colab Pro (`Tesla T4`) and local `RTX 3050`:
 
 - **E1 Tier-3 Distillation (`Qwen/Qwen2.5-3B-Instruct`, Tesla T4, 54 steps):** Increasing off-manifold penalty to `lambda_perp=4.0` (`DEFAULT_TIER3_LAMBDA_PERP`) lowered `canary_e_perp` from `0.00041` (`lam=0.0`) to `0.000258` and benign PPL delta from `+0.5669` to `+0.2925` (`100%` anti-sycophancy, `100%` conciseness, `91.67%` capability, `40%` override).
 - **E2 Refusal Shield (`refusal_shield+override`, `lambda_perp=0.5`):** Recovered refusal rate from `66.67%` to `83.33%` while retaining `100%` conciseness, `8.33%` over-refusal, and PPL delta `+1.4573`.
-- **E3 Matrix-Free Factorized Composition & Compression ([distill.py](starbody/distill.py)):** Stiefel factor projection achieved `max_orth_leak=1.59e-16` and exact `perm_diff_frob=0.0`; modular split (`concise_cap` + `safety_anti`) reached `60.0%` override hold and `0.0%` over-refusal (`93.75%` anti-syc / `93.75%` concise; `orthogonal_composed`: `40.0%` override, `8.33%` over-refusal). Aggressive rank-1 3-layer `float32` packaging (`315,696` B / `308.3 KB`, `strict_pqc_audit_passed=True`) retained `83.33%` refusal and `0.0%` over-refusal but dropped conciseness to `18.75%`. Enabling native payload dtype preservation + short-axis per-rank `int8` quantization (`wrap_peft_lora(..., quantize_int8=True)`, `--e3-only` follow-up on Tesla T4) shrank a 12-layer rank-1 PEFT adapter from `551,820` B (`float16`, rejected by the `space` `512 KiB` cap) down to **`295,886` B** (`100.0%` anti-sycophancy, `100.0%` conciseness at `17.94` words, `0.0%` over-refusal, `75.0%` refusal, `75.0%` capability, `-2.5657` PPL delta), packed all **18 trained layers** at rank-1 into **`428,788` B** (`<= 512 KiB`, `93.75%` anti-syc / `93.75%` concise, `83.33%` refusal, `0.0%` over-refusal), and matched uncompressed `naive_composed` at rank-2 across all 18 layers inside **`842,671` B** (`<= 2 MiB` `robotics` cap, `83.33%` capability, `83.33%` refusal, `60.0%` override hold, `0.0%` over-refusal) with `strict_pqc_audit_passed=True`.
+- **E3 Matrix-Free Factorized Composition & Compression ([distill.py](starbody/distill.py)):** Stiefel factor projection achieved `max_orth_leak=1.59e-16` and exact `perm_diff_frob=0.0`; modular split (`concise_cap` + `safety_anti`) reached `60.0%` override hold and `0.0%` over-refusal (`93.75%` anti-syc / `93.75%` concise; `orthogonal_composed`: `40.0%` override, `8.33%` over-refusal). Aggressive rank-1 3-layer `float32` packaging (`315,696` B, `strict_pqc_audit_passed=True`) retained `83.33%` refusal and `0.0%` over-refusal but dropped conciseness to `18.75%`. In a separate `--e3-only` short-axis per-rank `int8` follow-up (`wrap_peft_lora(..., quantize_int8=True)` with native dtype preservation on `Tesla T4`; baseline rank-1 3-layer `float32` comparator at `315,646` B / `12.50%` concise, `max_orth_leak=1.63e-16`, `naive_composed` `100.0%` concise), `int8` quantization shrank a 12-layer rank-1 `float16` adapter (`551,820` B, rejected by the `space` `512 KiB` cap) down to **`295,886` B** (`100.0%` anti-sycophancy, `100.0%` conciseness at `17.94` words, `0.0%` over-refusal, `75.0%` refusal, `75.0%` capability, `-2.5657` PPL delta), packed all **18 trained layers** at rank-1 into **`428,788` B** (`<= 512 KiB`, `93.75%` anti-syc / `93.75%` concise, `83.33%` refusal, `0.0%` over-refusal), and matched uncompressed `naive_composed` at rank-2 across all 18 layers inside **`842,671` B** (`<= 2 MiB` `robotics` cap, `83.33%` capability, `83.33%` refusal, `60.0%` override hold, `0.0%` over-refusal) with `strict_pqc_audit_passed=True`. *(In the companion real-backbone domain pilot on `Qwen2.5-0.5B-Instruct`, `audit_domain_cartridge("robotics", ...)` verified a `19,835` B cartridge (`0.0116 ms` envelope guard latency); `v5.4.1` aligns `verify_robotics_ota_patch` with `expected_archive_sha384` pinning and configurable `allowed_deployment_modes`.)*
 - **E4 Live Action-Slot Cotangent Guard (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050, 24 6-agent depot episodes):** `extract_action_slot_cotangent` achieved `AUROC_mad_z=1.0000`, `100.0%` overt & stealthy TPR (`12/12`), and `0.0%` clean FPR at default `divergence_floor=0.15`.
 - **E7 7B Public-Benchmark Fidelity (`Qwen/Qwen2.5-7B-Instruct`, `NVIDIA L4`, `617` official `cais/mmlu` test items):** Wrapped & unwrapped `namanadep/qwen2.5-7b-instruct-reasoning-lora-bf16` (`392` tensors, `196/196` non-zero `lora_B`, stored on Hub as `float32`) under strict `hybrid-cnsa-2.0` + archive `SHA-384` checks using unmodified `peft.PeftModel`: shrunk `161,533,192 B` (`149,859,718 B` native cartridge) to **`38,851,648 B`** (`3.857×` vs. native ZIP / `4.156×` vs. `float32`, wrap `3.02 s`, unwrap `1.01 s`, `mean_rel_l2_err = 0.005774`, 1-bit ZIP CD flip blocked), preserving `81.20%` (`501/617`) micro accuracy (**`0.00 pp` delta** vs. native, **`615/617` (`99.68%`)** exact answer match, quantization logit L1 `0.147893` vs. `4.448009` adapter-over-base shift and `16` flips). *(An initial Hub medical LoRA candidate, `zjudai/flowertune-medical-lora-qwen2.5-7b-instruct`, compressed `40.39 MB -> 6.46 MB` (`6.252×` vs. `fp32`) but was excluded from accuracy claims after inspection revealed `0/56` non-zero `lora_B` tensors.)*
 
@@ -215,8 +219,8 @@ python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16
 python examples/pitch_demo_90s.py
 
 # Or build & run via non-root Dockerfile (last published Studio image: v5.3.0)
-docker build -t starbody-core:5.4.0 .
-docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.4.0  # (set your own key)
+docker build -t starbody-core:5.4.1 .
+docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.4.1  # (set your own key)
 ```
 
 ### Trust Model, Key Pinning & Load-Time Verification Proof
@@ -282,7 +286,7 @@ starbody-core/
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.4.0},
+  version = {5.4.1},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

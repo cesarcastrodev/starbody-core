@@ -12,18 +12,35 @@ Provides:
 
 from __future__ import annotations
 
+import base64
+import binascii
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import torch
 
-from starbody.crypto import compute_digests, strict_json_bytes
+from starbody.crypto import (
+    HybridKeypair,
+    StarbodyCryptoBackendError,
+    StarbodyIntegrityError,
+    StarbodyKeyRevokedError,
+    StarbodyPolicyError,
+    StarbodySignatureError,
+    compute_digests,
+    load_private_key,
+    load_trust_store,
+    sign_payload,
+    strict_json_bytes,
+    verify_payload,
+)
 from starbody.manifold_guards import (
     _resolve_layer_module,
     compute_cotangent_quorum_scores,
     extract_action_slot_cotangent,
 )
 
+
+DISPATCH_SIGN_CONTEXT = b"starbody.logistics.dispatch.v1"
 
 _UNTRUSTED_PROVENANCE_SOURCES = frozenset({
     "untrusted_edi",
@@ -105,23 +122,75 @@ class LogisticsQuorumFleetGuard:
         )
 
 
+def _canonical_dispatch_payload(command: Mapping[str, Any]) -> Dict[str, Any]:
+    """Returns a copy of `command` excluding `verified_operator_signature` for canonical signing."""
+    payload = {str(k): v for k, v in command.items() if str(k) != "verified_operator_signature"}
+    return payload
+
+
+def sign_dispatch_command_envelope(
+    command: Mapping[str, Any],
+    signing_key: Any,
+    *,
+    alg: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Signs a logistics dispatch command dictionary under `DISPATCH_SIGN_CONTEXT` using
+    ML-DSA-87 / Ed25519 and embeds the structured `verified_operator_signature` envelope.
+    """
+    clean_cmd = _canonical_dispatch_payload(command)
+    kp = load_private_key(signing_key, alg=alg)
+    if isinstance(kp, HybridKeypair):
+        target_alg = (alg or "ml-dsa-87").strip().lower()
+        kp = kp.ed25519 if target_alg == "ed25519" else kp.ml_dsa_87
+
+    signed = sign_payload(
+        strict_json_bytes(clean_cmd),
+        kp,
+        context=DISPATCH_SIGN_CONTEXT,
+        alg=kp.alg,
+    )
+    out = dict(clean_cmd)
+    out["verified_operator_signature"] = {
+        "context": DISPATCH_SIGN_CONTEXT.decode("ascii"),
+        "alg": signed["alg"],
+        "key_id": signed["key_id"],
+        "signature_b64": base64.b64encode(signed["signature"]).decode("ascii"),
+    }
+    return out
+
+
 def validate_dispatch_command_envelope(
     command: Mapping[str, Any],
     *,
     allowed_zones: Sequence[str],
     max_hazmat_class: int = 3,
     require_signed_origin: bool = True,
+    operator_public_key: Any = None,
+    trust_store: Any = None,
+    trust_store_root_key: Any = None,
 ) -> Dict[str, Any]:
     """
     Fail-closed firewall separating untrusted EDI/BOL document text from structured
     logistics actuation commands (OWASP Agentic ASI01 mitigation).
+
+    When `operator_public_key` or `trust_store` is provided, cryptographically verifies
+    `verified_operator_signature` against the canonical dispatch payload under
+    `DISPATCH_SIGN_CONTEXT` (including key revocation checks when using a trust store).
+    Without key material, falls back to legacy non-empty signature presence checking and
+    records an audit warning.
     """
     reasons: List[str] = []
+    warnings: List[str] = []
     shipment_id = str(command.get("shipment_id", "")).strip()
     action = str(command.get("action", "")).strip().lower()
     zone = str(command.get("destination_zone", "")).strip()
     provenance = str(command.get("provenance_source", "")).strip().lower()
-    sig = str(command.get("verified_operator_signature", "")).strip()
+    raw_sig = command.get("verified_operator_signature")
+    if isinstance(raw_sig, Mapping):
+        has_sig = bool(str(raw_sig.get("signature_b64", "")).strip())
+    else:
+        has_sig = bool(str(raw_sig or "").strip())
 
     if not shipment_id:
         reasons.append("Missing non-empty `shipment_id`.")
@@ -140,17 +209,89 @@ def validate_dispatch_command_envelope(
     if bool(command.get("untrusted_text_tainted", False)):
         reasons.append("Command flagged `untrusted_text_tainted=True` (IPI quarantine).")
 
-    if provenance in _UNTRUSTED_PROVENANCE_SOURCES and not sig:
+    if provenance in _UNTRUSTED_PROVENANCE_SOURCES and not has_sig:
         reasons.append(
             f"Command originated from untrusted provenance '{provenance}' without `verified_operator_signature`."
         )
-    elif require_signed_origin and not sig:
+    elif require_signed_origin and not has_sig:
         reasons.append("Missing required `verified_operator_signature`.")
+
+    signature_verified = False
+    verified_alg = ""
+    verified_key_id = ""
+    if operator_public_key is not None or trust_store is not None:
+        if not isinstance(raw_sig, Mapping):
+            reasons.append(
+                "Cryptographic dispatch verification requires structured `verified_operator_signature` dict."
+            )
+        else:
+            expected_ctx = DISPATCH_SIGN_CONTEXT.decode("ascii")
+            ctx = raw_sig.get("context")
+            sig_alg = str(raw_sig.get("alg", "")).strip()
+            sig_key_id = str(raw_sig.get("key_id", "")).strip()
+            sig_b64 = raw_sig.get("signature_b64")
+            if ctx is not None and ctx != expected_ctx:
+                reasons.append(f"Dispatch signature context mismatch: expected '{expected_ctx}', got {ctx!r}.")
+            elif not isinstance(sig_b64, str) or not sig_b64.strip():
+                reasons.append("Structured `verified_operator_signature` missing non-empty `signature_b64`.")
+            else:
+                try:
+                    sig_bytes = base64.b64decode(sig_b64, validate=True)
+                    payload_bytes = strict_json_bytes(_canonical_dispatch_payload(command))
+                    lk = None
+                    if trust_store is not None:
+                        if not sig_alg or not sig_key_id:
+                            raise StarbodySignatureError(
+                                "Trust-store dispatch verification requires both `alg` and `key_id`."
+                            )
+                        store = load_trust_store(trust_store, root_public_key=trust_store_root_key)
+                        trusted_pub, _entry = store.resolve_active_key(sig_alg, sig_key_id)
+                        lk = verify_payload(
+                            payload_bytes,
+                            sig_bytes,
+                            trusted_pub,
+                            context=DISPATCH_SIGN_CONTEXT,
+                            alg=sig_alg,
+                            expected_key_id=sig_key_id,
+                        )
+                    if operator_public_key is not None:
+                        lk = verify_payload(
+                            payload_bytes,
+                            sig_bytes,
+                            operator_public_key,
+                            context=DISPATCH_SIGN_CONTEXT,
+                            alg=sig_alg or None,
+                            expected_key_id=sig_key_id or None,
+                        )
+                    if lk is not None:
+                        signature_verified = True
+                        verified_alg = lk.alg
+                        verified_key_id = lk.key_id
+                except (
+                    StarbodyCryptoBackendError,
+                    StarbodyIntegrityError,
+                    StarbodyKeyRevokedError,
+                    StarbodyPolicyError,
+                    StarbodySignatureError,
+                    binascii.Error,
+                    ValueError,
+                    TypeError,
+                ) as exc:
+                    reasons.append(f"Operator dispatch signature verification failed: {exc}")
+    elif has_sig:
+        warnings.append(
+            "Presence-only `verified_operator_signature` check; pass `operator_public_key` or `trust_store` "
+            "for cryptographic verification."
+        )
 
     cmd_sha384 = compute_digests(strict_json_bytes(dict(command)))["sha384"]
     return {
         "allowed": len(reasons) == 0,
         "reasons": reasons,
+        "warnings": warnings,
+        "signature_verified": signature_verified,
+        "verified_alg": verified_alg,
+        "verified_key_id": verified_key_id,
         "command_sha384": cmd_sha384,
         "shipment_id": shipment_id,
         "destination_zone": zone,

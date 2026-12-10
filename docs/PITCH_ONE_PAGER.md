@@ -1,4 +1,4 @@
-# Starbody Core (`v5.4.0`) — Technical Pitch One-Pager
+# Starbody Core (`v5.4.1`) — Technical Pitch One-Pager
 
 > **Post-quantum signed, `int8`-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters — one open core (`starbody-core`), verticalized into dedicated products.**
 
@@ -17,10 +17,10 @@ Foundation-model teams deploy behavioral patches (`LoRA` adapters, activation-st
 
 `starbody-core` implements a single tested kernel ([starbody/](../starbody/)) that independently named vertical packages extend cleanly without forking core code via standard Python entry points (`[project.entry-points."starbody.profiles"]` — see [examples/ramification_template/](../examples/ramification_template/)):
 
-- **Crypto & Fail-Closed Container (`crypto.py`, `cartridge.py`, `trust_store`):** Zero-`pickle` `.starbody` v2.0.0 (`safetensors` + canonical `allow_nan=False` JSON), detached raw-byte `ML-DSA-87` / `ML-DSA-65` + `Ed25519` (`hybrid-cnsa-2.0` algorithm-pair profile), verify-before-decompress with zip-bomb bounds, offline `StarbodyTrustStore` pinning + key revocation, and optional whole-archive `expected_archive_sha384` pinning.
+- **Crypto & Fail-Closed Container (`crypto.py`, `cartridge.py`, `trust_store`):** Zero-`pickle` `.starbody` v2.0.0 (`safetensors` + canonical `allow_nan=False` JSON), detached raw-byte `ML-DSA-87` / `ML-DSA-65` + `Ed25519` (`hybrid-cnsa-2.0` algorithm-pair profile), verify-before-decompress with zip-bomb bounds, offline `StarbodyTrustStore` pinning + key revocation, and whole-archive `expected_archive_sha384` pinning across `unwrap_peft_lora`, `SpaceUplinkVerifier`, `verify_robotics_ota_patch`, and `HealthcarePCCPGate`.
 - **PEFT LoRA Packaging & Compression (`distill.py`):** `wrap_peft_lora(..., quantize_int8=True)` + `unwrap_peft_lora(..., require_signature=True)` with native dtype preservation, short-axis per-rank `int8` compression (`per_short_axis_int8_v1`), matrix-free Stiefel factor orthogonalization, and reduced-QR SVD truncation.
 - **Runtime Geometry & Quorum Firewalls (`manifold_guards.py`, `interventions.py`, `cudagraph.py`):** Norm-preserving `SO(k)` Lie rotations, `E_perp` excursion monitoring, `measure_phasic_contrast` activation-shock telemetry, and `extract_action_slot_cotangent` + `compute_cotangent_quorum_scores` for multi-agent indirect prompt injection detection.
-- **Governance & Anti-Replay (`attestation.py`, `replay.py`, `ledger.py`):** Unicode-hardened `HumanAttestationBuilder` with an enterprise `identity_verifier` PKI/OIDC hook, atomic `os.fsync` `MonotonicSequenceGuard`, and pre-registration-enforced hash-chained audit ledgers.
+- **Governance & Anti-Replay (`attestation.py`, `replay.py`, `ledger.py`):** Unicode-hardened `HumanAttestationBuilder` with an enterprise `identity_verifier` PKI/OIDC hook, cross-process file-locked atomic `os.fsync` `MonotonicSequenceGuard`, signed `sign_dispatch_command_envelope` / `validate_dispatch_command_envelope` verification, receipt-bound `validation_metrics_sha384` PCCP gating, and pre-registration-enforced hash-chained audit ledgers.
 
 ---
 
@@ -40,7 +40,7 @@ We separate **how we earn early engineering traction** from **the core regulated
 
 ### Built Today vs. Regulated Clinical / GxP Production Milestones
 
-| Capability Layer | Available Today in `starbody-core v5.4.0` | Required Milestone for Regulated Production |
+| Capability Layer | Available Today in `starbody-core v5.4.1` | Required Milestone for Regulated Production |
 | :--- | :--- | :--- |
 | **Artifacts & Crypto** | Zero-`pickle` `.starbody` v2.0.0, `ML-DSA-87`/`65` + `Ed25519`, local `StarbodyTrustStore`, revocation | HSM/KMS key custody (AWS KMS / Vault / hardware HSM) & independent third-party crypto audit |
 | **Human Attestation** | `HumanAttestationBuilder` w/ Unicode homoglyph defense & pluggable `identity_verifier` hook | Production X.509 / OIDC SSO / MFA identity binding per 21 CFR Part 11 organizational SOPs |
@@ -72,7 +72,7 @@ python examples/pitch_demo_90s.py
 Observed output:
 
 ```text
-=== Starbody Core v5.4.0 | 90-Second Pitch & Security Proof ===
+=== Starbody Core v5.4.1 | 90-Second Pitch & Security Proof ===
 [1/5] Crypto & TrustStore: profile=hybrid-cnsa-2.0 | issuer=starbody-release-demo | keys=2
 [2/5] PEFT Packaging (synthetic_6layer_fp16_lora, 24 tensors): fp32_est=147456 B -> raw_fp16=76720 B -> signed_fp16=98489 B -> signed_int8=65694 B (1.50x smaller than fp16)
 [3/5] Verified Unwrap: dtypes_preserved=True | mean_rel_l2_err=0.007215

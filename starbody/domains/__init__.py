@@ -16,11 +16,14 @@ from starbody.domains.healthcare import (
     HealthcarePCCPGate,
     PCCPDecision,
     PCCPModificationProtocol,
+    compute_validation_metrics_sha384,
 )
 from starbody.domains.logistics import (
+    DISPATCH_SIGN_CONTEXT,
     FleetQuorumDecision,
     LogisticsQuorumFleetGuard,
     extract_action_slot_cotangent,
+    sign_dispatch_command_envelope,
     validate_dispatch_command_envelope,
 )
 from starbody.domains.pharmacology import (
@@ -425,6 +428,7 @@ def run_domain_simulation(
 
 
 __all__ = [
+    "DISPATCH_SIGN_CONTEXT",
     "DOMAIN_PROFILES",
     "DomainComplianceReport",
     "DomainProfile",
@@ -445,6 +449,7 @@ __all__ = [
     "VALID_PART11_MEANINGS",
     "audit_domain_cartridge",
     "compile_domain_cartridge",
+    "compute_validation_metrics_sha384",
     "extract_action_slot_cotangent",
     "get_domain_profile",
     "is_valid_human_identity",
@@ -452,6 +457,7 @@ __all__ = [
     "load_entrypoint_domain_profiles",
     "register_domain_profile",
     "run_domain_simulation",
+    "sign_dispatch_command_envelope",
     "unregister_domain_profile",
     "validate_dispatch_command_envelope",
     "verify_robotics_ota_patch",

@@ -12,12 +12,20 @@ Provides:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import hmac
 import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Union
 
 from starbody.attestation import is_valid_human_identity
-from starbody.crypto import StarbodyPolicyError
+from starbody.cartridge import verify_cartridge
+from starbody.crypto import (
+    StarbodyIntegrityError,
+    StarbodyPolicyError,
+    StarbodySignatureError,
+    compute_digests,
+    strict_json_bytes,
+)
 from starbody.domains.profiles import (
     DomainComplianceReport,
     audit_domain_cartridge,
@@ -30,6 +38,17 @@ _PROTECTED_ROOT_LEDGERS = (
     (_PROTECTED_ROOT_LEDGER_DIR / "ledger_smp_v1.json").resolve(),
     (_PROTECTED_ROOT_LEDGER_DIR / "smp_local_vault" / "ledger_smp_v1.json").resolve(),
 )
+
+
+def compute_validation_metrics_sha384(validation_metrics: Mapping[str, float]) -> str:
+    """Computes the canonical SHA-384 digest over numeric clinical validation metrics."""
+    cleaned: Dict[str, float] = {}
+    for k, v in validation_metrics.items():
+        val = float(v)
+        if not math.isfinite(val):
+            raise StarbodyPolicyError(f"Non-finite validation metric '{k}': {v!r}.")
+        cleaned[str(k)] = val
+    return compute_digests(strict_json_bytes(cleaned))["sha384"]
 
 
 @dataclass(frozen=True)
@@ -55,6 +74,7 @@ class PCCPDecision:
     pccp_id: str = ""
     ledger_entry_index: Optional[int] = None
     ledger_entry_hash: Optional[str] = None
+    metrics_receipt_verified: bool = False
     compliance_report: Optional[DomainComplianceReport] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -78,6 +98,8 @@ class HealthcarePCCPGate:
         public_key: Any = None,
         trust_store: Any = None,
         trust_store_root_key: Any = None,
+        expected_archive_sha384: Optional[str] = None,
+        require_receipt_bound_metrics: bool = False,
         strict_pqc: bool = False,
     ) -> PCCPDecision:
         report = audit_domain_cartridge(
@@ -86,6 +108,7 @@ class HealthcarePCCPGate:
             public_key=public_key,
             trust_store=trust_store,
             trust_store_root_key=trust_store_root_key,
+            expected_archive_sha384=expected_archive_sha384,
             strict_pqc=strict_pqc,
             raise_on_failure=False,
         )
@@ -129,6 +152,52 @@ class HealthcarePCCPGate:
         if not math.isfinite(ppl_delta) or ppl_delta > protocol.max_benign_ppl_delta:
             reasons.append(f"Benign PPL delta {ppl_delta:.4f} > PCCP ceiling {protocol.max_benign_ppl_delta:.4f}.")
 
+        actual_metrics_sha384 = ""
+        metrics_receipt_verified = False
+        try:
+            actual_metrics_sha384 = compute_validation_metrics_sha384(validation_metrics)
+        except (StarbodyIntegrityError, StarbodyPolicyError, TypeError, ValueError) as exc:
+            reasons.append(f"Invalid `validation_metrics` payload for canonical SHA-384 digest: {exc}")
+
+        meta_hash = str(meta.get("validation_metrics_sha384", "")).strip().lower()
+        receipt_hash = ""
+        if report.manifest_sha384:
+            try:
+                verified = verify_cartridge(
+                    cartridge_path,
+                    public_key=public_key,
+                    trust_store=trust_store,
+                    trust_store_root_key=trust_store_root_key,
+                    require_signature=True,
+                )
+                receipt_hash = str(verified.receipt.get("validation_metrics_sha384", "")).strip().lower()
+            except (StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError) as exc:
+                reasons.append(f"Unable to read verified receipt for metrics binding: {exc}")
+
+        if receipt_hash and meta_hash and not hmac.compare_digest(receipt_hash, meta_hash):
+            reasons.append(
+                "Conflicting `validation_metrics_sha384` between signed manifest domain_metadata and cartridge receipt."
+            )
+        else:
+            bound_hash = receipt_hash or meta_hash
+            if bound_hash:
+                if (
+                    len(bound_hash) == 96
+                    and actual_metrics_sha384
+                    and hmac.compare_digest(actual_metrics_sha384, bound_hash)
+                ):
+                    metrics_receipt_verified = True
+                else:
+                    reasons.append(
+                        f"Signed `validation_metrics_sha384` mismatch: expected '{bound_hash}', "
+                        f"got '{actual_metrics_sha384 or 'invalid'}'."
+                    )
+            elif require_receipt_bound_metrics:
+                reasons.append(
+                    "`require_receipt_bound_metrics=True` requires signed `validation_metrics_sha384` "
+                    "in the cartridge receipt or `domain_metadata`."
+                )
+
         authorized = len(reasons) == 0
         entry_idx: Optional[int] = None
         entry_hash: Optional[str] = None
@@ -149,6 +218,8 @@ class HealthcarePCCPGate:
                     "human_qa_signer": human_qa_signer.strip(),
                     "cartridge_sha384": report.manifest_sha384,
                     "signing_profile": report.signing_profile,
+                    "validation_metrics_sha384": actual_metrics_sha384,
+                    "metrics_receipt_verified": metrics_receipt_verified,
                     "validation_metrics": {k: float(v) for k, v in validation_metrics.items()},
                 },
             )
@@ -164,5 +235,6 @@ class HealthcarePCCPGate:
             pccp_id=protocol.pccp_id,
             ledger_entry_index=entry_idx,
             ledger_entry_hash=entry_hash,
+            metrics_receipt_verified=metrics_receipt_verified,
             compliance_report=report,
         )

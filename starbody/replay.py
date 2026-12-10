@@ -7,10 +7,12 @@ sequence numbers across reboot boundaries via atomic JSON persistence (`os.fsync
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, Dict, Optional, Union
+import time
+from typing import Any, Dict, Iterator, Optional, Union
 
 from starbody.crypto import (
     StarbodyIntegrityError,
@@ -18,6 +20,43 @@ from starbody.crypto import (
     strict_json_bytes,
     strict_json_loads,
 )
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
+
+@contextmanager
+def _exclusive_file_lock(lock_path: Path, timeout_s: float = 10.0) -> Iterator[None]:
+    """Cross-process exclusive advisory file lock alongside the replay state file."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + float(timeout_s)
+    handle = open(lock_path, "a+b")
+    try:
+        while True:
+            try:
+                if os.name == "nt":
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Timed out waiting for replay guard lock '{lock_path}'.")
+                time.sleep(0.01)
+        yield
+    finally:
+        try:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        handle.close()
 
 
 def _parse_strict_sequence(value: Any, *, field_name: str = "sequence_num") -> int:
@@ -125,20 +164,29 @@ class MonotonicSequenceGuard:
 
     def commit(self, scope_id: str, sequence_num: Any) -> int:
         """Validates and durably records `sequence_num` as the new monotonic watermark for `scope_id`."""
-        seq = self.check(scope_id, sequence_num)
-        key = str(scope_id)
-        had_prev = key in self._seq_by_scope
-        prev_val = self._seq_by_scope.get(key)
-        self._seq_by_scope[key] = seq
-        try:
-            self._save_atomic()
-        except Exception:
-            if had_prev and prev_val is not None:
-                self._seq_by_scope[key] = prev_val
-            else:
-                self._seq_by_scope.pop(key, None)
-            raise
-        return seq
+        if self.state_path is None:
+            seq = self.check(scope_id, sequence_num)
+            self._seq_by_scope[str(scope_id)] = seq
+            return seq
+
+        lock_path = self.state_path.with_name(f".{self.state_path.name}.lock")
+        with _exclusive_file_lock(lock_path):
+            if self.state_path.exists():
+                self._load()
+            seq = self.check(scope_id, sequence_num)
+            key = str(scope_id)
+            had_prev = key in self._seq_by_scope
+            prev_val = self._seq_by_scope.get(key)
+            self._seq_by_scope[key] = seq
+            try:
+                self._save_atomic()
+            except Exception:
+                if had_prev and prev_val is not None:
+                    self._seq_by_scope[key] = prev_val
+                else:
+                    self._seq_by_scope.pop(key, None)
+                raise
+            return seq
 
 
 __all__ = [

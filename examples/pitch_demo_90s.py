@@ -166,7 +166,7 @@ def run_pitch_demo(*, adapter_dir: Path | None = None, verbose: bool = True) -> 
                 rel_errs.append(err)
         mean_rel_err = round(sum(rel_errs) / max(len(rel_errs), 1), 6)
 
-        log("=== Starbody Core v5.4.0 | 90-Second Pitch & Security Proof ===")
+        log("=== Starbody Core v5.4.1 | 90-Second Pitch & Security Proof ===")
         log(f"[1/5] Crypto & TrustStore: profile={sig_profile} | issuer=starbody-release-demo | keys={len(added)}")
         log(
             f"[2/5] PEFT Packaging ({src_kind}, {len(orig_tensors)} tensors): "

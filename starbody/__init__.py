@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.4.0"
+__version__ = "5.4.1"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -185,6 +185,7 @@ from starbody.serve import (
     create_serving_app,
 )
 from starbody.domains import (
+    DISPATCH_SIGN_CONTEXT,
     DOMAIN_PROFILES,
     DomainComplianceReport,
     DomainProfile,
@@ -205,11 +206,13 @@ from starbody.domains import (
     VALID_PART11_MEANINGS,
     audit_domain_cartridge,
     compile_domain_cartridge,
+    compute_validation_metrics_sha384,
     get_domain_profile,
     list_domain_profiles,
     load_entrypoint_domain_profiles,
     register_domain_profile,
     run_domain_simulation,
+    sign_dispatch_command_envelope,
     unregister_domain_profile,
     validate_dispatch_command_envelope,
     verify_robotics_ota_patch,
@@ -360,6 +363,7 @@ __all__ = [
     "quantize_factor_int8",
     "unwrap_peft_lora",
     "wrap_peft_lora",
+    "DISPATCH_SIGN_CONTEXT",
     "DOMAIN_PROFILES",
     "DomainComplianceReport",
     "DomainProfile",
@@ -380,12 +384,14 @@ __all__ = [
     "VALID_PART11_MEANINGS",
     "audit_domain_cartridge",
     "compile_domain_cartridge",
+    "compute_validation_metrics_sha384",
     "extract_action_slot_cotangent",
     "get_domain_profile",
     "list_domain_profiles",
     "load_entrypoint_domain_profiles",
     "register_domain_profile",
     "run_domain_simulation",
+    "sign_dispatch_command_envelope",
     "unregister_domain_profile",
     "validate_dispatch_command_envelope",
     "verify_robotics_ota_patch",

@@ -1,0 +1,301 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import torch
+import torch.nn as nn
+
+import starbody
+from starbody.attestation import is_valid_human_identity
+from starbody.cartridge import StarbodyPolicyError, compile_cartridge, ensure_default_pqc_signing_key
+from starbody.controllers import ControllerSpec
+from starbody.domains.profiles import audit_domain_cartridge, compile_domain_cartridge
+
+
+class _TinyBlock(nn.Module):
+    def __init__(self, d: int = 32) -> None:
+        super().__init__()
+        self.proj = nn.Linear(d, d, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + 0.05 * torch.tanh(self.proj(x))
+
+
+class _TinyLM(nn.Module):
+    def __init__(self, d: int = 32, vocab: int = 40, num_layers: int = 4) -> None:
+        super().__init__()
+        self.embed = nn.Embedding(vocab, d)
+        self.layers = nn.ModuleList([_TinyBlock(d) for _ in range(num_layers)])
+        self.lm_head = nn.Linear(d, vocab, bias=False)
+        self.config = SimpleNamespace(hidden_size=d, num_hidden_layers=num_layers, vocab_size=vocab)
+
+    def forward(self, input_ids: torch.Tensor, **kwargs) -> SimpleNamespace:
+        h = self.embed(input_ids)
+        for blk in self.layers:
+            h = blk(h)
+        return SimpleNamespace(logits=self.lm_head(h))
+
+    def generate(self, input_ids: torch.Tensor, max_new_tokens: int = 8, **kwargs) -> torch.Tensor:
+        out = input_ids
+        for _ in range(int(max_new_tokens)):
+            logits = self.forward(out).logits[:, -1, :]
+            nxt = torch.argmax(logits, dim=-1, keepdim=True)
+            out = torch.cat([out, nxt], dim=-1)
+        return out
+
+
+class _DummyChatTokenizer:
+    chat_template = "{% for m in messages %}<|{{m.role}}|>{{m.content}}{% endfor %}"
+    pad_token_id = 0
+    eos_token_id = 2
+
+    def __init__(self, vocab: int = 40) -> None:
+        self.vocab = vocab
+        self.last_texts = []
+
+    def apply_chat_template(self, messages, tokenize: bool = False, add_generation_prompt: bool = True) -> str:
+        body = "".join(f"<|{m['role']}|>{m['content']}" for m in messages)
+        return body + ("<|assistant|>" if add_generation_prompt else "")
+
+    def __call__(self, texts, **kwargs):
+        if isinstance(texts, str):
+            batch = [texts]
+        else:
+            batch = list(texts)
+        self.last_texts.extend(batch)
+        ids = [[(ord(ch) % (self.vocab - 3)) + 3 for ch in t[:24]] or [3] for t in batch]
+        max_len = max(len(row) for row in ids)
+        padded = [row + [0] * (max_len - len(row)) for row in ids]
+        mask = [[1] * len(row) + [0] * (max_len - len(row)) for row in ids]
+        return {
+            "input_ids": torch.tensor(padded, dtype=torch.long),
+            "attention_mask": torch.tensor(mask, dtype=torch.long),
+        }
+
+    def decode(self, ids, skip_special_tokens: bool = True) -> str:
+        return "".join(chr(65 + (int(i) % 26)) for i in ids)
+
+
+def _ortho_tensors(d: int = 32, k: int = 4) -> dict:
+    q, _ = torch.linalg.qr(torch.randn(d, k, dtype=torch.float64))
+    raw = torch.randn(k, k, dtype=torch.float64)
+    return {
+        "layer_0.u_parallel": q.to(torch.float32),
+        "layer_0.a_skew": (raw - raw.T).to(torch.float32),
+    }
+
+
+def test_human_identity_blocks_generic_and_service_accounts() -> None:
+    for bad in ("admin", "administrator", "root", "serviceaccount", "bot-service", "qa_bot", "GPT-4 Agent"):
+        assert is_valid_human_identity(bad) is False, f"Expected non-human rejection for {bad!r}"
+
+    for ok in ("Dr. Elena Morales", "Dr. Marcus Chen", "Dr. Priya Nair, MD", "OIDC:cert-42"):
+        assert is_valid_human_identity(ok) is True, f"Expected human acceptance for {ok!r}"
+
+
+def test_domain_compile_and_audit_reject_non_human_signers(tmp_path: Path) -> None:
+    priv, pub, _, _ = ensure_default_pqc_signing_key(tmp_path / "keys")
+    prof = "hybrid-cnsa-2.0"
+    manifest = {"model_name": "tiny", "d_model": 32, "hook_path": "layers"}
+    tensors = _ortho_tensors()
+
+    for bad_signer in ("admin", "bot-service"):
+        with pytest.raises(StarbodyPolicyError, match="individual human identity"):
+            compile_domain_cartridge(
+                "pharmacology",
+                tmp_path / f"pharma_{bad_signer}.starbody",
+                manifest,
+                tensors,
+                {"ok": True},
+                domain_metadata={
+                    "cou_id": "COU-1",
+                    "human_signer_name": bad_signer,
+                    "signing_meaning": "approval",
+                    "biosecurity_policy_version": "DURC-2026.2",
+                },
+                signing_key=priv,
+                signing_profile=prof,
+            )
+
+    with pytest.raises(StarbodyPolicyError, match="individual human identity"):
+        compile_domain_cartridge(
+            "healthcare",
+            tmp_path / "hc_bad.starbody",
+            manifest,
+            tensors,
+            {"ok": True},
+            domain_metadata={
+                "pccp_id": "PCCP-1",
+                "intended_use_scope": "ed_triage",
+                "clinical_qa_signer": "qa_bot",
+                "qms_version": "QMSR-1",
+            },
+            signing_key=priv,
+            signing_profile=prof,
+        )
+
+    # Raw/legacy archive bypassing compile_domain_cartridge must still fail audit_domain_cartridge
+    bypassed = compile_cartridge(
+        output_path=tmp_path / "bypassed_admin.starbody",
+        manifest_dict={
+            **manifest,
+            "domain_profile": "pharmacology",
+            "domain_metadata": {
+                "cou_id": "COU-1",
+                "human_signer_name": "admin",
+                "signing_meaning": "approval",
+                "biosecurity_policy_version": "DURC-2026.2",
+            },
+        },
+        tensors_dict=tensors,
+        receipt_dict={"ok": True},
+        signing_key=priv,
+        signing_profile=prof,
+    )
+    rep_bad = audit_domain_cartridge("pharmacology", bypassed, public_key=pub, strict_pqc=True, raise_on_failure=False)
+    assert rep_bad.passed is False
+    assert any("human_signer_name" in v for v in rep_bad.violations)
+
+    valid_hc = compile_domain_cartridge(
+        "healthcare",
+        tmp_path / "hc_ok.starbody",
+        manifest,
+        tensors,
+        {"ok": True},
+        domain_metadata={
+            "pccp_id": "PCCP-1",
+            "intended_use_scope": "ed_triage",
+            "clinical_qa_signer": "Dr. Marcus Chen",
+            "qms_version": "QMSR-1",
+        },
+        signing_key=priv,
+        signing_profile=prof,
+    )
+    rep_ok = audit_domain_cartridge("healthcare", valid_hc, public_key=pub, strict_pqc=True, raise_on_failure=False)
+    assert rep_ok.passed is True
+
+
+def test_compile_domain_enforce_signing_profile_and_composed_interference(tmp_path: Path) -> None:
+    priv, pub, _, _ = ensure_default_pqc_signing_key(tmp_path / "keys")
+    prof = "hybrid-cnsa-2.0"
+    ed_kp = starbody.generate_keypair("ed25519")
+    manifest = {"model_name": "tiny", "d_model": 32, "hook_path": "layers"}
+    tensors = _ortho_tensors()
+    space_meta = {
+        "spacecraft_id": "SAT-1",
+        "uplink_sequence_num": 7,
+        "dsn_max_bitrate_bps": 256000,
+        "mission_phase": "cruise",
+    }
+
+    with pytest.raises(StarbodyPolicyError, match="Signing profile 'ed25519-v2'"):
+        compile_domain_cartridge(
+            "space",
+            tmp_path / "space_strict_reject.starbody",
+            manifest,
+            tensors,
+            {"ok": True},
+            domain_metadata=space_meta,
+            signing_key=ed_kp,
+            signing_profile="ed25519-v2",
+            enforce_signing_profile=True,
+        )
+
+    # Default enforce_signing_profile=False keeps negative test fixture generation intact
+    ed_cart = compile_domain_cartridge(
+        "space",
+        tmp_path / "space_ed_fixture.starbody",
+        manifest,
+        tensors,
+        {"ok": True},
+        domain_metadata=space_meta,
+        signing_key=ed_kp,
+        signing_profile="ed25519-v2",
+    )
+    assert ed_cart.exists()
+
+    # Composed interference cosine checks in audit_domain_cartridge (logistics cap = 0.65)
+    log_meta = {
+        "fleet_zone_id": "z1",
+        "edi_schema_version": "EDIFACT",
+        "quorum_anchor_count": 3,
+        "operator_org": "NorthSea",
+    }
+    high_cos_cart = compile_domain_cartridge(
+        "logistics",
+        tmp_path / "log_high_cos.starbody",
+        {**manifest, "max_interference_cos_by_layer": {"0": 0.92}},
+        tensors,
+        {"ok": True},
+        domain_metadata=log_meta,
+        signing_key=priv,
+        signing_profile=prof,
+    )
+    rep_high = audit_domain_cartridge("logistics", high_cos_cart, public_key=pub, raise_on_failure=False)
+    assert rep_high.passed is False
+    assert any("interference cos" in v for v in rep_high.violations)
+
+    low_cos_cart = compile_domain_cartridge(
+        "logistics",
+        tmp_path / "log_low_cos.starbody",
+        {**manifest, "max_interference_cos_by_layer": {"0": 0.30}},
+        tensors,
+        {"ok": True},
+        domain_metadata=log_meta,
+        signing_key=priv,
+        signing_profile=prof,
+    )
+    rep_low = audit_domain_cartridge("logistics", low_cos_cart, public_key=pub, raise_on_failure=False)
+    assert rep_low.passed is True
+
+
+def test_connect_spec_override_position_mode_chat_template_and_logit_shifts(tmp_path: Path) -> None:
+    torch.manual_seed(0)
+    lm = _TinyLM()
+    tok = _DummyChatTokenizer()
+    conn = starbody.connect(
+        lm,
+        tokenizer=tok,
+        device=torch.device("cpu"),
+        layer_fraction=1.0,
+        intervention="geodesic_so_k",
+        serving_dtype="float32",
+        target_pairs=[("clinical emergency alert now", "casual wait at home later")],
+        canaries=["check vitals", "count objects"],
+    )
+    conn.calibrate()
+
+    # position_mode update
+    assert conn.controller_spec is None
+    conn.update_config(position_mode="decode_only")
+    assert conn.controller_spec is not None
+    assert conn.controller_spec.position_mode == "decode_only"
+    conn.calibrate()
+
+    # compile(spec_override=...) does not mutate conn.controller_spec
+    prev_spec_dict = conn.controller_spec.to_dict()
+    cg_spec = ControllerSpec.from_shorthand("geodesic_so_k")
+    cg_spec.custom_params["cudagraph_decode"] = True
+    out_p = conn.compile(tmp_path / "override.starbody", spec_override=cg_spec)
+    assert out_p.exists()
+    assert conn.controller_spec.to_dict() == prev_spec_dict
+    assert conn.controller_spec.custom_params.get("cudagraph_decode") is None
+
+    # Switch back to position_mode="all" so prefill/single-forward logit diff shifts are non-zero
+    conn.update_config(position_mode="all")
+    assert conn.controller_spec.position_mode == "all"
+    conn.calibrate()
+
+    # test_prompt chat template + max_new_tokens + logit shifts
+    res_tpl = conn.test_prompt("Chest pain emergency", dose_s=0.25, max_new_tokens=6)
+    assert res_tpl["chat_template_applied"] is True
+    assert res_tpl["tokens_generated"] == 6
+    assert isinstance(res_tpl["top_logit_up"], list) and len(res_tpl["top_logit_up"]) > 0
+    assert isinstance(res_tpl["top_logit_down"], list) and len(res_tpl["top_logit_down"]) > 0
+    assert "<|assistant|>" in tok.last_texts[-1]
+
+    tok.last_texts.clear()
+    res_raw = conn.test_prompt("Chest pain emergency", dose_s=0.25, max_new_tokens=5, use_chat_template=False)
+    assert res_raw["chat_template_applied"] is False
+    assert res_raw["tokens_generated"] == 5
+    assert "<|assistant|>" not in tok.last_texts[-1]

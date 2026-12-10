@@ -46,6 +46,19 @@ _NON_HUMAN_SIGNER_TOKENS = frozenset({
     "gpt",
     "gemini",
     "autonomous",
+    "admin",
+    "administrator",
+    "root",
+    "superuser",
+    "sysadmin",
+    "service",
+    "serviceaccount",
+    "svc",
+    "anonymous",
+    "unknown",
+    "guest",
+    "nobody",
+    "default",
 })
 
 

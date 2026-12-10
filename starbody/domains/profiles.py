@@ -314,6 +314,9 @@ def list_domain_profiles() -> List[Dict[str, Any]]:
     return [DOMAIN_PROFILES[k].to_dict() for k in sorted(DOMAIN_PROFILES.keys())]
 
 
+_HUMAN_SIGNER_META_KEYS = ("human_signer_name", "clinical_qa_signer")
+
+
 def _validate_domain_metadata(profile: DomainProfile, domain_metadata: Mapping[str, Any]) -> Dict[str, Any]:
     if not isinstance(domain_metadata, Mapping):
         raise StarbodyPolicyError(f"Domain '{profile.domain_id}' requires a mapping for `domain_metadata`.")
@@ -329,6 +332,12 @@ def _validate_domain_metadata(profile: DomainProfile, domain_metadata: Mapping[s
         raise StarbodyPolicyError(
             f"Domain '{profile.domain_id}' compilation missing required metadata fields: {missing}."
         )
+    for signer_key in _HUMAN_SIGNER_META_KEYS:
+        if signer_key in cleaned and not is_valid_human_identity(cleaned[signer_key]):
+            raise StarbodyPolicyError(
+                f"Domain '{profile.domain_id}' field '{signer_key}' requires an individual human identity "
+                f"(got {cleaned[signer_key]!r}); generic, shared, or automated signers are prohibited."
+            )
     return cleaned
 
 
@@ -344,6 +353,7 @@ def compile_domain_cartridge(
     ledger_path: Optional[Union[str, Path]] = None,
     signing_profile: Optional[str] = None,
     enforce_size_limit: bool = True,
+    enforce_signing_profile: bool = False,
     preserve_dtypes: bool = False,
 ) -> Path:
     """
@@ -351,6 +361,11 @@ def compile_domain_cartridge(
     Fails closed if required domain metadata is absent or the archive exceeds `max_cartridge_bytes`.
     """
     profile = get_domain_profile(domain_id)
+    if enforce_signing_profile and signing_profile and signing_profile not in profile.allowed_signing_profiles:
+        raise StarbodyPolicyError(
+            f"Signing profile '{signing_profile}' is not permitted for '{profile.domain_id}' "
+            f"(allowed: {list(profile.allowed_signing_profiles)})."
+        )
     cleaned_meta = _validate_domain_metadata(profile, domain_metadata)
 
     manifest = dict(manifest_dict)
@@ -486,6 +501,13 @@ def audit_domain_cartridge(
             val = domain_meta.get(req_key)
             if val is None or (isinstance(val, str) and not val.strip()):
                 violations.append(f"Missing or empty required domain_metadata field '{req_key}'.")
+        for signer_key in _HUMAN_SIGNER_META_KEYS:
+            if signer_key in domain_meta:
+                sval = domain_meta.get(signer_key)
+                if not (isinstance(sval, str) and not sval.strip()) and sval is not None and not is_valid_human_identity(sval):
+                    violations.append(
+                        f"Domain metadata field '{signer_key}' does not represent a valid individual human signer: {sval!r}."
+                    )
 
     raw_budget = manifest.get("max_e_perp_budget")
     if raw_budget is not None:
@@ -499,6 +521,28 @@ def audit_domain_cartridge(
                 )
         except (TypeError, ValueError):
             violations.append(f"Non-numeric max_e_perp_budget in manifest: {raw_budget!r}")
+
+    cos_map = manifest.get("max_interference_cos_by_layer")
+    if not isinstance(cos_map, Mapping) and isinstance(manifest.get("composition"), Mapping):
+        cos_map = manifest["composition"].get("max_interference_cos_by_layer")
+    if not isinstance(cos_map, Mapping) and isinstance(verified.receipt.get("max_interference_cos_by_layer"), Mapping):
+        cos_map = verified.receipt.get("max_interference_cos_by_layer")
+    if isinstance(cos_map, Mapping) and cos_map:
+        cos_vals: List[float] = []
+        for cv in cos_map.values():
+            try:
+                fval = abs(float(cv))
+                if math.isfinite(fval):
+                    cos_vals.append(fval)
+            except (TypeError, ValueError):
+                continue
+        if cos_vals:
+            peak_cos = max(cos_vals)
+            if peak_cos > profile.max_interference_cos:
+                violations.append(
+                    f"Max composed interference cos={peak_cos:.4f} exceeds '{profile.domain_id}' "
+                    f"domain cap {profile.max_interference_cos:.4f}."
+                )
 
     if verified.signing_profile and verified.signing_profile not in profile.allowed_signing_profiles:
         violations.append(

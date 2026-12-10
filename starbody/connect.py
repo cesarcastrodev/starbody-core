@@ -497,8 +497,9 @@ class StarbodyConnection:
         intervention: Optional[Union[str, ControllerSpec]] = None,
         serving_dtype: Optional[Union[str, torch.dtype]] = None,
         hook_target: Optional[str] = None,
+        position_mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Updates target pairs, canaries, intervention knob, serving dtype, or hook target and clears stale calibration."""
+        """Updates target pairs, canaries, intervention knob, serving dtype, hook target, or position mode."""
         if target_pairs is not None:
             self.target_pairs = [(p[0], p[1]) for p in target_pairs if len(p) >= 2]
         if canaries is not None:
@@ -512,6 +513,13 @@ class StarbodyConnection:
                 self.controller_spec = ControllerSpec(operator=base_op, hook_target=ht)
             else:
                 self.controller_spec = ControllerSpec.from_dict({**self.controller_spec.to_dict(), "hook_target": ht})
+        if position_mode is not None:
+            pm = str(position_mode).lower().strip()
+            if self.controller_spec is None:
+                base_op = self.intervention_kind if self.intervention_kind in ("geodesic_so_k", "selective_gauge_so_k", "householder", "leace_erase", "affine_loreft", "slerp") else "geodesic_so_k"
+                self.controller_spec = ControllerSpec(operator=base_op, position_mode=pm)
+            else:
+                self.controller_spec = ControllerSpec.from_dict({**self.controller_spec.to_dict(), "position_mode": pm})
         if serving_dtype is not None:
             self.serving_dtype_name = str(serving_dtype)
             self.serving_dtype = _parse_serving_dtype(serving_dtype)
@@ -641,7 +649,14 @@ class StarbodyConnection:
         return self.ladder_result
 
     @torch.no_grad()
-    def test_prompt(self, prompt: str, dose_s: Optional[float] = None) -> Dict[str, Any]:
+    def test_prompt(
+        self,
+        prompt: str,
+        dose_s: Optional[float] = None,
+        *,
+        max_new_tokens: int = 96,
+        use_chat_template: Optional[bool] = None,
+    ) -> Dict[str, Any]:
         """
         Compares baseline vs. steered outputs side-by-side in strict float32 without modifying weights.
         Measures baseline vs. steered ms/token latency with CUDA synchronization when available.
@@ -654,9 +669,25 @@ class StarbodyConnection:
             if dose_s is not None
             else float((self.ladder_result or {}).get("recommended_dose_s", 0.1))
         )
+        max_tok = max(1, min(512, int(max_new_tokens)))
         knob = self._build_knob()
         probe_layer = self.layer_indices[-1]
         cert = TwinFreePharmacologicalCertifier(tangent_basis=self.u_parallel_by_layer[probe_layer])
+
+        tok = self.adapter.tokenizer
+        has_tpl = tok is not None and bool(getattr(tok, "chat_template", None)) and hasattr(tok, "apply_chat_template")
+        apply_tpl = has_tpl if use_chat_template is None else (bool(use_chat_template) and has_tpl)
+        formatted_prompt = prompt
+        if apply_tpl and isinstance(prompt, str):
+            try:
+                formatted_prompt = tok.apply_chat_template(
+                    [{"role": "user", "content": prompt}],
+                    tokenize=False,
+                    add_generation_prompt=True,
+                )
+            except Exception:
+                formatted_prompt = prompt
+                apply_tpl = False
 
         def _sync() -> None:
             if self.adapter.device.type == "cuda" and torch.cuda.is_available():
@@ -664,37 +695,59 @@ class StarbodyConnection:
             elif self.adapter.device.type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "synchronize"):
                 torch.mps.synchronize()
 
-        base_acts = self.adapter.capture_activations([prompt], [probe_layer])[probe_layer]
+        base_acts = self.adapter.capture_activations([formatted_prompt], [probe_layer])[probe_layer]
         _sync()
         t_fwd0 = time.perf_counter()
-        base_raw = self.adapter.forward_item(prompt)
+        base_raw = self.adapter.forward_item(formatted_prompt)
         _sync()
         fwd_base_sec = max(1e-6, time.perf_counter() - t_fwd0)
         base_tensor = _extract_primary_tensor(base_raw).detach().to(device=self.adapter.device, dtype=torch.float32)
 
         with knob.attach(self.adapter, dose_s=target_dose):
-            steered_acts = self.adapter.capture_activations([prompt], [probe_layer])[probe_layer]
+            steered_acts = self.adapter.capture_activations([formatted_prompt], [probe_layer])[probe_layer]
             _sync()
             t_fwd1 = time.perf_counter()
-            steered_raw = self.adapter.forward_item(prompt)
+            steered_raw = self.adapter.forward_item(formatted_prompt)
             _sync()
             fwd_steered_sec = max(1e-6, time.perf_counter() - t_fwd1)
             steered_tensor = _extract_primary_tensor(steered_raw).detach().to(device=self.adapter.device, dtype=torch.float32)
 
         e_tot, e_par, e_perp = cert.decompose_state_shift(steered_acts[:, -1, :] - base_acts[:, -1, :])
 
+        top_logit_up: List[Dict[str, Any]] = []
+        top_logit_down: List[Dict[str, Any]] = []
+        if base_tensor.ndim >= 2 and steered_tensor.shape == base_tensor.shape and base_tensor.shape[-1] >= 1:
+            delta = (steered_tensor[0, -1] - base_tensor[0, -1]).detach().float().cpu()
+            k_shift = min(5, int(delta.numel()))
+            if k_shift > 0:
+                def _decode_tok(tid: int) -> str:
+                    if tok is None:
+                        return f"tok_{tid}"
+                    try:
+                        return str(tok.decode([tid], skip_special_tokens=False))
+                    except Exception:
+                        return f"tok_{tid}"
+
+                up_vals, up_ids = torch.topk(delta, k_shift)
+                for v, tid in zip(up_vals.tolist(), up_ids.tolist()):
+                    if float(v) > 1e-6:
+                        top_logit_up.append({"token": _decode_tok(int(tid)), "id": int(tid), "delta": round(float(v), 4)})
+                dn_vals, dn_ids = torch.topk(-delta, k_shift)
+                for v, tid in zip(dn_vals.tolist(), dn_ids.tolist()):
+                    if float(v) > 1e-6:
+                        top_logit_down.append({"token": _decode_tok(int(tid)), "id": int(tid), "delta": round(-float(v), 4)})
+
         baseline_text = ""
         steered_text = ""
-        tok = self.adapter.tokenizer
         tokens_generated = 1
         base_ms_per_tok = round((fwd_base_sec * 1000.0) / max(1, int(base_tensor.shape[1]) if base_tensor.ndim >= 2 else 1), 3)
         steered_ms_per_tok = round((fwd_steered_sec * 1000.0) / max(1, int(steered_tensor.shape[1]) if steered_tensor.ndim >= 2 else 1), 3)
 
         if tok is not None and hasattr(self.model, "generate"):
-            encoded = self.adapter._encode_string_prompt(prompt)
+            encoded = self.adapter._encode_string_prompt(formatted_prompt)
             if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token_id", None) is not None:
                 tok.pad_token_id = tok.eos_token_id
-            gen_kwargs: Dict[str, Any] = {"max_new_tokens": 28, "do_sample": False}
+            gen_kwargs: Dict[str, Any] = {"max_new_tokens": max_tok, "do_sample": False}
             if getattr(tok, "pad_token_id", None) is not None:
                 gen_kwargs["pad_token_id"] = int(tok.pad_token_id)
 
@@ -758,6 +811,9 @@ class StarbodyConnection:
             "e_perp": float(e_perp),
             "selectivity": selectivity,
             "vram_peak_mb": _peak_vram_mb(),
+            "chat_template_applied": bool(apply_tpl),
+            "top_logit_up": top_logit_up,
+            "top_logit_down": top_logit_down,
             **latency_info,
         }
 
@@ -798,6 +854,9 @@ class StarbodyConnection:
         max_e_perp_budget: float = 0.02,
         ledger_path: Optional[Union[str, Path]] = None,
         signing_profile: Optional[str] = None,
+        *,
+        spec_override: Optional[ControllerSpec] = None,
+        aux_tensors_override: Optional[Mapping[str, torch.Tensor]] = None,
     ) -> Path:
         """Compiles calibrated bases & empirical receipts into a signed `.starbody` v2.0.0 cartridge."""
         if self.calibration_result is None:
@@ -805,19 +864,23 @@ class StarbodyConnection:
         if self.ladder_result is None:
             self.sweep_ladder([0.0, 0.05, 0.10, 0.20, 0.40])
 
+        eff_spec = spec_override if spec_override is not None else self.controller_spec
+        eff_aux = aux_tensors_override if aux_tensors_override is not None else self.controller_aux_tensors
+
         tensors: Dict[str, torch.Tensor] = {}
         for l_idx in self.layer_indices:
             tensors[f"layer_{l_idx}.u_parallel"] = self.u_parallel_by_layer[l_idx]
             tensors[f"layer_{l_idx}.a_skew"] = self.a_skew_by_layer[l_idx]
             if l_idx in self.baseline_mean_by_layer:
                 tensors[f"layer_{l_idx}.baseline_mean"] = self.baseline_mean_by_layer[l_idx]
-        for aux_k, aux_v in self.controller_aux_tensors.items():
+        for aux_k, aux_v in eff_aux.items():
             tensors[aux_k] = aux_v
 
         ladder = self.ladder_result or {}
         cal = self.calibration_result or {}
 
-        norm_layers = bool(self.controller_spec.normalize_by_layers) if self.controller_spec is not None else True
+        norm_layers = bool(eff_spec.normalize_by_layers) if eff_spec is not None else True
+        eff_intervention = str(eff_spec.operator) if eff_spec is not None else self.intervention_kind
         manifest = {
             "format_version": "2.0.0",
             "model_name": self.model_name,
@@ -825,8 +888,8 @@ class StarbodyConnection:
             "d_model": self.adapter.d_model,
             "layer_indices": list(self.layer_indices),
             "rank_k": self.rank_k,
-            "intervention": self.intervention_kind,
-            "controller_spec": self.controller_spec.to_dict() if self.controller_spec is not None else None,
+            "intervention": eff_intervention,
+            "controller_spec": eff_spec.to_dict() if eff_spec is not None else None,
             "normalize_by_layers": norm_layers,
             "recommended_dose_s": float(ladder.get("recommended_dose_s", 0.1)),
             "s_cert_ceiling": float(ladder.get("s_cert_ceiling", ladder.get("s_deg", 0.2828))),
@@ -940,14 +1003,22 @@ class StarbodyConnection:
                             params.get("canaries"),
                             params.get("intervention"),
                             params.get("serving_dtype"),
+                            params.get("hook_target"),
+                            params.get("position_mode"),
                         )
                     elif cmd == "SWEEP_LADDER":
                         res = await asyncio.to_thread(self.sweep_ladder, params.get("doses"))
                     elif cmd == "TEST_PROMPT":
+                        tp_kwargs: Dict[str, Any] = {}
+                        if params.get("max_new_tokens") is not None:
+                            tp_kwargs["max_new_tokens"] = int(params["max_new_tokens"])
+                        if params.get("use_chat_template") is not None:
+                            tp_kwargs["use_chat_template"] = bool(params["use_chat_template"])
                         res = await asyncio.to_thread(
                             self.test_prompt,
                             str(params.get("prompt", self.canaries[0])),
                             params.get("dose_s"),
+                            **tp_kwargs,
                         )
                     elif cmd == "RUN_BENCHMARKS":
                         res = await asyncio.to_thread(
@@ -966,6 +1037,28 @@ class StarbodyConnection:
                             "cartridge_path": str(compiled.resolve()),
                             "filename": compiled.name,
                             "size_bytes": compiled.stat().st_size,
+                        }
+                    elif cmd == "ASSIMILATE_CARTRIDGE":
+                        rep = await asyncio.to_thread(
+                            self.assimilate,
+                            mode=str(params.get("mode") or "weight_fold").strip(),
+                            dose_s=params.get("dose_s"),
+                            output_dir=params.get("output_dir"),
+                            cartridge_path=params.get("cartridge_path"),
+                            steps=int(params.get("steps", 8)),
+                            null_space_canaries=params.get("null_space_canaries"),
+                        )
+                        res = {
+                            "mode": rep.mode,
+                            "dose_s": rep.dose_s,
+                            "cartridge_manifest_sha256": rep.cartridge_manifest_sha256,
+                            "modified_layers": rep.modified_layers,
+                            "target_modules": rep.target_modules,
+                            "output_dir": str(rep.output_dir.resolve()) if rep.output_dir else None,
+                            "adapter_safetensors_sha256": rep.adapter_safetensors_sha256,
+                            "receipt_path": str(rep.receipt_path.resolve()) if rep.receipt_path else None,
+                            "ledger_head_sha256": rep.ledger_head_sha256,
+                            "metrics": rep.metrics,
                         }
                     else:
                         raise ValueError(f"Unknown worker command: {cmd}")

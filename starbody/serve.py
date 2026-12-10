@@ -216,6 +216,7 @@ class StarbodyServingRuntime:
         require_signature: bool = False,
         policy: Optional[str] = None,
         trust_store: Any = None,
+        trust_store_root_key: Any = None,
     ) -> VerifiedCartridge:
         ver = verify_cartridge(
             cartridge_path,
@@ -223,6 +224,7 @@ class StarbodyServingRuntime:
             require_signature=require_signature,
             policy=policy,
             trust_store=trust_store,
+            trust_store_root_key=trust_store_root_key,
         )
         expected_d = ver.manifest.get("d_model")
         if expected_d is not None and int(expected_d) != self.adapter.d_model:
@@ -875,6 +877,7 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         name = str(body.get("name") or Path(path).stem).strip()
         pub_key = body.get("public_key")
         trust_store = body.get("trust_store")
+        trust_store_root_key = body.get("trust_store_root_key")
         policy_arg = body.get("policy")
         req_sig = bool(body.get("require_signature", False))
         try:
@@ -886,6 +889,7 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
                     require_signature=req_sig,
                     policy=str(policy_arg) if policy_arg is not None else None,
                     trust_store=trust_store,
+                    trust_store_root_key=trust_store_root_key,
                 )
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

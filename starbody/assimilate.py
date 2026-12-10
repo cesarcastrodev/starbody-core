@@ -227,9 +227,7 @@ def _capture_linear_inputs(
     }
 
 
-def _extract_linear_weight_f64(lin_mod: nn.Module, dest_dev: torch.device) -> torch.Tensor:
-    """Extracts dense float64 linear weight [out_features, in_features], supporting 4-bit bitsandbytes & packed tensors."""
-    w_param = lin_mod.weight
+def _tensor_to_float64(w_param: torch.Tensor, dest_dev: torch.device) -> torch.Tensor:
     if hasattr(w_param, "quant_state") and getattr(w_param, "quant_state") is not None:
         import bitsandbytes.functional as bnb_f  # type: ignore[import-not-found]
 
@@ -241,9 +239,35 @@ def _extract_linear_weight_f64(lin_mod: nn.Module, dest_dev: torch.device) -> to
     return to_float64_safe(w_param.detach(), dest_dev)
 
 
+def _extract_linear_weight_f64(lin_mod: nn.Module, dest_dev: torch.device) -> torch.Tensor:
+    """Extracts dense float64 linear weight [out_features, in_features], supporting 4-bit bitsandbytes, packed tensors, and accelerate CPU-offload hooks."""
+    w_param = lin_mod.weight
+    if w_param.device.type == "meta":
+        hf_hook = getattr(lin_mod, "_hf_hook", None)
+        w_map = getattr(hf_hook, "weights_map", None) if hf_hook is not None else None
+        if w_map is not None and "weight" in w_map:
+            return _tensor_to_float64(w_map["weight"], dest_dev)
+        if hf_hook is not None and hasattr(hf_hook, "pre_forward"):
+            hf_hook.pre_forward(lin_mod)
+            try:
+                w_mat = lin_mod.weight
+                if w_mat.device.type == "meta":
+                    raise RuntimeError(
+                        f"Linear weight for '{type(lin_mod).__name__}' remained on 'meta' device after accelerate pre_forward."
+                    )
+                return _tensor_to_float64(w_mat, dest_dev)
+            finally:
+                if hasattr(hf_hook, "post_forward"):
+                    hf_hook.post_forward(lin_mod, None)
+        raise RuntimeError(
+            f"Linear weight for '{type(lin_mod).__name__}' is an unbacked 'meta' tensor without an accelerate offload hook."
+        )
+    return _tensor_to_float64(w_param, dest_dev)
+
+
 def _select_weight_work_device(lin_mod: nn.Module, default_f64_dev: torch.device, is_quant: bool) -> torch.device:
-    """Routes float64 weight reconstruction to CPU when quantized or CUDA headroom < 3.5 GB."""
-    if is_quant:
+    """Routes float64 weight reconstruction to CPU when quantized, CPU-offloaded, or CUDA headroom < 3.5 GB."""
+    if is_quant or lin_mod.weight.device.type == "meta" or getattr(lin_mod, "_hf_hook", None) is not None:
         return torch.device("cpu")
     w_dev = lin_mod.weight.device
     if w_dev.type == "cuda" and torch.cuda.is_available():

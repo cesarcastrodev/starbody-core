@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import shutil
 import sys
 import time
@@ -540,6 +541,11 @@ def cmd_keygen(args: argparse.Namespace) -> int:
     if req_alg is None:
         req_alg = "hybrid-ed25519-ml-dsa-87" if probe["can_sign"] else "ed25519"
     raw_seed = bool(getattr(args, "raw_seed", False))
+    pass_env = getattr(args, "passphrase_env", None)
+    passphrase = os.environ.get(str(pass_env)) if pass_env else None
+    if pass_env and not passphrase:
+        print(f"[Keygen] Environment variable '{pass_env}' is empty or unset.", file=sys.stderr)
+        return 2
     priv_ext = ".seed" if raw_seed else ".pem"
 
     print("========================================================================")
@@ -550,7 +556,7 @@ def cmd_keygen(args: argparse.Namespace) -> int:
     if req_alg == "hybrid-ed25519-ml-dsa-87":
         hyb = generate_hybrid_keypair()
         assert isinstance(hyb, HybridKeypair)
-        priv_map = save_private_key(hyb, out_dir / f"starbody{priv_ext}", raw_seed=raw_seed)
+        priv_map = save_private_key(hyb, out_dir / f"starbody{priv_ext}", raw_seed=raw_seed, passphrase=passphrase)
         pub_map = save_public_key(hyb, out_dir / "starbody.pem")
         assert isinstance(priv_map, dict) and isinstance(pub_map, dict)
         for alg_k in ("ml-dsa-87", "ed25519"):
@@ -562,7 +568,7 @@ def cmd_keygen(args: argparse.Namespace) -> int:
     else:
         kp = generate_keypair(req_alg)
         tag = req_alg.replace("-", "")
-        priv_p = save_private_key(kp, out_dir / f"starbody_{tag}{priv_ext}", raw_seed=raw_seed)
+        priv_p = save_private_key(kp, out_dir / f"starbody_{tag}{priv_ext}", raw_seed=raw_seed, passphrase=passphrase)
         pub_p = save_public_key(kp, out_dir / f"starbody_{tag}.pub.pem")
         assert isinstance(priv_p, Path) and isinstance(pub_p, Path)
         print(f"  Key ID      : {kp.key_id}")
@@ -791,6 +797,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             require_signature=bool(args.require_signature),
             policy=getattr(args, "policy", None),
             trust_store=getattr(args, "trust_store", None),
+            trust_store_root_key=getattr(args, "trust_store_root_key", None),
         )
 
     srv_app = create_serving_app(runtime)
@@ -807,6 +814,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         require_signature=bool(args.require_signature),
         policy=getattr(args, "policy", None),
         trust_store=getattr(args, "trust_store", None),
+        trust_store_root_key=getattr(args, "trust_store_root_key", None),
     )
     print(json.dumps(info, indent=2))
     return 0
@@ -823,6 +831,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
             require_signature=bool(args.require_signature),
             policy=getattr(args, "policy", None),
             trust_store=getattr(args, "trust_store", None),
+            trust_store_root_key=getattr(args, "trust_store_root_key", None),
         )
     except (StarbodyIntegrityError, StarbodyCryptoBackendError) as exc:
         if bool(getattr(args, "json_out", False)):
@@ -843,21 +852,32 @@ def cmd_trust(args: argparse.Namespace) -> int:
 
     store_path = Path(args.store)
     act = args.trust_action
+    root_pub = getattr(args, "root_public_key", None)
+    root_priv = getattr(args, "root_signing_key", None)
+    pass_env = getattr(args, "passphrase_env", None)
+    root_pass = os.environ.get(str(pass_env)) if pass_env else None
     if act == "init":
-        ts = StarbodyTrustStore.load(store_path) if store_path.exists() else StarbodyTrustStore()
-        ts.save(store_path)
-        print(json.dumps({"status": "initialized", "store": str(store_path.resolve()), "keys": len(ts)}, indent=2))
+        ts = StarbodyTrustStore.load(store_path, root_public_key=root_pub) if store_path.exists() else StarbodyTrustStore()
+        if root_priv:
+            ts.save_signed(store_path, root_priv, passphrase=root_pass)
+        else:
+            ts.save(store_path)
+        print(json.dumps({"status": "initialized", "store": str(store_path.resolve()), "keys": len(ts), "signed": bool(root_priv)}, indent=2))
         return 0
     if act == "add":
         if not args.public_key or not args.issuer:
             print("[Trust] --public-key and --issuer are required for `trust add`.", file=sys.stderr)
             return 2
-        ts = StarbodyTrustStore.load(store_path) if store_path.exists() else StarbodyTrustStore()
+        ts = StarbodyTrustStore.load(store_path, root_public_key=root_pub) if store_path.exists() else StarbodyTrustStore()
         added = ts.add_key(args.public_key, issuer=args.issuer, notes=str(getattr(args, "notes", "") or ""))
-        ts.save(store_path)
+        if root_priv:
+            ts.save_signed(store_path, root_priv, passphrase=root_pass)
+        else:
+            ts.save(store_path)
         print(json.dumps({
             "status": "added",
             "store": str(store_path.resolve()),
+            "signed": bool(root_priv),
             "added": [e.to_dict() for e in added],
         }, indent=2))
         return 0
@@ -865,21 +885,25 @@ def cmd_trust(args: argparse.Namespace) -> int:
         if not args.key_id:
             print("[Trust] --key-id is required for `trust revoke`.", file=sys.stderr)
             return 2
-        ts = StarbodyTrustStore.load(store_path)
+        ts = StarbodyTrustStore.load(store_path, root_public_key=root_pub)
         updated = ts.revoke_key(
             args.key_id,
             reason=str(getattr(args, "reason", None) or "revoked"),
             alg=getattr(args, "alg", None),
         )
-        ts.save(store_path)
+        if root_priv:
+            ts.save_signed(store_path, root_priv, passphrase=root_pass)
+        else:
+            ts.save(store_path)
         print(json.dumps({
             "status": "revoked",
             "store": str(store_path.resolve()),
+            "signed": bool(root_priv),
             "revoked": [e.to_dict() for e in updated],
         }, indent=2))
         return 0
     if act == "list":
-        ts = StarbodyTrustStore.load(store_path)
+        ts = StarbodyTrustStore.load(store_path, root_public_key=root_pub)
         print(json.dumps({"store": str(store_path.resolve()), "keys": ts.list_entries()}, indent=2))
         return 0
     return 1
@@ -1083,6 +1107,78 @@ def cmd_migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_domain(args: argparse.Namespace) -> int:
+    from starbody.domains import (
+        audit_domain_cartridge,
+        list_domain_profiles,
+        run_domain_simulation,
+    )
+
+    action = str(args.domain_action)
+    if action == "list":
+        profiles = list_domain_profiles()
+        if getattr(args, "json_out", False):
+            print(json.dumps({"domains": profiles}, indent=2))
+        else:
+            print(f"{'DOMAIN':<14} {'MAX_SIZE':>10} {'E_PERP':>8} {'MODE':<32} STANDARDS")
+            print("-" * 100)
+            for row in profiles:
+                stds = ", ".join(row["standards"])
+                print(
+                    f"{row['domain_id']:<14} "
+                    f"{row['max_cartridge_bytes']:>10} "
+                    f"{row['max_e_perp_budget']:>8.3f} "
+                    f"{row['recommended_deployment_mode']:<32} "
+                    f"{stds}"
+                )
+        return 0
+
+    if action == "audit":
+        if args.domain == "all":
+            print("Error: `--domain` must specify one domain (robotics, logistics, space, healthcare, pharmacology) for `audit`.", file=sys.stderr)
+            return 2
+        if not args.cartridge:
+            print("Error: `--cartridge` is required for `domain audit`.", file=sys.stderr)
+            return 2
+        report = audit_domain_cartridge(
+            args.domain,
+            args.cartridge,
+            public_key=args.public_key,
+            trust_store=args.trust_store,
+            strict_pqc=bool(args.strict_pqc),
+            raise_on_failure=False,
+        )
+        if getattr(args, "json_out", False):
+            print(json.dumps(report.to_dict(), indent=2))
+        else:
+            status = "PASS" if report.passed else "FAIL"
+            print(
+                f"DOMAIN AUDIT [{status}] domain={report.domain_id} "
+                f"bytes={report.cartridge_bytes} profile={report.signing_profile} "
+                f"algs={report.verified_algorithms}"
+            )
+            for w in report.warnings:
+                print(f"  WARN: {w}")
+            for v in report.violations:
+                print(f"  VIOLATION: {v}")
+        return 0 if report.passed else 1
+
+    if action == "simulate":
+        out = run_domain_simulation(
+            domain=args.domain,
+            output_dir=args.output_dir,
+        )
+        if getattr(args, "json_out", False):
+            print(json.dumps(out, indent=2))
+        else:
+            print(f"Starbody Domain Simulations (signing_profile={out['signing_profile']}):")
+            for dom, metrics in out["domains"].items():
+                print(f"  - {dom}: {json.dumps(metrics)}")
+        return 0
+
+    return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Starbody Studio SMP v3.3 CLI & One-Command Workbench")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1109,6 +1205,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Key algorithm (default: hybrid-ed25519-ml-dsa-87 when PQC signing backend is available)",
     )
     p_key.add_argument("--raw-seed", action="store_true", help="Write 32-byte raw .seed private files instead of PEM")
+    p_key.add_argument("--passphrase-env", type=str, default=None, help="Env var holding passphrase to encrypt PEM private keys")
 
     p_studio = sub.add_parser("studio", help="Boot Starbody Studio and optionally attach a live model worker")
     p_studio.add_argument("--model", type=str, default=None, help="Optional HF model ID or local checkpoint path")
@@ -1150,6 +1247,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--cartridge", dest="cartridges", action="append", default=[])
     p_serve.add_argument("--public-key", type=str, default=None)
     p_serve.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
+    p_serve.add_argument("--trust-store-root-key", type=str, default=None, help="Optional root public key verifying trust store")
     p_serve.add_argument("--require-signature", action="store_true")
     p_serve.add_argument("--policy", type=str, default=None, help="Enforce signing profile policy on loaded cartridges")
     p_serve.add_argument("--host", type=str, default="127.0.0.1")
@@ -1166,6 +1264,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_insp.add_argument("cartridge", type=str)
     p_insp.add_argument("--public-key", type=str, default=None)
     p_insp.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
+    p_insp.add_argument("--trust-store-root-key", type=str, default=None, help="Optional root public key verifying trust store")
     p_insp.add_argument("--require-signature", action="store_true")
     p_insp.add_argument("--policy", type=str, default=None)
 
@@ -1173,6 +1272,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ver.add_argument("cartridge", type=str)
     p_ver.add_argument("--public-key", type=str, default=None)
     p_ver.add_argument("--trust-store", type=str, default=None, help="Path to starbody.trust_store.v1 JSON file")
+    p_ver.add_argument("--trust-store-root-key", type=str, default=None, help="Optional root public key verifying trust store")
     p_ver.add_argument("--require-signature", action="store_true")
     p_ver.add_argument("--policy", type=str, default=None)
     p_ver.add_argument("--json", dest="json_out", action="store_true", help="Output full JSON receipt")
@@ -1186,6 +1286,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_trust.add_argument("--alg", type=str, default=None)
     p_trust.add_argument("--reason", type=str, default="revoked")
     p_trust.add_argument("--notes", type=str, default="")
+    p_trust.add_argument("--root-signing-key", type=str, default=None, help="Optional root private key to sign saved trust store")
+    p_trust.add_argument("--root-public-key", type=str, default=None, help="Optional root public key to verify loaded trust store")
+    p_trust.add_argument("--passphrase-env", type=str, default=None, help="Optional env var holding passphrase for --root-signing-key")
 
     p_diff = sub.add_parser("diff", help="Compare two `.starbody` cartridges (Grassmannian angles & generator drift)")
     p_diff.add_argument("cartridge_a", type=str)
@@ -1237,6 +1340,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_mig.add_argument("--dtype", type=str, default="float32", choices=["float32", "bfloat16", "float16", "auto", "preserve"])
     p_mig.add_argument("--local-only", action="store_true")
 
+    p_dom = sub.add_parser(
+        "domain",
+        help="Domain adaptation profiles, compliance audits, and simulations (robotics, logistics, space, healthcare, pharmacology)",
+    )
+    p_dom.add_argument("domain_action", choices=["list", "audit", "simulate"])
+    p_dom.add_argument(
+        "--domain",
+        choices=["robotics", "logistics", "space", "healthcare", "pharmacology", "all"],
+        default="all",
+    )
+    p_dom.add_argument("--cartridge", type=str, default=None, help="Path to .starbody cartridge for `domain audit`")
+    p_dom.add_argument("--public-key", type=str, default=None)
+    p_dom.add_argument("--trust-store", type=str, default=None)
+    p_dom.add_argument("--strict-pqc", action="store_true")
+    p_dom.add_argument("--output-dir", type=str, default=None, help="Optional directory for `domain simulate` artifacts")
+    p_dom.add_argument("--json", dest="json_out", action="store_true")
+
     return parser
 
 
@@ -1273,6 +1393,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_assimilate(args)
     if args.command == "migrate":
         return cmd_migrate(args)
+    if args.command == "domain":
+        return cmd_domain(args)
     return 1
 
 

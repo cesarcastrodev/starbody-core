@@ -34,7 +34,7 @@ dev = [
 starbody = "starbody_cli:main"
 
 [tool.setuptools]
-packages = ["starbody"]
+packages = ["starbody", "starbody.domains"]
 py-modules = ["smp_core", "starbody_sdk", "starbody_cli"]
 
 [tool.pytest.ini_options]

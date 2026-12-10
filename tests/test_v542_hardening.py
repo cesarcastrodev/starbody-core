@@ -299,3 +299,56 @@ def test_connect_spec_override_position_mode_chat_template_and_logit_shifts(tmp_
     assert res_raw["chat_template_applied"] is False
     assert res_raw["tokens_generated"] == 5
     assert "<|assistant|>" not in tok.last_texts[-1]
+
+
+def test_sweep_per_canary_retention_and_prompt_candidate_pool() -> None:
+    torch.manual_seed(7)
+    vocab = 256
+    lm = _TinyLM(d=32, vocab=vocab, num_layers=4)
+    tok = _DummyChatTokenizer(vocab=vocab)
+    canaries = ["check vitals", "count objects", "normal sinus rhythm"]
+    conn = starbody.connect(
+        lm,
+        tokenizer=tok,
+        device=torch.device("cpu"),
+        layer_fraction=1.0,
+        intervention="geodesic_so_k",
+        serving_dtype="float32",
+        target_pairs=[("clinical emergency alert now", "casual wait at home later")],
+        canaries=canaries,
+    )
+    conn.calibrate()
+
+    lad = conn.sweep_ladder([0.0, 0.25, 0.8])
+    rungs = lad["rungs"]
+    assert len(rungs) == 3
+    for r_idx, rung in enumerate(rungs):
+        p_orth = rung["per_canary_retention"]
+        p_logit = rung["per_canary_logit_retention"]
+        assert isinstance(p_orth, list) and len(p_orth) == len(canaries)
+        assert isinstance(p_logit, list) and len(p_logit) == len(canaries)
+        assert all(isinstance(v, float) and 0.0 <= v <= 100.0 for v in p_orth)
+        assert all(isinstance(v, float) and 0.0 <= v <= 100.0 for v in p_logit)
+        assert 0.0 <= float(rung["logit_retention"]) <= 100.0
+        if r_idx == 0:
+            assert all(v == 100.0 for v in p_orth)
+            assert all(v == 100.0 for v in p_logit)
+            assert rung["logit_retention"] == 100.0
+
+    # Verify top_logit_up / top_logit_down stay within union of top-128 base & steered candidate logits
+    prompt = "Chest pain emergency"
+    base_logits = conn.adapter.forward_item(
+        tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
+    ).logits[0, -1].detach().float().cpu()
+    res = conn.test_prompt(prompt, dose_s=0.5, max_new_tokens=4)
+    with conn._build_knob().attach(conn.adapter, dose_s=0.5):
+        steered_logits = conn.adapter.forward_item(
+            tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True)
+        ).logits[0, -1].detach().float().cpu()
+    expected_pool = set(torch.unique(torch.cat([torch.topk(base_logits, 128).indices, torch.topk(steered_logits, 128).indices])).tolist())
+    assert len(res["top_logit_up"]) > 0 and len(res["top_logit_down"]) > 0
+    for item in res["top_logit_up"] + res["top_logit_down"]:
+        assert item["id"] in expected_pool
+        assert isinstance(item["delta_prob"], float)
+        assert isinstance(item["base_prob"], float)
+

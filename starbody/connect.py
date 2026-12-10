@@ -561,11 +561,16 @@ class StarbodyConnection:
         cert = TwinFreePharmacologicalCertifier(tangent_basis=u_probe)
         knob = self._build_knob()
 
+        def _forward_last_slice(item: Any) -> torch.Tensor:
+            t = _extract_primary_tensor(self.adapter.forward_item(item)).detach().to(torch.float32)
+            if t.ndim >= 3:
+                return t[0, -1]
+            if t.ndim == 2:
+                return t[-1]
+            return t.reshape(-1)
+
         base_acts = self.adapter.capture_activations(self.canaries, [probe_layer])[probe_layer]  # [B, S, D]
-        base_outs = torch.stack(
-            [_extract_primary_tensor(self.adapter.forward_item(c)).detach().to(torch.float32).mean(dim=tuple(range(1, _extract_primary_tensor(self.adapter.forward_item(c)).ndim))) for c in self.canaries],
-            dim=0,
-        ) if len(self.canaries) > 0 else torch.zeros((1, 1), dtype=torch.float32)
+        base_last_list: List[torch.Tensor] = [_forward_last_slice(c) for c in self.canaries] if len(self.canaries) > 0 else []
 
         rungs: List[Dict[str, Any]] = []
         omega_d = 2.0 * math.pi * 2.0 / 8.0
@@ -581,10 +586,7 @@ class StarbodyConnection:
                     traj_steps.append(step_act)
                 ctrl.active_dose_s = float(s)
 
-                cur_outs = torch.stack(
-                    [_extract_primary_tensor(self.adapter.forward_item(c)).detach().to(torch.float32).mean(dim=tuple(range(1, _extract_primary_tensor(self.adapter.forward_item(c)).ndim))) for c in self.canaries],
-                    dim=0,
-                )
+                cur_last_list: List[torch.Tensor] = [_forward_last_slice(c) for c in self.canaries] if len(self.canaries) > 0 else []
 
             shift = (steered_acts[:, -1, :] - base_acts[:, -1, :])  # [B, D]
             e_tot, e_par, e_perp = cert.decompose_state_shift(shift)
@@ -600,7 +602,25 @@ class StarbodyConnection:
             orth_leak = math.sqrt(max(float(e_perp), 0.0))
             retention_pct = max(0.0, min(100.0, 100.0 * (1.0 - min(1.0, orth_leak / base_act_norm))))
 
-            rungs.append({
+            per_canary_retention: List[float] = []
+            for i in range(int(base_acts.shape[0])):
+                base_i = to_float64_safe(base_acts[i, -1, :])
+                shift_i = to_float64_safe(steered_acts[i, -1, :]) - base_i
+                _, _, e_perp_i = cert.decompose_state_shift(shift_i.unsqueeze(0))
+                norm_i = float(torch.linalg.norm(base_i).clamp(min=1.0).item())
+                orth_i = max(0.0, min(100.0, 100.0 * (1.0 - min(1.0, math.sqrt(max(float(e_perp_i), 0.0)) / norm_i))))
+                per_canary_retention.append(round(orth_i, 2))
+
+            per_canary_logit_retention: List[float] = []
+            if len(base_last_list) > 0 and len(base_last_list) == len(cur_last_list):
+                for b_vec, c_vec in zip(base_last_list, cur_last_list):
+                    if b_vec.shape == c_vec.shape and b_vec.numel() >= 2:
+                        p_b = torch.softmax(b_vec, dim=-1)
+                        p_c = torch.softmax(c_vec, dim=-1)
+                        tv_ret = max(0.0, min(100.0, 100.0 * (1.0 - 0.5 * float(torch.sum(torch.abs(p_c - p_b)).item()))))
+                        per_canary_logit_retention.append(round(tv_ret, 2))
+
+            rung_entry: Dict[str, Any] = {
                 "rung_index": r_idx,
                 "dose": float(s),
                 "e_total": float(e_tot),
@@ -609,7 +629,13 @@ class StarbodyConnection:
                 "chi_perp": float(chi_val),
                 "selectivity": float(e_par / max(e_tot, 1e-15)) if e_tot > 0 else 1.0,
                 "retention": round(retention_pct, 2),
-            })
+                "per_canary_retention": per_canary_retention,
+                "per_canary_logit_retention": per_canary_logit_retention,
+            }
+            if per_canary_logit_retention:
+                rung_entry["logit_retention"] = round(sum(per_canary_logit_retention) / len(per_canary_logit_retention), 2)
+
+            rungs.append(rung_entry)
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
@@ -717,25 +743,49 @@ class StarbodyConnection:
         top_logit_up: List[Dict[str, Any]] = []
         top_logit_down: List[Dict[str, Any]] = []
         if base_tensor.ndim >= 2 and steered_tensor.shape == base_tensor.shape and base_tensor.shape[-1] >= 1:
-            delta = (steered_tensor[0, -1] - base_tensor[0, -1]).detach().float().cpu()
-            k_shift = min(5, int(delta.numel()))
-            if k_shift > 0:
-                def _decode_tok(tid: int) -> str:
-                    if tok is None:
-                        return f"tok_{tid}"
-                    try:
-                        return str(tok.decode([tid], skip_special_tokens=False))
-                    except Exception:
-                        return f"tok_{tid}"
+            base_logits = base_tensor[0, -1].detach().float().cpu()
+            steered_logits = steered_tensor[0, -1].detach().float().cpu()
+            vocab_n = int(base_logits.numel())
+            if vocab_n > 0:
+                p_base = torch.softmax(base_logits, dim=-1)
+                p_steer = torch.softmax(steered_logits, dim=-1)
+                if vocab_n > 128:
+                    pool_ids = torch.unique(torch.cat([torch.topk(base_logits, 128).indices, torch.topk(steered_logits, 128).indices]))
+                else:
+                    pool_ids = torch.arange(vocab_n, dtype=torch.long)
+                pool_delta = (steered_logits - base_logits)[pool_ids]
+                k_shift = min(5, int(pool_delta.numel()))
+                if k_shift > 0:
+                    def _decode_tok(tid: int) -> str:
+                        if tok is None:
+                            return f"tok_{tid}"
+                        try:
+                            return str(tok.decode([tid], skip_special_tokens=False))
+                        except Exception:
+                            return f"tok_{tid}"
 
-                up_vals, up_ids = torch.topk(delta, k_shift)
-                for v, tid in zip(up_vals.tolist(), up_ids.tolist()):
-                    if float(v) > 1e-6:
-                        top_logit_up.append({"token": _decode_tok(int(tid)), "id": int(tid), "delta": round(float(v), 4)})
-                dn_vals, dn_ids = torch.topk(-delta, k_shift)
-                for v, tid in zip(dn_vals.tolist(), dn_ids.tolist()):
-                    if float(v) > 1e-6:
-                        top_logit_down.append({"token": _decode_tok(int(tid)), "id": int(tid), "delta": round(-float(v), 4)})
+                    up_vals, up_pos = torch.topk(pool_delta, k_shift)
+                    for v, p_idx in zip(up_vals.tolist(), up_pos.tolist()):
+                        if float(v) > 1e-6:
+                            tid = int(pool_ids[int(p_idx)].item())
+                            top_logit_up.append({
+                                "token": _decode_tok(tid),
+                                "id": tid,
+                                "delta": round(float(v), 4),
+                                "delta_prob": round(float((p_steer[tid] - p_base[tid]).item()), 6),
+                                "base_prob": round(float(p_base[tid].item()), 6),
+                            })
+                    dn_vals, dn_pos = torch.topk(-pool_delta, k_shift)
+                    for v, p_idx in zip(dn_vals.tolist(), dn_pos.tolist()):
+                        if float(v) > 1e-6:
+                            tid = int(pool_ids[int(p_idx)].item())
+                            top_logit_down.append({
+                                "token": _decode_tok(tid),
+                                "id": tid,
+                                "delta": round(-float(v), 4),
+                                "delta_prob": round(float((p_steer[tid] - p_base[tid]).item()), 6),
+                                "base_prob": round(float(p_base[tid].item()), 6),
+                            })
 
         baseline_text = ""
         steered_text = ""

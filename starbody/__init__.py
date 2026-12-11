@@ -150,6 +150,15 @@ from starbody.attestation import (
     VALID_ATTESTATION_MEANINGS,
     is_valid_human_identity,
 )
+from starbody.allostasis import (
+    ALLOSTATIC_APPROVAL_CONTEXT,
+    ALLOSTATIC_REJECTION_CONTEXT,
+    AllostaticCandidate,
+    AllostaticCharter,
+    AllostaticLoopEngine,
+    AllostaticStressEpisode,
+    VALID_AUTONOMY_LEVELS,
+)
 from starbody.replay import (
     MonotonicSequenceGuard,
 )
@@ -351,6 +360,13 @@ __all__ = [
     "HumanAttestationBuilder",
     "VALID_ATTESTATION_MEANINGS",
     "is_valid_human_identity",
+    "ALLOSTATIC_APPROVAL_CONTEXT",
+    "ALLOSTATIC_REJECTION_CONTEXT",
+    "AllostaticCandidate",
+    "AllostaticCharter",
+    "AllostaticLoopEngine",
+    "AllostaticStressEpisode",
+    "VALID_AUTONOMY_LEVELS",
     "MonotonicSequenceGuard",
     "DEFAULT_TIER3_LAMBDA_PERP",
     "PEFT_INT8_SCHEME",

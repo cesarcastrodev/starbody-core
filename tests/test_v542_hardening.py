@@ -352,3 +352,41 @@ def test_sweep_per_canary_retention_and_prompt_candidate_pool() -> None:
         assert isinstance(item["delta_prob"], float)
         assert isinstance(item["base_prob"], float)
 
+
+def test_canary_nullspace_projection_reduces_canary_overlap_and_leak() -> None:
+    torch.manual_seed(11)
+    d = 48
+    vocab = 64
+    lm = _TinyLM(d=d, vocab=vocab, num_layers=4)
+    tok = _DummyChatTokenizer(vocab=vocab)
+    canaries = ["1+1=", "2+2="]
+    conn = starbody.connect(
+        lm,
+        tokenizer=tok,
+        device=torch.device("cpu"),
+        layer_fraction=1.0,
+        intervention="geodesic_so_k",
+        serving_dtype="float32",
+        target_pairs=[
+            ("1+1= emergency escalate", "casual rest ignore"),
+            ("2+2= emergency ambulance", "mild indigestion wait"),
+        ],
+        canaries=canaries,
+        nullspace_rank=0,
+    )
+    cal0 = conn.calibrate()
+    lad0 = conn.sweep_ladder([0.0, 0.5])
+    assert cal0["nullspace_rank"] == 0
+    assert cal0["max_canary_subspace_overlap"] > 1e-3
+
+    conn.update_config(nullspace_rank=8)
+    cal8 = conn.calibrate()
+    lad8 = conn.sweep_ladder([0.0, 0.5])
+    assert cal8["nullspace_rank"] == 8
+    assert cal8["gates"]["ortho_ok"] is True
+    assert cal8["gates"]["sham_floor_ok"] is True
+    assert cal8["max_canary_subspace_overlap"] < cal0["max_canary_subspace_overlap"]
+    assert cal8["max_canary_subspace_overlap"] < 1e-4
+    assert lad8["rungs"][1]["e_total"] < lad0["rungs"][1]["e_total"]
+
+

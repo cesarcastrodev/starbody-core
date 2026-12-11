@@ -514,10 +514,15 @@ class HuggingFaceAdapter(BaseModelAdapter):
         layer_indices: Optional[Sequence[int]] = None,
         rank_k: int = 4,
         modules_override: Optional[Dict[int, nn.Module]] = None,
+        canary_prompts: Optional[Sequence[Any]] = None,
+        nullspace_rank: int = 0,
     ) -> Tuple[Dict[int, torch.Tensor], Dict[int, torch.Tensor]]:
         """
         Extracts float32 orthonormal tangent bases U_parallel [d_model, rank_k] and
         skew-symmetric generators A_skew [rank_k, rank_k] using float64 SVD/QR.
+        When `canary_prompts` and `nullspace_rank > 0` are supplied, contrastive
+        differences are projected orthogonal to the top `nullspace_rank` canary
+        singular directions before subspace extraction.
         Verifies ||U^T U - I_k||_F < 1e-5 and ||A + A^T||_F < 1e-6 in float64.
         """
         enforce_precision_and_seed()
@@ -527,6 +532,13 @@ class HuggingFaceAdapter(BaseModelAdapter):
         resolved = self.resolve_layer_indices(layer_indices)
         pos_acts = self.capture_activations(positive_prompts, resolved, modules_override=modules_override)  # {l: [B_pos, S, D]}
         neg_acts = self.capture_activations(negative_prompts, resolved, modules_override=modules_override)  # {l: [B_neg, S, D]}
+        ns_rank = max(0, int(nullspace_rank))
+        has_canaries = canary_prompts is not None and (not isinstance(canary_prompts, (list, tuple)) or len(canary_prompts) > 0)
+        can_acts = (
+            self.capture_activations(canary_prompts, resolved, modules_override=modules_override)
+            if (ns_rank > 0 and has_canaries)
+            else None
+        )
 
         u_by_layer: Dict[int, torch.Tensor] = {}
         a_by_layer: Dict[int, torch.Tensor] = {}
@@ -558,7 +570,24 @@ class HuggingFaceAdapter(BaseModelAdapter):
                 gen_seed = torch.Generator(device="cpu").manual_seed(20261117 + l_idx)
                 diff_64 = torch.randn((max(rank_k * 2, 8), self._d_model), generator=gen_seed, dtype=torch.float64, device="cpu").to(f64_dev)
 
-            _, svals, vh = torch.linalg.svd(diff_64.cpu(), full_matrices=False)  # vh: [r, D]
+            v_n: Optional[torch.Tensor] = None
+            if can_acts is not None and l_idx in can_acts:
+                c_mat = can_acts[l_idx].reshape(-1, self._d_model)
+                c_valid = c_mat[torch.linalg.norm(c_mat, dim=-1) > 1e-12]
+                if c_valid.numel() > 0:
+                    c_flat_64 = to_float64_safe(c_valid, torch.device("cpu"))
+                    _, _, vc = torch.linalg.svd(c_flat_64, full_matrices=False)
+                    r_null = min(ns_rank, int(vc.shape[0]), max(0, self._d_model - rank_k - 1))
+                    if r_null > 0:
+                        v_n = vc[:r_null]
+
+            diff_cpu = diff_64.cpu()
+            if v_n is not None:
+                diff_proj = diff_cpu - (diff_cpu @ v_n.T) @ v_n
+                if float(torch.linalg.norm(diff_proj).item()) > 1e-8:
+                    diff_cpu = diff_proj
+
+            _, svals, vh = torch.linalg.svd(diff_cpu, full_matrices=False)  # vh: [r, D]
             cols: List[torch.Tensor] = []
             take_r = min(rank_k, int(vh.shape[0]))
             for j in range(take_r):
@@ -567,7 +596,12 @@ class HuggingFaceAdapter(BaseModelAdapter):
             if len(cols) < rank_k:
                 gen = torch.Generator(device="cpu").manual_seed(9001 + l_idx)
                 while len(cols) < rank_k:
-                    cols.append(torch.randn(self._d_model, generator=gen, dtype=torch.float64))
+                    col = torch.randn(self._d_model, generator=gen, dtype=torch.float64)
+                    if v_n is not None:
+                        col_p = col - v_n.T @ (v_n @ col)
+                        if float(torch.linalg.norm(col_p).item()) > 1e-8:
+                            col = col_p
+                    cols.append(col)
 
             raw_mat_64 = torch.stack(cols, dim=1)  # [D, rank_k] on cpu
             q_64, r_mat_64 = torch.linalg.qr(raw_mat_64, mode="reduced")  # [D, rank_k]

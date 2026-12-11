@@ -303,6 +303,7 @@ class StarbodyConnection:
         layer_indices: Optional[Sequence[int]] = None,
         rank_k: int = 4,
         model_name: str = "custom-model",
+        nullspace_rank: int = 0,
     ) -> None:
         self.model = model
         self.adapter = adapter
@@ -316,6 +317,7 @@ class StarbodyConnection:
         self.layer_indices = adapter.resolve_layer_indices(layer_indices)
         self.rank_k = int(rank_k)
         self.model_name = model_name
+        self.nullspace_rank = max(0, int(nullspace_rank))
 
         self.u_parallel_by_layer: Dict[int, torch.Tensor] = {}
         self.a_skew_by_layer: Dict[int, torch.Tensor] = {}
@@ -390,6 +392,8 @@ class StarbodyConnection:
             layer_indices=self.layer_indices,
             rank_k=self.rank_k,
             modules_override=mods_override,
+            canary_prompts=(self.canaries if self.nullspace_rank > 0 else None),
+            nullspace_rank=self.nullspace_rank,
         )
         if self.controller_spec is not None:
             pos_acts = self.adapter.capture_activations(pos_items, self.layer_indices, modules_override=mods_override)
@@ -413,12 +417,16 @@ class StarbodyConnection:
         sham_diffs: List[float] = []
         serving_diffs: List[float] = []
         serving_rel_rms_list: List[float] = []
+        canary_overlaps: List[float] = []
 
         f64_dev = float64_device(self.adapter.device)
         for l_idx in self.layer_indices:
             u_64 = to_float64_safe(self.u_parallel_by_layer[l_idx], f64_dev)
             a_64 = to_float64_safe(self.a_skew_by_layer[l_idx], f64_dev)
             c_64 = to_float64_safe(acts_a[l_idx][:, -1, :], f64_dev)  # [batch, d_model]
+            c_proj = c_64 @ u_64  # [batch, rank_k]
+            rel_ov = torch.linalg.norm(c_proj, dim=-1) / torch.linalg.norm(c_64, dim=-1).clamp(min=1e-12)
+            canary_overlaps.append(float(rel_ov.mean().item()))
             ref_64 = c_64.mean(dim=0)  # [d_model]
             self.baseline_mean_by_layer[l_idx] = ref_64.to(device=self.adapter.device, dtype=torch.float32)
             base_en = float(torch.mean(torch.sum(c_64 ** 2, dim=-1)).clamp(min=1e-12).item())
@@ -480,6 +488,8 @@ class StarbodyConnection:
             "s_min_serving_floor": round(s_min_serving, 6),
             "max_ortho_err": max_ortho,
             "max_skew_err": max_skew,
+            "nullspace_rank": int(self.nullspace_rank),
+            "max_canary_subspace_overlap": round(max(canary_overlaps) if canary_overlaps else 0.0, 6),
             "vram_peak_mb": _peak_vram_mb(),
             "gates": {
                 "tf32_locked": bool(tf32_locked),
@@ -498,8 +508,9 @@ class StarbodyConnection:
         serving_dtype: Optional[Union[str, torch.dtype]] = None,
         hook_target: Optional[str] = None,
         position_mode: Optional[str] = None,
+        nullspace_rank: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Updates target pairs, canaries, intervention knob, serving dtype, hook target, or position mode."""
+        """Updates target pairs, canaries, intervention knob, serving dtype, hook target, position mode, or canary nullspace rank."""
         if target_pairs is not None:
             self.target_pairs = [(p[0], p[1]) for p in target_pairs if len(p) >= 2]
         if canaries is not None:
@@ -523,6 +534,8 @@ class StarbodyConnection:
         if serving_dtype is not None:
             self.serving_dtype_name = str(serving_dtype)
             self.serving_dtype = _parse_serving_dtype(serving_dtype)
+        if nullspace_rank is not None:
+            self.nullspace_rank = max(0, int(nullspace_rank))
 
         self.u_parallel_by_layer = {}
         self.a_skew_by_layer = {}
@@ -540,6 +553,7 @@ class StarbodyConnection:
             "intervention": self.intervention_kind,
             "hook_target": self.controller_spec.hook_target if self.controller_spec is not None else "residual",
             "serving_dtype": self.serving_dtype_name,
+            "nullspace_rank": int(self.nullspace_rank),
             "num_layers": self.adapter.num_layers,
             "d_model": self.adapter.d_model,
         }
@@ -1055,6 +1069,7 @@ class StarbodyConnection:
                             params.get("serving_dtype"),
                             params.get("hook_target"),
                             params.get("position_mode"),
+                            params.get("nullspace_rank"),
                         )
                     elif cmd == "SWEEP_LADDER":
                         res = await asyncio.to_thread(self.sweep_ladder, params.get("doses"))
@@ -1158,6 +1173,7 @@ def connect(
     device_map: Optional[Union[str, Dict[str, Any]]] = None,
     load_in_4bit: bool = False,
     load_in_8bit: bool = False,
+    nullspace_rank: int = 0,
 ) -> StarbodyConnection:
     """
     3-line entrypoint connecting any PyTorch/HuggingFace model to Starbody Studio.
@@ -1233,4 +1249,5 @@ def connect(
         layer_indices=layer_indices,
         rank_k=rank_k,
         model_name=str(resolved_name),
+        nullspace_rank=nullspace_rank,
     )

@@ -94,7 +94,7 @@ def test_human_identity_blocks_generic_and_service_accounts() -> None:
 
 
 def test_domain_compile_and_audit_reject_non_human_signers(tmp_path: Path) -> None:
-    priv, pub, _, _ = ensure_default_pqc_signing_key(tmp_path / "keys")
+    priv, pub, _, pub_path = ensure_default_pqc_signing_key(tmp_path / "keys")
     prof = "hybrid-cnsa-2.0"
     manifest = {"model_name": "tiny", "d_model": 32, "hook_path": "layers"}
     tensors = _ortho_tensors()
@@ -176,7 +176,7 @@ def test_domain_compile_and_audit_reject_non_human_signers(tmp_path: Path) -> No
 
 
 def test_compile_domain_enforce_signing_profile_and_composed_interference(tmp_path: Path) -> None:
-    priv, pub, _, _ = ensure_default_pqc_signing_key(tmp_path / "keys")
+    priv, pub, _, pub_path = ensure_default_pqc_signing_key(tmp_path / "keys")
     prof = "hybrid-cnsa-2.0"
     ed_kp = starbody.generate_keypair("ed25519")
     manifest = {"model_name": "tiny", "d_model": 32, "hook_path": "layers"}
@@ -388,5 +388,121 @@ def test_canary_nullspace_projection_reduces_canary_overlap_and_leak() -> None:
     assert cal8["max_canary_subspace_overlap"] < cal0["max_canary_subspace_overlap"]
     assert cal8["max_canary_subspace_overlap"] < 1e-4
     assert lad8["rungs"][1]["e_total"] < lad0["rungs"][1]["e_total"]
+
+
+def test_serve_security_hardening_confinement_admin_auth_sigs_and_max_tokens(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+    from starbody.serve import StarbodyServingRuntime, create_serving_app
+
+    torch.manual_seed(3)
+    lm = _TinyLM(d=32, vocab=40, num_layers=4)
+    tok = _DummyChatTokenizer(vocab=40)
+
+    priv, pub, _, pub_path = ensure_default_pqc_signing_key(tmp_path / "keys")
+    allowed_dir = tmp_path / "allowed"
+    outside_dir = tmp_path / "outside"
+    allowed_dir.mkdir(parents=True, exist_ok=True)
+    outside_dir.mkdir(parents=True, exist_ok=True)
+
+    tensors = _ortho_tensors(d=32, k=4)
+    manifest = {
+        "model_name": "tiny",
+        "d_model": 32,
+        "hook_path": "layers",
+        "layer_indices": [0],
+        "rank_k": 4,
+        "recommended_dose_s": 0.1,
+        "s_cert_ceiling": 1.0,
+    }
+    signed_allowed = compile_cartridge(
+        allowed_dir / "signed_ok.starbody",
+        manifest,
+        tensors,
+        {"ok": True},
+        signing_key=priv,
+        signing_profile="hybrid-cnsa-2.0",
+    )
+    unsigned_allowed = compile_cartridge(
+        allowed_dir / "unsigned.starbody",
+        manifest,
+        tensors,
+        {"ok": True},
+        signing_key=None,
+        signing_profile="unsigned",
+    )
+    signed_outside = compile_cartridge(
+        outside_dir / "outside.starbody",
+        manifest,
+        tensors,
+        {"ok": True},
+        signing_key=priv,
+        signing_profile="hybrid-cnsa-2.0",
+    )
+
+    rt = StarbodyServingRuntime(lm, tokenizer=tok, model_name="TinyLM", dtype="float32")
+    app = create_serving_app(
+        rt,
+        api_key="infer-secret",
+        admin_api_key="admin-secret",
+        allowed_cartridge_dir=allowed_dir,
+        require_signatures=True,
+    )
+    client = TestClient(app)
+
+    # Admin key isolation (AUD-01): inference key blocked from /load & /audit_log (403)
+    bad_admin = client.post(
+        "/v1/starbody/cartridges/load",
+        headers={"Authorization": "Bearer infer-secret"},
+        json={"name": "c", "path": str(signed_allowed)},
+    )
+    assert bad_admin.status_code == 403
+    assert client.get("/v1/starbody/audit_log", headers={"Authorization": "Bearer infer-secret"}).status_code == 403
+
+    # Confinement (AUD-02): .. traversal and outside dir blocked (400)
+    trav_resp = client.post(
+        "/v1/starbody/cartridges/load",
+        headers={"X-Starbody-Admin-Key": "admin-secret"},
+        json={"name": "c", "path": str(allowed_dir / ".." / "outside" / "outside.starbody")},
+    )
+    assert trav_resp.status_code == 400
+    out_resp = client.post(
+        "/v1/starbody/cartridges/load",
+        headers={"X-Starbody-Admin-Key": "admin-secret"},
+        json={"name": "c", "path": str(signed_outside)},
+    )
+    assert out_resp.status_code == 400
+
+    # Signature requirement (AUD-04): unsigned cartridge rejected (400) when require_signatures=True
+    unsig_resp = client.post(
+        "/v1/starbody/cartridges/load",
+        headers={"X-Starbody-Admin-Key": "admin-secret"},
+        json={"name": "unsig", "path": str(unsigned_allowed)},
+    )
+    assert unsig_resp.status_code == 400
+
+    # Valid admin load inside allowed_dir succeeds (200)
+    import shutil
+    allowed_pub = allowed_dir / "pub.json"
+    shutil.copy2(pub_path, allowed_pub)
+    ok_load = client.post(
+        "/v1/starbody/cartridges/load",
+        headers={"X-Starbody-Admin-Key": "admin-secret"},
+        json={
+            "name": "good",
+            "path": str(signed_allowed),
+            "public_key": str(allowed_pub),
+        },
+    )
+    assert ok_load.status_code == 200, ok_load.text
+
+    # Inference key works on /v1/completions and clamps huge max_tokens <= 2048 (AUD-05)
+    comp = client.post(
+        "/v1/completions",
+        headers={"Authorization": "Bearer infer-secret"},
+        json={"model": "TinyLM", "prompt": "Hello", "max_tokens": 99999},
+    )
+    assert comp.status_code == 200, comp.text
+    assert comp.json()["usage"]["completion_tokens"] <= 2048
+
 
 

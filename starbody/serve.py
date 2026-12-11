@@ -790,26 +790,79 @@ class StarbodyServingRuntime:
         }
 
 
-def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] = None) -> Any:
+def create_serving_app(
+    runtime: StarbodyServingRuntime,
+    api_key: Optional[str] = None,
+    *,
+    admin_api_key: Optional[str] = None,
+    allowed_cartridge_dir: Optional[Union[str, Path]] = None,
+    require_signatures: bool = False,
+) -> Any:
     """Creates a FastAPI OpenAI-compatible + Starbody multi-tenant HTTP server."""
     from fastapi import Body, FastAPI, HTTPException, Query, Request
     from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
     srv_app = FastAPI(title="Starbody OpenAI-Compatible Steering Proxy (SMP v3.6)")
     effective_api_key = api_key if api_key is not None else (runtime.api_key or os.environ.get("STARBODY_API_KEY") or None)
+    effective_admin_key = admin_api_key if admin_api_key is not None else (os.environ.get("STARBODY_ADMIN_API_KEY") or None)
+    raw_cart_dir = allowed_cartridge_dir if allowed_cartridge_dir is not None else (os.environ.get("STARBODY_CARTRIDGE_DIR") or None)
+    confined_root = Path(raw_cart_dir).resolve() if raw_cart_dir else None
+    env_req_sig = str(os.environ.get("STARBODY_REQUIRE_SIGNATURES", "0")).strip().lower() in ("1", "true", "yes", "on")
+    force_signatures = bool(require_signatures or env_req_sig)
+
+    def _extract_token(request: Request) -> str:
+        auth_header = request.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            return auth_header[7:].strip()
+        if request.headers.get("x-api-key"):
+            return request.headers.get("x-api-key", "").strip()
+        if request.headers.get("x-starbody-admin-key"):
+            return request.headers.get("x-starbody-admin-key", "").strip()
+        return ""
+
+    def _require_admin(request: Request) -> None:
+        if not effective_admin_key:
+            return
+        candidates = [
+            request.headers.get("x-starbody-admin-key", "").strip(),
+            _extract_token(request),
+        ]
+        if not any(c and hmac.compare_digest(c, str(effective_admin_key)) for c in candidates):
+            raise HTTPException(status_code=403, detail="Admin credentials required for cartridge/audit administration.")
+
+    def _validate_serve_path(raw_val: Any, *, field_name: str) -> str:
+        s = str(raw_val or "").strip()
+        if not s or "\x00" in s:
+            raise HTTPException(status_code=400, detail=f"Invalid path in '{field_name}'.")
+        p_raw = Path(s)
+        if ".." in p_raw.parts:
+            raise HTTPException(status_code=400, detail=f"Path traversal ('..') is forbidden in '{field_name}'.")
+        if confined_root is not None:
+            resolved = p_raw.resolve()
+            if not resolved.is_relative_to(confined_root):
+                raise HTTPException(status_code=400, detail=f"Path '{field_name}' must resolve inside configured cartridge directory.")
+            return str(resolved)
+        return s
+
+    def _validate_optional_key_path(raw_val: Any, *, field_name: str) -> Any:
+        if raw_val is None:
+            return None
+        if isinstance(raw_val, (str, Path)):
+            s = str(raw_val).strip()
+            if not s or s.lstrip().startswith(("-----BEGIN", "{")):
+                return raw_val
+            return _validate_serve_path(s, field_name=field_name)
+        return raw_val
 
     if effective_api_key:
         @srv_app.middleware("http")
         async def _bearer_auth_middleware(request: Request, call_next: Any) -> Any:
             if request.url.path == "/health":
                 return await call_next(request)
-            auth_header = request.headers.get("authorization", "")
-            token = ""
-            if auth_header.lower().startswith("bearer "):
-                token = auth_header[7:].strip()
-            elif request.headers.get("x-api-key"):
-                token = request.headers.get("x-api-key", "").strip()
-            if not token or not hmac.compare_digest(token, str(effective_api_key)):
+            token = _extract_token(request)
+            api_ok = bool(token and hmac.compare_digest(token, str(effective_api_key)))
+            admin_ok = bool(effective_admin_key and token and hmac.compare_digest(token, str(effective_admin_key)))
+            if not (api_ok or admin_ok):
                 return JSONResponse(
                     status_code=401,
                     content={
@@ -870,16 +923,18 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         return JSONResponse({"cartridges": items})
 
     @srv_app.post("/v1/starbody/cartridges/load")
-    async def load_cartridge_endpoint(body: Dict[str, Any] = Body(...)) -> JSONResponse:
-        path = str(body.get("path") or "").strip()
-        if not path:
+    async def load_cartridge_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
+        _require_admin(request)
+        raw_path = body.get("path")
+        if not str(raw_path or "").strip():
             raise HTTPException(status_code=400, detail="Missing `path`.")
+        path = _validate_serve_path(raw_path, field_name="path")
         name = str(body.get("name") or Path(path).stem).strip()
-        pub_key = body.get("public_key")
-        trust_store = body.get("trust_store")
-        trust_store_root_key = body.get("trust_store_root_key")
+        pub_key = _validate_optional_key_path(body.get("public_key"), field_name="public_key")
+        trust_store = _validate_optional_key_path(body.get("trust_store"), field_name="trust_store")
+        trust_store_root_key = _validate_optional_key_path(body.get("trust_store_root_key"), field_name="trust_store_root_key")
         policy_arg = body.get("policy")
-        req_sig = bool(body.get("require_signature", False))
+        req_sig = bool(body.get("require_signature", False) or force_signatures or pub_key is not None or trust_store is not None)
         try:
             async with runtime._lock:
                 ver = runtime.load_cartridge(
@@ -894,7 +949,8 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
+            logger.exception("Unhandled error loading cartridge '%s'", name)
+            raise HTTPException(status_code=500, detail="Internal error while loading cartridge.") from exc
         return JSONResponse({
             "status": "loaded",
             "name": name,
@@ -909,15 +965,17 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         })
 
     @srv_app.post("/v1/starbody/cartridges/swap")
-    async def swap_cartridge_endpoint(body: Dict[str, Any] = Body(...)) -> JSONResponse:
-        path = str(body.get("path") or "").strip()
+    async def swap_cartridge_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
+        _require_admin(request)
+        raw_path = body.get("path")
         name = str(body.get("name") or "").strip()
-        if not name or not path:
+        if not name or not str(raw_path or "").strip():
             raise HTTPException(status_code=400, detail="Both `name` and `path` are required.")
-        pub_key = body.get("public_key")
-        trust_store = body.get("trust_store")
+        path = _validate_serve_path(raw_path, field_name="path")
+        pub_key = _validate_optional_key_path(body.get("public_key"), field_name="public_key")
+        trust_store = _validate_optional_key_path(body.get("trust_store"), field_name="trust_store")
         policy_arg = body.get("policy")
-        req_sig = bool(body.get("require_signature", False))
+        req_sig = bool(body.get("require_signature", False) or force_signatures or pub_key is not None or trust_store is not None)
         try:
             async with runtime._lock:
                 res = runtime.swap_cartridge(
@@ -931,11 +989,13 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
+            logger.exception("Unhandled error swapping cartridge '%s'", name)
+            raise HTTPException(status_code=500, detail="Internal error while swapping cartridge.") from exc
         return JSONResponse(res)
 
     @srv_app.post("/v1/starbody/cartridges/rollback")
-    async def rollback_cartridge_endpoint(body: Dict[str, Any] = Body(...)) -> JSONResponse:
+    async def rollback_cartridge_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
+        _require_admin(request)
         name = str(body.get("name") or "").strip()
         if not name:
             raise HTTPException(status_code=400, detail="Missing `name`.")
@@ -947,7 +1007,8 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         return JSONResponse(res)
 
     @srv_app.delete("/v1/starbody/cartridges/{name}")
-    async def unload_cartridge_endpoint(name: str) -> JSONResponse:
+    async def unload_cartridge_endpoint(request: Request, name: str) -> JSONResponse:
+        _require_admin(request)
         async with runtime._lock:
             removed = runtime.unload_cartridge(name)
         if not removed:
@@ -962,7 +1023,8 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         )
 
     @srv_app.get("/v1/starbody/audit_log")
-    def audit_log_endpoint(limit: int = Query(default=50, ge=1, le=256)) -> JSONResponse:
+    def audit_log_endpoint(request: Request, limit: int = Query(default=50, ge=1, le=256)) -> JSONResponse:
+        _require_admin(request)
         with runtime._metrics_lock:
             entries = list(runtime.audit_log)[-int(limit):]
         return JSONResponse({"count": len(entries), "entries": entries})
@@ -987,7 +1049,7 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
             raise HTTPException(status_code=400, detail="Field `messages` must be a non-empty list.")
         steering = _resolve_steering(request, body)
         prompt_text = _format_chat_prompt(messages, runtime.adapter.tokenizer)
-        max_tokens = int(body.get("max_tokens", 48))
+        max_tokens = max(1, min(2048, int(body.get("max_tokens", 48))))
         temperature = float(body.get("temperature", 0.0))
         model_label = str(body.get("model") or runtime.model_name)
 
@@ -1091,7 +1153,7 @@ def create_serving_app(runtime: StarbodyServingRuntime, api_key: Optional[str] =
         if not isinstance(prompt, str) or not prompt:
             raise HTTPException(status_code=400, detail="Field `prompt` must be a non-empty string.")
         steering = _resolve_steering(request, body)
-        max_tokens = int(body.get("max_tokens", 48))
+        max_tokens = max(1, min(2048, int(body.get("max_tokens", 48))))
         temperature = float(body.get("temperature", 0.0))
         model_label = str(body.get("model") or runtime.model_name)
         cmpl_id = f"cmpl-{uuid.uuid4().hex[:12]}"

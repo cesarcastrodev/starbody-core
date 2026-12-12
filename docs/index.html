@@ -1645,7 +1645,7 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
         <div class="sec-kicker">Open-Source Core + Early Access Appliance</div>
         <h2>Install <code class="inline">starbody-core</code> v5.5.0 or Try Starbody Studio Locally</h2>
         <p class="sec-desc">
-          Your prompts, weights, and cartridges stay inside your infrastructure. Run <code class="inline">starbody-core v5.5.0</code> from source (MIT), or use <code class="inline">Starbody Studio</code> (<code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.5.0</code>, or the packaged <code class="inline">v5.3.0</code> Starter Kit) with an offline signed 30-day <code class="inline">sb1.*</code> token.
+          Your prompts, weights, and cartridges stay inside your infrastructure. Run <code class="inline">starbody-core v5.5.0</code> from source (MIT), or use the <code class="inline">Starbody Studio</code> Early Access Starter Kit (<code class="inline">v5.5.0</code>) for <code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.5.0</code> with an offline signed 30-day <code class="inline">sb1.*</code> token.
         </p>
       </div>
 
@@ -1671,9 +1671,9 @@ cd starbody-core &amp;&amp; pip install -e ".[pqc,dev]"</pre>
         </article>
 
         <article class="card highlight">
-          <span class="pill-tag">Early Access Appliance &middot; v5.5.0 / v5.3.0 Kit</span>
+          <span class="pill-tag">Early Access Appliance &middot; v5.5.0 Kit</span>
           <h3>Starbody Studio (Free 1-Month Pass)</h3>
-          <p>Self-hosted 6-stage visual workbench, Dual-Barrier CBF &amp; Swarm Lab via Docker (<code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.5.0</code>), or via the <code class="inline">v5.3.0</code> Starter Kit with a 30-day offline Early Access pass.</p>
+          <p>Self-hosted 6-stage visual workbench, Allostatic Loop, Dual-Barrier CBF &amp; Swarm Lab via Docker (<code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.5.0</code>) with a 30-day offline Early Access pass.</p>
           <ul class="tier-list">
             <li>Everything in MIT <code class="inline">starbody-core</code></li>
             <li>Live 3D Three.js manifold, Cliffgrid &amp; Undo Canyon UI</li>
@@ -1681,8 +1681,8 @@ cd starbody-core &amp;&amp; pip install -e ".[pqc,dev]"</pre>
             <li>Zero phone-home <code class="inline">sb1.*</code> token (4 GB+ GPU / MPS / CPU)</li>
           </ul>
           <div class="action-row" style="margin-top:auto;">
-            <a class="btn btn-primary btn-sm" href="downloads/starbody-studio-early-access-v5.3.0.zip" download>Download Kit (.zip)</a>
-            <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.3.0/starbody-studio-early-access-v5.3.0.zip" target="_blank" rel="noopener">Release Mirror</a>
+            <a class="btn btn-primary btn-sm" href="downloads/starbody-studio-early-access-v5.5.0.zip" download>Download Kit (.zip)</a>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core/releases/download/v5.5.0/starbody-studio-early-access-v5.5.0.zip" target="_blank" rel="noopener">Release Mirror</a>
           </div>
         </article>
 
@@ -1755,15 +1755,15 @@ cd starbody-core &amp;&amp; pip install -e ".[pqc,dev]"</pre>
         </div>
 
         <div>
-          <h3 style="font-family:var(--font-display);font-size:18.5px;margin-bottom:8px;">2. Download &amp; Run Studio Container (<code class="inline">v5.3.0</code>)</h3>
+          <h3 style="font-family:var(--font-display);font-size:18.5px;margin-bottom:8px;">2. Download &amp; Run Studio Container (<code class="inline">v5.5.0</code>)</h3>
           <p style="font-size:13.5px;color:var(--text-2);margin-bottom:14px;">
             The Early Access ZIP bundles <code class="inline">docker-compose.yml</code>, the pinned Ed25519 public key, and a pre-filled 30-day <code class="inline">sb1.*</code> token:
           </p>
-          <pre class="code-block" id="docker-snippet">curl -fLO https://cesarcastrodev.github.io/starbody-core/downloads/starbody-studio-early-access-v5.3.0.zip
-unzip starbody-studio-early-access-v5.3.0.zip &amp;&amp; cd starbody-studio-early-access-v5.3.0
+          <pre class="code-block" id="docker-snippet">curl -fLO https://cesarcastrodev.github.io/starbody-core/downloads/starbody-studio-early-access-v5.5.0.zip
+unzip starbody-studio-early-access-v5.5.0.zip &amp;&amp; cd starbody-studio-early-access-v5.5.0
 docker compose up -d</pre>
           <div class="action-row" style="margin-bottom:12px;">
-            <a class="btn btn-primary btn-sm" href="downloads/starbody-studio-early-access-v5.3.0.zip" download>Download Starter Kit (.zip)</a>
+            <a class="btn btn-primary btn-sm" href="downloads/starbody-studio-early-access-v5.5.0.zip" download>Download Starter Kit (.zip)</a>
             <button class="btn btn-secondary btn-sm" type="button" id="copy-docker-btn">Copy Docker Commands</button>
           </div>
           <pre class="code-block">curl -fsS http://127.0.0.1:8000/health

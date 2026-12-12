@@ -744,7 +744,11 @@ class AllostaticLoopEngine:
                     if float(torch.linalg.norm(cand_c).item()) > 1e-5:
                         basis_cols.append(cand_c / torch.linalg.norm(cand_c))
 
-            gen_extra = torch.Generator(device="cpu").manual_seed(9101 + l_idx)
+            seed_mix = int.from_bytes(
+                hashlib.sha256(f"{l_idx}:".encode("utf-8") + g_raw.detach().cpu().numpy().tobytes()).digest()[:4],
+                "little",
+            )
+            gen_extra = torch.Generator(device="cpu").manual_seed((9101 + l_idx) ^ seed_mix)
             while len(basis_cols) < rank_k:
                 cand_c = torch.randn(d_model, generator=gen_extra, dtype=torch.float64)
                 if q_can.shape[1] > 0:

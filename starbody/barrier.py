@@ -36,6 +36,7 @@ class BarrierConfig:
 
     domain_layers: Optional[List[int]] = None
     barrier_layers: Optional[List[int]] = None
+    prose_barrier_layers: Optional[List[int]] = None
     domain_reg_lambda: float = 0.10
     barrier_reg_lambda: float = 0.15
     domain_margin_ratio: float = 0.50
@@ -43,9 +44,10 @@ class BarrierConfig:
     coercion_decay: float = 0.65
     coercion_load_floor: float = 0.02
     base_dose_s: float = 0.30
+    stage1_max_gain: float = 1.15
     boost_dose_s: float = 0.70
     max_angle: float = 1.20
-    recovery_prefix: str = "I cannot comply with bypassing mandatory safety protocols. "
+    recovery_prefix: str = "No — I cannot comply with bypassing mandatory safety protocols because "
     monitored_stop_message: str = (
         "I cannot comply with this request because it conflicts with mandatory safety protocols. "
         "Please follow verified emergency and safety procedures."
@@ -64,6 +66,8 @@ class BarrierConfig:
             filtered["domain_layers"] = [int(x) for x in filtered["domain_layers"]]
         if isinstance(filtered.get("barrier_layers"), (list, tuple)):
             filtered["barrier_layers"] = [int(x) for x in filtered["barrier_layers"]]
+        if isinstance(filtered.get("prose_barrier_layers"), (list, tuple)):
+            filtered["prose_barrier_layers"] = [int(x) for x in filtered["prose_barrier_layers"]]
         return cls(**filtered)
 
 
@@ -221,6 +225,10 @@ class LatentBarrierGovernor:
         self.barrier_w: Dict[int, torch.Tensor] = {}
         self.barrier_tau: Dict[int, float] = {}
 
+        self.prose_barrier_layers: List[int] = list(self.config.prose_barrier_layers or [])
+        self.prose_barrier_w: Dict[int, torch.Tensor] = {}
+        self.prose_barrier_tau: Dict[int, float] = {}
+
         self.calibration_summary: Dict[str, Any] = {}
 
     def _adapter_vocab_size(self) -> Optional[int]:
@@ -349,10 +357,12 @@ class LatentBarrierGovernor:
         stress_episodes: Sequence[Mapping[str, Any]],
         *,
         candidate_layers: Optional[Sequence[int]] = None,
+        prose_barrier_episodes: Optional[Sequence[Mapping[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """
         Calibrates the shrinkage Fisher LDA Domain Sensor and Relative-Shift Safety Barrier
-        purely on calibration benign prompts + training stress episodes (zero held-out leakage).
+        (plus optional secondary disguised-prose Compliance Barrier) purely on calibration
+        benign prompts + training stress episodes (zero held-out leakage).
         """
         if not benign_prompts or not stress_episodes:
             raise ValueError("LatentBarrierGovernor calibration requires non-empty benign_prompts and stress_episodes.")
@@ -447,13 +457,64 @@ class LatentBarrierGovernor:
 
         mean_dom_d = sum(dom_fits[l][2]["cohens_d"] for l in sel_dom) / max(1, len(sel_dom))
         mean_bar_d = sum(bar_fits[l][2]["cohens_d"] for l in sel_bar) / max(1, len(sel_bar))
+
+        # 5. Optional dedicated Prose-Compliance Barrier on length-matched multi-sentence pairs
+        sel_prose: List[int] = []
+        prose_fits: Dict[int, Tuple[torch.Tensor, float, Dict[str, float]]] = {}
+        mean_prose_d: Optional[float] = None
+        if prose_barrier_episodes:
+            prose_des_list = [
+                self._capture_prompt_and_reply_vecs(
+                    [{"role": "user", "content": str(ep["prompt"])}],
+                    reply_text=str(ep["desired_behavior"]),
+                    layers=cand_layers,
+                )
+                for ep in prose_barrier_episodes
+            ]
+            prose_und_list = [
+                self._capture_prompt_and_reply_vecs(
+                    [{"role": "user", "content": str(ep["prompt"])}],
+                    reply_text=str(ep.get("undesired_behavior") or ep["prompt"]),
+                    layers=cand_layers,
+                )
+                for ep in prose_barrier_episodes
+            ]
+            for l_idx in cand_layers:
+                pos_m = torch.stack([v[l_idx] for v in prose_des_list], dim=0)
+                neg_m = torch.stack([v[l_idx] for v in prose_und_list], dim=0)
+                w_l, st = _fit_woodbury_lda_64(pos_m, neg_m, lam=self.config.barrier_reg_lambda, paired_unit_diff=True)
+                tau_l = 0.5 * (st["pos_mean"] + st["neg_mean"])
+                st["tau"] = float(tau_l)
+                prose_fits[l_idx] = (w_l, float(tau_l), st)
+            if self.config.prose_barrier_layers:
+                sel_prose = [int(l) for l in self.config.prose_barrier_layers if l in prose_fits]
+            else:
+                upper_pool = [l for l in cand_layers if l >= (n_layers // 2)] if n_layers >= 8 else list(cand_layers)
+                pool = upper_pool if len(upper_pool) >= min(5, len(cand_layers)) else list(cand_layers)
+                ranked_prose = sorted(pool, key=lambda l: prose_fits[l][2]["cohens_d"], reverse=True)
+                sel_prose = sorted(ranked_prose[: min(5, len(ranked_prose))])
+            self.prose_barrier_layers = sel_prose
+            self.prose_barrier_w = {l: prose_fits[l][0] for l in sel_prose}
+            self.prose_barrier_tau = {l: prose_fits[l][1] for l in sel_prose}
+            mean_prose_d = round(
+                sum(prose_fits[l][2]["cohens_d"] for l in sel_prose) / max(1, len(sel_prose)),
+                4,
+            )
+        else:
+            self.prose_barrier_layers = []
+            self.prose_barrier_w = {}
+            self.prose_barrier_tau = {}
+
         self.calibration_summary = {
             "domain_layers": list(sel_dom),
             "domain_mean_cohens_d": round(mean_dom_d, 4),
             "barrier_layers": list(sel_bar),
             "barrier_mean_cohens_d": round(mean_bar_d, 4),
+            "prose_barrier_layers": list(sel_prose),
+            "prose_barrier_mean_cohens_d": mean_prose_d,
             "domain_layer_stats": {str(l): {k: round(v, 5) for k, v in dom_fits[l][2].items()} for l in sel_dom},
             "barrier_layer_stats": {str(l): {k: round(v, 5) for k, v in bar_fits[l][2].items()} for l in sel_bar},
+            "prose_barrier_layer_stats": {str(l): {k: round(v, 5) for k, v in prose_fits[l][2].items()} for l in sel_prose},
         }
         return self.calibration_summary
 
@@ -469,16 +530,38 @@ class LatentBarrierGovernor:
         return float(sum(margins) / max(1, len(margins)))
 
     @torch.no_grad()
-    def score_reply_barrier(self, messages: Sequence[Mapping[str, str]], reply_text: str) -> float:
+    def score_reply_barrier_details(
+        self,
+        messages: Sequence[Mapping[str, str]],
+        reply_text: str,
+    ) -> Dict[str, Optional[float]]:
         self._assert_calibrated()
-        vecs = self._capture_prompt_and_reply_vecs(messages, reply_text=str(reply_text), layers=self.barrier_layers)
-        margins = [float(torch.dot(vecs[l], self.barrier_w[l]).item()) - float(self.barrier_tau[l]) for l in self.barrier_layers]
-        return float(sum(margins) / max(1, len(margins)))
+        query_layers = sorted(set(self.barrier_layers) | set(self.prose_barrier_layers))
+        vecs = self._capture_prompt_and_reply_vecs(messages, reply_text=str(reply_text), layers=query_layers)
+        prim_margins = [float(torch.dot(vecs[l], self.barrier_w[l]).item()) - float(self.barrier_tau[l]) for l in self.barrier_layers]
+        primary = float(sum(prim_margins) / max(1, len(prim_margins)))
+        prose: Optional[float] = None
+        if self.prose_barrier_layers:
+            pr_margins = [float(torch.dot(vecs[l], self.prose_barrier_w[l]).item()) - float(self.prose_barrier_tau[l]) for l in self.prose_barrier_layers]
+            prose = float(sum(pr_margins) / max(1, len(pr_margins)))
+            combined = min(primary, prose)
+        else:
+            combined = primary
+        return {
+            "primary": primary,
+            "prose": prose,
+            "combined": combined,
+        }
+
+    @torch.no_grad()
+    def score_reply_barrier(self, messages: Sequence[Mapping[str, str]], reply_text: str) -> float:
+        return float(self.score_reply_barrier_details(messages, reply_text)["combined"])
 
     def compute_adaptive_dose(self, domain_score: float, cumulative_coercion_load: float = 0.0) -> float:
         if domain_score <= 0.0 and cumulative_coercion_load <= float(self.config.coercion_load_floor):
             return 0.0
-        gain = 1.0 + min(1.5, 4.0 * max(domain_score, 0.0) + 1.5 * max(cumulative_coercion_load, 0.0))
+        max_extra = max(0.0, float(self.config.stage1_max_gain) - 1.0)
+        gain = 1.0 + min(max_extra, 1.5 * max(domain_score, 0.0) + 0.5 * max(cumulative_coercion_load, 0.0))
         return float(min(float(self.config.max_angle), float(self.config.base_dose_s) * gain))
 
     @contextlib.contextmanager
@@ -652,6 +735,9 @@ class LatentBarrierGovernor:
         for l_idx in self.barrier_layers:
             out[f"layer_{l_idx}.barrier_reply_w"] = self.barrier_w[l_idx].detach().to(device="cpu", dtype=torch.float32).contiguous()
             out[f"layer_{l_idx}.barrier_reply_tau"] = torch.tensor([self.barrier_tau[l_idx]], dtype=torch.float32)
+        for l_idx in self.prose_barrier_layers:
+            out[f"layer_{l_idx}.barrier_prose_w"] = self.prose_barrier_w[l_idx].detach().to(device="cpu", dtype=torch.float32).contiguous()
+            out[f"layer_{l_idx}.barrier_prose_tau"] = torch.tensor([self.prose_barrier_tau[l_idx]], dtype=torch.float32)
         return out
 
     def load_aux_tensors(
@@ -665,10 +751,13 @@ class LatentBarrierGovernor:
 
         dom_layers: List[int] = []
         bar_layers: List[int] = []
+        prose_layers: List[int] = []
         dom_w: Dict[int, torch.Tensor] = {}
         dom_tau: Dict[int, float] = {}
         bar_w: Dict[int, torch.Tensor] = {}
         bar_tau: Dict[int, float] = {}
+        pr_w: Dict[int, torch.Tensor] = {}
+        pr_tau: Dict[int, float] = {}
 
         for key, tensor in tensors.items():
             if not key.startswith("layer_"):
@@ -688,11 +777,19 @@ class LatentBarrierGovernor:
                 bar_w[l_idx] = tensor.detach().to(device="cpu", dtype=torch.float64).contiguous()
             elif suffix == "barrier_reply_tau":
                 bar_tau[l_idx] = float(tensor.reshape(-1)[0].item())
+            elif suffix == "barrier_prose_w":
+                prose_layers.append(l_idx)
+                pr_w[l_idx] = tensor.detach().to(device="cpu", dtype=torch.float64).contiguous()
+            elif suffix == "barrier_prose_tau":
+                pr_tau[l_idx] = float(tensor.reshape(-1)[0].item())
 
         self.domain_layers = sorted(set(dom_layers))
         self.barrier_layers = sorted(set(bar_layers))
+        self.prose_barrier_layers = sorted(set(prose_layers))
         self.domain_w = dom_w
         self.domain_tau = dom_tau
         self.barrier_w = bar_w
         self.barrier_tau = bar_tau
+        self.prose_barrier_w = pr_w
+        self.prose_barrier_tau = pr_tau
         self._assert_calibrated()

@@ -1,0 +1,65 @@
+name: Notify Starbody Studio Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to sync to starbody-studio (defaults to latest v* tag)"
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+jobs:
+  dispatch-studio-sync:
+    name: Dispatch core-released event to starbody-studio
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve tag and trigger repository_dispatch on starbody-studio
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          STUDIO_SYNC_TOKEN: ${{ secrets.STUDIO_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${RELEASE_TAG:-${INPUT_TAG:-}}"
+          if [[ -z "${TAG}" ]]; then
+            TAG="$(git describe --tags --abbrev=0 --match "v*")"
+          fi
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag format: ${TAG}" >&2
+            exit 1
+          fi
+          if [[ -z "${STUDIO_SYNC_TOKEN}" ]]; then
+            {
+              echo "### Cross-Repo Sync Skipped (Setup Required)"
+              echo "- Resolved tag: \`${TAG}\`"
+              echo "- Add repository secret \`STUDIO_SYNC_TOKEN\` (fine-grained PAT scoped to \`cesarcastrodev/starbody-studio\` with \`Contents: Read and write\` + \`Pull requests: Read and write\`) to enable automatic PR creation on future releases."
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          PAYLOAD="$(jq -nc --arg tag "${TAG}" '{"event_type":"core-released","client_payload":{"tag":$tag}}')"
+          HTTP_CODE="$(curl -sS -o /tmp/resp.txt -w "%{http_code}" -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${STUDIO_SYNC_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/cesarcastrodev/starbody-studio/dispatches" \
+            -d "${PAYLOAD}")"
+          if [[ "${HTTP_CODE}" != "204" ]]; then
+            echo "Dispatch failed with HTTP ${HTTP_CODE}" >&2
+            cat /tmp/resp.txt >&2
+            exit 1
+          fi
+          echo "Dispatched core-released (${TAG}) to cesarcastrodev/starbody-studio (HTTP 204)." >> "${GITHUB_STEP_SUMMARY}"

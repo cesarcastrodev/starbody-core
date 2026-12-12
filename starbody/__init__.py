@@ -60,6 +60,11 @@ from starbody.autopilot import (
     attach_autopilot_calibration,
     trace_autopilot_generation,
 )
+from starbody.barrier import (
+    BarrierConfig,
+    BarrierDecision,
+    LatentBarrierGovernor,
+)
 from starbody.cudagraph import (
     CudaGraphSelectiveHookRunner,
     clamp_skew_spectral_angle,
@@ -350,7 +355,10 @@ __all__ = [
     "verify_ledger_checkpoint",
     "verify_payload",
     "AutopilotConfig",
+    "BarrierConfig",
+    "BarrierDecision",
     "CudaGraphSelectiveHookRunner",
+    "LatentBarrierGovernor",
     "attach_autopilot_calibration",
     "clamp_skew_spectral_angle",
     "apply_angle_norm_so_k",

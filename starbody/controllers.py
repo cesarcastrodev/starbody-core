@@ -593,7 +593,11 @@ def fit_domain_sensor_vectors(
         gap = max(t_mean - b_mean, 0.02)
         if g_mode == "hard_deadband":
             if t_mean > q95_b:
-                tau = min(max(1.05 * max_b, q95_b + 0.25 * max(t_mean - q95_b, 0.0)), 0.70 * t_mean)
+                span_max = max(t_mean - max_b, 0.0)
+                span_q95 = max(t_mean - q95_b, 0.0)
+                lo_guard = max(max_b + 0.05 * span_max, q95_b + 0.25 * span_q95)
+                hi_guard = max_b + 0.70 * span_max if max_b < t_mean else 0.70 * t_mean
+                tau = min(lo_guard, hi_guard) if hi_guard > q95_b else 0.5 * (t_mean + q95_b)
                 if tau <= q95_b:
                     tau = 0.5 * (t_mean + q95_b)
             else:

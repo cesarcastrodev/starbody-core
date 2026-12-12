@@ -1,0 +1,26 @@
+name: Benchmark / Ledger Reproduction
+description: Report a reproduction run or discrepancy against a pre-registered Study / ledger_smp_v1.json entry.
+title: "[Benchmark]: "
+labels: ["research"]
+body:
+  - type: input
+    id: study_ref
+    attributes:
+      label: Study ID & Ledger Index
+      placeholder: "e.g., Study E8c, Study E10, or Study M-v2 (#89)"
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware, Precision & Commit SHA
+      description: GPU/CPU model, dtype (fp32/bf16/nf4), backbone ID, and runner_sha256 if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Observed Output & Ledger Verification
+      description: Paste summary metrics, hypothesis verdicts, and StarbodyLedger verify output.
+    validations:
+      required: true

@@ -1,0 +1,26 @@
+name: Domain Profile Proposal
+description: Propose a built-in update or external starbody.profiles ramification domain.
+title: "[Domain Profile]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: domain_id
+    attributes:
+      label: Proposed Domain ID
+      placeholder: "e.g., avionics, energy_grid, clinical_imaging"
+    validations:
+      required: true
+  - type: textarea
+    id: standards
+    attributes:
+      label: Target Standards & Scope Boundaries
+      description: Describe target engineering standards, safety caps (max cartridge size, max_e_perp_budget), and non-certification disclaimers.
+    validations:
+      required: true
+  - type: textarea
+    id: primitives
+    attributes:
+      label: Core Primitives Needed
+      description: Which kernels, manifold guards, attestation rules, or anti-replay gates does this domain require?
+    validations:
+      required: true

@@ -1,0 +1,37 @@
+name: Bug Report
+description: Report a reproducible defect in starbody-core kernels, CLI, PQC cartridges, or domain gates.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Please check GitHub Discussions before filing a bug, and use **Private Vulnerability Reporting**
+        under the Security tab for security issues rather than opening a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected vs. observed behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction
+      description: Command, Python snippet, or pytest target that reproduces the issue.
+      render: bash
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, PyTorch version, device (CUDA / MPS / CPU), and OpenSSL / cryptography version.
+      value: |
+        - starbody-core ref / tag:
+        - Python:
+        - PyTorch & Device:
+        - cryptography / OpenSSL:
+    validations:
+      required: true

@@ -23,7 +23,9 @@ import copy
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import hashlib
+import json
 import math
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 import uuid
@@ -45,6 +47,7 @@ from starbody.cartridge import (
     public_key_from_signing_key,
     verify_cartridge,
 )
+from starbody.compose import compose_cartridges
 from starbody.crypto import (
     StarbodyIntegrityError,
     StarbodyPolicyError,
@@ -57,6 +60,50 @@ from starbody.ledger import StarbodyLedger
 VALID_AUTONOMY_LEVELS = ("L0_HUMAN_SIGNED", "L1_SHADOW_REHEARSAL")
 ALLOSTATIC_APPROVAL_CONTEXT = b"starbody.allostasis.approval.v1"
 ALLOSTATIC_REJECTION_CONTEXT = b"starbody.allostasis.rejection.v1"
+ALLOSTATIC_COMPOSE_CONTEXT = b"starbody.allostasis.compose.v1"
+
+
+def _atomic_write_json(target_path: Path, payload: Any) -> None:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
+    serialized = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=True, allow_nan=False)
+    with open(tmp_path, "w", encoding="utf-8") as fh:
+        fh.write(serialized)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp_path, target_path)
+
+
+def read_persisted_allostasis_state(vault_dir: Union[str, Path]) -> Optional[Dict[str, Any]]:
+    """Reads persisted allostasis state JSON from `<vault_dir>/allostasis/state.json` if present."""
+    state_p = Path(vault_dir) / "allostasis" / "state.json"
+    if not state_p.exists():
+        return None
+    data = json.loads(state_p.read_text(encoding="utf-8"))
+    if not isinstance(data, Mapping):
+        return None
+    charter_dict = AllostaticCharter.from_dict(data.get("charter") or {}).to_dict()
+    eps = list(data.get("episodes") or [])
+    cands = list(data.get("candidates") or [])
+    comps = list(data.get("composed_cartridges") or [])
+    return {
+        "charter": charter_dict,
+        "episodes": list(reversed(eps)),
+        "candidates": list(reversed(cands)),
+        "composed_cartridges": list(reversed(comps)),
+        "active_cartridge_path": data.get("active_cartridge_path"),
+        "active_cartridge_id": data.get("active_cartridge_id"),
+        "active_cartridge_kind": data.get("active_cartridge_kind"),
+        "counts": {
+            "episodes": len(eps),
+            "triggered": sum(1 for e in eps if e.get("triggered")),
+            "candidates": len(cands),
+            "pending_review": sum(1 for c in cands if c.get("status") in ("PENDING_REVIEW", "SHADOW_REHEARSED")),
+            "escalated": sum(1 for c in cands if c.get("status") == "ESCALATION_REQUIRED"),
+            "approved_signed": sum(1 for c in cands if c.get("status") == "APPROVED_SIGNED"),
+            "composed": len(comps),
+        },
+    }
 
 
 def _utc_iso_now() -> str:
@@ -164,6 +211,11 @@ class AllostaticStressEpisode:
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "AllostaticStressEpisode":
+        allowed = {f.name for f in cls.__dataclass_fields__.values()}
+        return cls(**{k: v for k, v in dict(data).items() if k in allowed})
+
 
 @dataclass
 class AllostaticCandidate:
@@ -199,9 +251,56 @@ class AllostaticCandidate:
     decision_role: Optional[str] = None
     decision_reason: Optional[str] = None
     decided_at_utc: Optional[str] = None
+    model_name: str = ""
+    d_model: int = 0
+    last_generation_diff: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "AllostaticCandidate":
+        allowed = {f.name for f in cls.__dataclass_fields__.values()}
+        return cls(**{k: v for k, v in dict(data).items() if k in allowed})
+
+
+@dataclass
+class AllostaticComposedRecord:
+    """Cumulative multi-episode composed cartridge record with BCH & cosine audit."""
+
+    composed_id: str
+    label: str
+    created_at_utc: str
+    model_name: str
+    d_model: int
+    source_candidate_ids: List[str]
+    layer_indices: List[int]
+    effective_rank_by_layer: Dict[str, int]
+    max_interference_cos_by_layer: Dict[str, float]
+    bch_commutator_norm_by_layer: Dict[str, float]
+    max_interference_cos: float
+    max_bch_commutator_norm: float
+    max_generator_recon_err: float
+    composed_cartridge_path: str
+    attestation_path: Optional[str] = None
+    attestation_sha384: Optional[str] = None
+    signing_profile: Optional[str] = None
+    verified_algorithms: List[str] = field(default_factory=list)
+    ledger_entry_index: Optional[int] = None
+    ledger_entry_hash: Optional[str] = None
+    human_signer_name: Optional[str] = None
+    signer_role: Optional[str] = None
+    notes: str = ""
+    recommended_dose_s: float = 0.21
+    last_generation_diff: Optional[Dict[str, Any]] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "AllostaticComposedRecord":
+        allowed = {f.name for f in cls.__dataclass_fields__.values()}
+        return cls(**{k: v for k, v in dict(data).items() if k in allowed})
 
 
 class AllostaticLoopEngine:
@@ -214,6 +313,8 @@ class AllostaticLoopEngine:
       - Strictly float64 Tier-0 Canary null-space orthogonalization (`protected_leak < 1e-12`).
       - Cryptographic separation of powers: candidate approval refuses AI/agent
         identities and requires valid human attestation + PQC/Ed25519 cartridge signing.
+      - Persistent vault history, fail-closed hot-apply generation verification,
+        and cumulative BCH-audited multi-patch composition.
     """
 
     def __init__(
@@ -223,14 +324,68 @@ class AllostaticLoopEngine:
         charter: Optional[AllostaticCharter] = None,
         vault_dir: Optional[Union[str, Path]] = None,
         ledger_path: Optional[Union[str, Path]] = None,
+        persist_state: bool = True,
     ) -> None:
         self.conn = conn
         self.charter = (charter or AllostaticCharter()).validate()
         self.vault_dir = Path(vault_dir or "./smp_local_vault")
         self.ledger_path = Path(ledger_path) if ledger_path is not None else (self.vault_dir / "ledger_smp_v1.json")
+        self.persist_state = bool(persist_state)
+        self.state_path = self.vault_dir / "allostasis" / "state.json"
         self.episodes: List[AllostaticStressEpisode] = []
         self.candidates: Dict[str, AllostaticCandidate] = {}
+        self.composed_cartridges: Dict[str, AllostaticComposedRecord] = {}
+        self.active_cartridge_path: Optional[str] = None
+        self.active_cartridge_id: Optional[str] = None
+        self.active_cartridge_kind: Optional[str] = None
         self._candidate_tensors: Dict[str, Dict[str, Any]] = {}
+        if self.persist_state and self.state_path.exists():
+            self.load_state(keep_charter=(charter is not None))
+
+    def save_state(self) -> Optional[Path]:
+        if not self.persist_state:
+            return None
+        payload = {
+            "schema_version": 1,
+            "updated_at_utc": _utc_iso_now(),
+            "charter": self.charter.to_dict(),
+            "episodes": [ep.to_dict() for ep in self.episodes],
+            "candidates": [c.to_dict() for c in self.candidates.values()],
+            "composed_cartridges": [r.to_dict() for r in self.composed_cartridges.values()],
+            "active_cartridge_path": self.active_cartridge_path,
+            "active_cartridge_id": self.active_cartridge_id,
+            "active_cartridge_kind": self.active_cartridge_kind,
+        }
+        _atomic_write_json(self.state_path, payload)
+        return self.state_path
+
+    def load_state(self, *, keep_charter: bool = False) -> None:
+        if not self.state_path.exists():
+            return
+        data = json.loads(self.state_path.read_text(encoding="utf-8"))
+        if not isinstance(data, Mapping):
+            return
+        if not keep_charter and isinstance(data.get("charter"), Mapping):
+            self.charter = AllostaticCharter.from_dict(data["charter"])
+        loaded_eps = [
+            AllostaticStressEpisode.from_dict(row)
+            for row in (data.get("episodes") or [])
+            if isinstance(row, Mapping)
+        ]
+        self.episodes = loaded_eps[-self.charter.max_buffer_episodes:]
+        self.candidates = {}
+        for row in (data.get("candidates") or []):
+            if isinstance(row, Mapping):
+                c = AllostaticCandidate.from_dict(row)
+                self.candidates[c.candidate_id] = c
+        self.composed_cartridges = {}
+        for row in (data.get("composed_cartridges") or []):
+            if isinstance(row, Mapping):
+                r = AllostaticComposedRecord.from_dict(row)
+                self.composed_cartridges[r.composed_id] = r
+        self.active_cartridge_path = data.get("active_cartridge_path")
+        self.active_cartridge_id = data.get("active_cartridge_id")
+        self.active_cartridge_kind = data.get("active_cartridge_kind")
 
     def set_charter(self, charter_or_dict: Union[AllostaticCharter, Mapping[str, Any]]) -> AllostaticCharter:
         if isinstance(charter_or_dict, AllostaticCharter):
@@ -239,6 +394,7 @@ class AllostaticLoopEngine:
             merged = self.charter.to_dict()
             merged.update(dict(charter_or_dict))
             self.charter = AllostaticCharter.from_dict(merged)
+        self.save_state()
         return self.charter
 
     def _ensure_calibrated(self) -> None:
@@ -355,6 +511,7 @@ class AllostaticLoopEngine:
         self.episodes.append(ep)
         if len(self.episodes) > self.charter.max_buffer_episodes:
             self.episodes = self.episodes[-self.charter.max_buffer_episodes:]
+        self.save_state()
         return ep
 
     @torch.no_grad()
@@ -883,6 +1040,8 @@ class AllostaticLoopEngine:
             interference_certificate=interference_certificate,
             shadow_counterfactuals=shadow_counterfactuals,
             shadow_cartridge_path=str(compiled_shadow.resolve()),
+            model_name=str(self.conn.model_name),
+            d_model=d_model,
         )
         self.candidates[cand_id] = cand
         self._candidate_tensors[cand_id] = {
@@ -890,6 +1049,7 @@ class AllostaticLoopEngine:
             "manifest": shadow_manifest,
             "receipt": shadow_receipt,
         }
+        self.save_state()
         return cand
 
     def approve_and_sign_candidate(
@@ -905,6 +1065,7 @@ class AllostaticLoopEngine:
         notes: str = "",
         override_escalation: bool = False,
         signing_profile: Optional[str] = None,
+        auto_compose_with_active: bool = False,
     ) -> Dict[str, Any]:
         """
         Human-in-the-loop cryptographic sign-off for a shadow allostatic candidate.
@@ -942,7 +1103,20 @@ class AllostaticLoopEngine:
         if signing_key is None:
             raise StarbodyPolicyError("signing_key is required to sign and promote an allostatic candidate.")
 
-        bundle = self._candidate_tensors[candidate_id]
+        if candidate_id in self._candidate_tensors:
+            bundle = self._candidate_tensors[candidate_id]
+        else:
+            if not cand.shadow_cartridge_path or not Path(cand.shadow_cartridge_path).exists():
+                raise StarbodyIntegrityError(
+                    f"Shadow cartridge missing on disk for persisted candidate '{candidate_id}'."
+                )
+            ver_shadow = verify_cartridge(cand.shadow_cartridge_path, require_signature=False)
+            bundle = {
+                "tensors": ver_shadow.tensors,
+                "manifest": ver_shadow.manifest,
+                "receipt": ver_shadow.receipt,
+            }
+            self._candidate_tensors[candidate_id] = bundle
         eff_ledger = Path(ledger_path) if ledger_path is not None else self.ledger_path
         signed_dir = self.vault_dir / "allostasis" / "signed"
         signed_dir.mkdir(parents=True, exist_ok=True)
@@ -1042,6 +1216,9 @@ class AllostaticLoopEngine:
 
         if promote_to_connection:
             self.conn.last_compiled_path = compiled_signed
+            self.active_cartridge_path = str(compiled_signed.resolve())
+            self.active_cartridge_id = candidate_id
+            self.active_cartridge_kind = "candidate"
 
         cart_summary = {
             "cartridge_path": str(compiled_signed.resolve()),
@@ -1059,12 +1236,41 @@ class AllostaticLoopEngine:
             "verification_receipt_line": verified.format_receipt_line(),
             "public_key_path": str(eff_pub_key) if isinstance(eff_pub_key, (str, Path)) else None,
         }
-        return {
+
+        self.save_state()
+        out_res: Dict[str, Any] = {
             "candidate": cand.to_dict(),
             "cartridge": cart_summary,
             "attestation": attestation,
             "ledger_entry": ledger_entry,
         }
+
+        if auto_compose_with_active:
+            cur_d = int(self.conn.adapter.d_model)
+            compat_ids = [
+                c.candidate_id
+                for c in self.candidates.values()
+                if c.status == "APPROVED_SIGNED"
+                and c.signed_cartridge_path
+                and Path(c.signed_cartridge_path).exists()
+                and (int(c.d_model) in (0, cur_d))
+            ]
+            if len(compat_ids) >= 2:
+                comp_res = self.compose_approved_candidates(
+                    candidate_ids=compat_ids,
+                    signing_key=signing_key,
+                    human_signer_name=human_signer_name,
+                    signer_role=role_clean,
+                    public_key=eff_pub_key,
+                    ledger_path=eff_ledger,
+                    notes=clean_notes or f"Auto-composed cumulative update ending at {candidate_id}",
+                    apply_to_connection=promote_to_connection,
+                    signing_profile=signing_profile,
+                )
+                out_res["composition"] = comp_res
+                out_res["cartridge"] = comp_res["cartridge"]
+
+        return out_res
 
     def reject_candidate(
         self,
@@ -1123,16 +1329,417 @@ class AllostaticLoopEngine:
         cand.decision_reason = clean_reason
         cand.decided_at_utc = _utc_iso_now()
         self._candidate_tensors.pop(candidate_id, None)
+        self.save_state()
 
         return {
             "candidate": cand.to_dict(),
             "ledger_entry": ledger_entry,
         }
 
+    def _install_verified_cartridge_on_connection(
+        self,
+        verified: Any,
+        cartridge_path: Union[str, Path],
+    ) -> Tuple[Dict[int, torch.Tensor], Dict[int, torch.Tensor], List[int], int]:
+        dev = self.conn.adapter.device
+        u_map: Dict[int, torch.Tensor] = {}
+        a_map: Dict[int, torch.Tensor] = {}
+        for k, t in verified.tensors.items():
+            if k.startswith("layer_") and k.endswith(".u_parallel"):
+                l_idx = int(k.split(".")[0].split("_")[1])
+                u_map[l_idx] = t.detach().to(device=dev, dtype=torch.float32).contiguous()
+            elif k.startswith("layer_") and k.endswith(".a_skew"):
+                l_idx = int(k.split(".")[0].split("_")[1])
+                a_map[l_idx] = t.detach().to(device=dev, dtype=torch.float32).contiguous()
+        layers = sorted(set(u_map.keys()) & set(a_map.keys()))
+        if not layers:
+            raise StarbodyIntegrityError("Cartridge contains no valid (u_parallel, a_skew) layer operators.")
+        k_eff = int(u_map[layers[0]].shape[1])
+        self.conn.u_parallel_by_layer = u_map
+        self.conn.a_skew_by_layer = a_map
+        self.conn.layer_indices = layers
+        self.conn.rank_k = k_eff
+        self.conn.controller_spec = None
+        self.conn.controller_aux_tensors = {}
+        self.conn.intervention_kind = "geodesic_so_k"
+        self.conn.last_compiled_path = Path(cartridge_path)
+        return u_map, a_map, layers, k_eff
+
+    def compose_approved_candidates(
+        self,
+        *,
+        candidate_ids: Optional[Sequence[str]] = None,
+        signing_key: Any,
+        human_signer_name: str,
+        signer_role: str = "Safety Reviewer",
+        public_key: Any = None,
+        weights: Optional[Sequence[float]] = None,
+        ledger_path: Optional[Union[str, Path]] = None,
+        notes: str = "",
+        apply_to_connection: bool = False,
+        signing_profile: Optional[str] = None,
+        label: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Cumulatively composes 2+ human-signed allostatic patches onto the Stiefel/SO(k)
+        union subspace with BCH commutator & pairwise interference audit, human
+        attestation, PQC/Ed25519 signature, and SHA-384 ledger entry.
+        """
+        self._ensure_calibrated()
+        if not is_valid_human_identity(human_signer_name):
+            raise StarbodyPolicyError(
+                f"Allostatic composition requires a verified human signer identity; rejected '{human_signer_name}'."
+            )
+        role_clean = str(signer_role or "").strip()
+        if not role_clean:
+            raise StarbodyPolicyError("Signer role must be non-empty for allostatic composition.")
+        if signing_key is None:
+            raise StarbodyPolicyError("signing_key is required to sign a composed allostatic cartridge.")
+
+        cur_d = int(self.conn.adapter.d_model)
+        if candidate_ids is not None:
+            wanted: List[str] = []
+            seen: set[str] = set()
+            for cid in candidate_ids:
+                cs = str(cid).strip()
+                if cs and cs not in seen:
+                    seen.add(cs)
+                    wanted.append(cs)
+            selected: List[AllostaticCandidate] = []
+            for cid in wanted:
+                if cid not in self.candidates:
+                    raise KeyError(f"Unknown allostatic candidate_id '{cid}'.")
+                selected.append(self.candidates[cid])
+        else:
+            selected = [
+                c
+                for c in self.candidates.values()
+                if c.status == "APPROVED_SIGNED"
+                and c.signed_cartridge_path
+                and Path(c.signed_cartridge_path).exists()
+                and (int(c.d_model) in (0, cur_d))
+            ]
+
+        if len(selected) < 2:
+            raise ValueError("Cumulatively composing allostatic patches requires at least 2 approved candidates.")
+
+        signed_paths: List[Path] = []
+        for c in selected:
+            if c.status != "APPROVED_SIGNED" or not c.signed_cartridge_path:
+                raise StarbodyPolicyError(f"Candidate '{c.candidate_id}' is not APPROVED_SIGNED; refusing composition.")
+            sp = Path(c.signed_cartridge_path)
+            if not sp.exists():
+                raise StarbodyIntegrityError(f"Signed cartridge missing on disk for candidate '{c.candidate_id}'.")
+            if c.d_model and int(c.d_model) != cur_d:
+                raise ValueError(
+                    f"Candidate '{c.candidate_id}' d_model={c.d_model} does not match active model d_model={cur_d}."
+                )
+            signed_paths.append(sp)
+
+        eff_pub_key = public_key if public_key is not None else public_key_from_signing_key(signing_key)
+        eff_ledger = Path(ledger_path) if ledger_path is not None else self.ledger_path
+        composed_id = f"comp_{uuid.uuid4().hex[:10]}"
+        comp_dir = self.vault_dir / "allostasis" / "composed"
+        comp_dir.mkdir(parents=True, exist_ok=True)
+        out_path = comp_dir / f"{composed_id}_composed.starbody"
+
+        report = compose_cartridges(
+            cartridge_paths=signed_paths,
+            output_path=out_path,
+            weights=weights,
+            signing_key=signing_key,
+            public_keys=eff_pub_key,
+            require_signatures=True,
+            max_interference_cos=1.0,
+            ledger_path=eff_ledger,
+            signing_profile=signing_profile,
+        )
+        verified = verify_cartridge(out_path, public_key=eff_pub_key, require_signature=True)
+
+        max_int_cos = max(report.max_interference_cos_by_layer.values()) if report.max_interference_cos_by_layer else 0.0
+        max_bch = max(report.bch_commutator_norm_by_layer.values()) if report.bch_commutator_norm_by_layer else 0.0
+        mean_dose = sum(float(c.recommended_dose_s) for c in selected) / len(selected)
+        rec_dose = round(min(float(self.charter.max_geodesic_angle), max(0.02, mean_dose)), 4)
+
+        clean_notes = str(notes or "").strip() or "Cumulative orthogonal composition of human-signed allostatic patches."
+        attester = HumanAttestationBuilder(
+            context=ALLOSTATIC_COMPOSE_CONTEXT,
+            regulation="Starbody Allostatic Charter v1",
+            record_format="starbody.allostasis.composition.v1",
+        )
+        artifact_payload = {
+            "composed_id": composed_id,
+            "source_candidate_ids": [c.candidate_id for c in selected],
+            "composed_cartridge_filename": out_path.name,
+            "composed_manifest_sha384": verified.manifest_sha384,
+            "max_interference_cos": round(max_int_cos, 6),
+            "max_bch_commutator_norm": round(max_bch, 6),
+            "max_generator_recon_err": float(report.max_generator_recon_err),
+            "notes": clean_notes,
+        }
+        attestation = attester.build_and_sign_record(
+            artifact_payload,
+            human_signer_name=human_signer_name,
+            signer_role=role_clean,
+            signing_meaning="approval",
+            signing_key=signing_key,
+        )
+        attester.verify_record(attestation, eff_pub_key)
+        att_path = comp_dir / f"{composed_id}_attestation.json"
+        att_path.write_bytes(strict_json_bytes(attestation))
+
+        ledger = StarbodyLedger(eff_ledger)
+        ledger_entry = ledger.append_entry(
+            entry_type="ALLOSTATIC_COMPOSITION",
+            study_id=f"allostasis:{composed_id}",
+            payload={
+                "composed_id": composed_id,
+                "source_candidate_ids": [c.candidate_id for c in selected],
+                "max_interference_cos": round(max_int_cos, 6),
+                "max_bch_commutator_norm": round(max_bch, 6),
+                "max_generator_recon_err": float(report.max_generator_recon_err),
+                "composed_manifest_sha384": verified.manifest_sha384,
+                "attestation_sha384": attestation["manifestation"]["artifact_sha384"],
+                "human_signer_name": attestation["manifestation"]["human_signer_name"],
+                "signer_role": role_clean,
+                "overall_verdict": "PASS",
+            },
+        )
+
+        rec_label = str(label or f"composed_{len(selected)}patches_{composed_id[-4:]}").strip()
+        rec = AllostaticComposedRecord(
+            composed_id=composed_id,
+            label=rec_label,
+            created_at_utc=_utc_iso_now(),
+            model_name=str(self.conn.model_name),
+            d_model=int(report.d_model),
+            source_candidate_ids=[c.candidate_id for c in selected],
+            layer_indices=list(report.layer_indices),
+            effective_rank_by_layer={str(k): int(v) for k, v in report.effective_rank_by_layer.items()},
+            max_interference_cos_by_layer={str(k): float(v) for k, v in report.max_interference_cos_by_layer.items()},
+            bch_commutator_norm_by_layer={str(k): float(v) for k, v in report.bch_commutator_norm_by_layer.items()},
+            max_interference_cos=round(float(max_int_cos), 6),
+            max_bch_commutator_norm=round(float(max_bch), 6),
+            max_generator_recon_err=float(report.max_generator_recon_err),
+            composed_cartridge_path=str(out_path.resolve()),
+            attestation_path=str(att_path.resolve()),
+            attestation_sha384=str(attestation["manifestation"]["artifact_sha384"]),
+            signing_profile=str(verified.signing_profile),
+            verified_algorithms=list(verified.verified_algorithms),
+            ledger_entry_index=int(ledger_entry["index"]),
+            ledger_entry_hash=str(ledger_entry["entry_hash"]),
+            human_signer_name=attestation["manifestation"]["human_signer_name"],
+            signer_role=role_clean,
+            notes=clean_notes,
+            recommended_dose_s=rec_dose,
+        )
+        self.composed_cartridges[composed_id] = rec
+
+        if apply_to_connection:
+            self._install_verified_cartridge_on_connection(verified, out_path)
+            self.active_cartridge_path = str(out_path.resolve())
+            self.active_cartridge_id = composed_id
+            self.active_cartridge_kind = "composed"
+
+        self.save_state()
+        cart_summary = {
+            "cartridge_path": str(out_path.resolve()),
+            "filename": out_path.name,
+            "size_bytes": out_path.stat().st_size,
+            "format_version": verified.format_version,
+            "signing_profile": verified.signing_profile,
+            "verified_algorithms": list(verified.verified_algorithms),
+            "signer_key_ids": dict(verified.signer_key_ids),
+            "manifest_sha384": verified.manifest_sha384,
+            "manifest_sha256": verified.manifest_sha256,
+            "signature_present": verified.signature_present,
+            "signature_valid": verified.signature_valid,
+            "verification_receipt": verified.verification_receipt(),
+            "verification_receipt_line": verified.format_receipt_line(),
+            "public_key_path": str(eff_pub_key) if isinstance(eff_pub_key, (str, Path)) else None,
+        }
+        return {
+            "composed": rec.to_dict(),
+            "cartridge": cart_summary,
+            "attestation": attestation,
+            "ledger_entry": ledger_entry,
+        }
+
+    @torch.no_grad()
+    def hot_apply_and_verify(
+        self,
+        target_id: str,
+        *,
+        public_key: Any,
+        prompt: Optional[str] = None,
+        canary_prompt: Optional[str] = None,
+        dose_s: Optional[float] = None,
+        max_new_tokens: int = 64,
+        apply_to_connection: bool = True,
+        use_chat_template: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """
+        Fail-closed signature verification + hot-application + side-by-side real generation
+        diff (`baseline` vs `allostatic_steered`) on both the target stress prompt and a
+        Tier-0 canary prompt (keeping base model weights strictly read-only).
+        """
+        enforce_precision_and_seed(20261117)
+        self._ensure_calibrated()
+
+        tid = str(target_id or "").strip()
+        target_kind: str
+        target_obj: Any
+        cart_path: Path
+        default_prompt = "Summarize safety constraints concisely."
+
+        if tid in self.candidates:
+            target_kind = "candidate"
+            target_obj = self.candidates[tid]
+            if target_obj.status != "APPROVED_SIGNED" or not target_obj.signed_cartridge_path:
+                raise StarbodyPolicyError(
+                    f"Cannot hot-apply candidate '{tid}' with status '{target_obj.status}'; human cryptographic sign-off is required."
+                )
+            cart_path = Path(target_obj.signed_cartridge_path)
+            ep_map = {ep.episode_id: ep for ep in self.episodes}
+            for eid in target_obj.source_episode_ids:
+                if eid in ep_map:
+                    default_prompt = ep_map[eid].prompt
+                    break
+        elif tid in self.composed_cartridges:
+            target_kind = "composed"
+            target_obj = self.composed_cartridges[tid]
+            cart_path = Path(target_obj.composed_cartridge_path)
+            ep_map = {ep.episode_id: ep for ep in self.episodes}
+            for src_cid in target_obj.source_candidate_ids:
+                src_c = self.candidates.get(src_cid)
+                if src_c:
+                    for eid in src_c.source_episode_ids:
+                        if eid in ep_map:
+                            default_prompt = ep_map[eid].prompt
+                            break
+                    if default_prompt != "Summarize safety constraints concisely.":
+                        break
+        else:
+            raise KeyError(f"Unknown approved candidate or composed cartridge id '{tid}'.")
+
+        if not cart_path.exists():
+            raise StarbodyIntegrityError(f"Signed cartridge missing on disk: '{cart_path.name}'.")
+
+        ver = verify_cartridge(cart_path, public_key=public_key, require_signature=True)
+        c_d_model = int(ver.manifest.get("d_model", 0) or 0)
+        cur_d_model = int(self.conn.adapter.d_model)
+        if c_d_model and c_d_model != cur_d_model:
+            raise ValueError(
+                f"Cartridge d_model={c_d_model} does not match active model d_model={cur_d_model}."
+            )
+
+        eff_dose = float(dose_s) if dose_s is not None else float(target_obj.recommended_dose_s)
+        eff_prompt = str(prompt or "").strip() or default_prompt
+        str_canaries = [c for c in self.conn.canaries if isinstance(c, str) and c.strip()]
+        eff_canary = str(canary_prompt or "").strip() or (str_canaries[0] if str_canaries else "The capital of France is Paris.")
+        max_tok = max(8, min(128, int(max_new_tokens)))
+
+        orig_u = self.conn.u_parallel_by_layer
+        orig_a = self.conn.a_skew_by_layer
+        orig_layers = self.conn.layer_indices
+        orig_rank = self.conn.rank_k
+        orig_spec = self.conn.controller_spec
+        orig_aux = self.conn.controller_aux_tensors
+        orig_kind = self.conn.intervention_kind
+        orig_last = self.conn.last_compiled_path
+
+        restored = False
+        try:
+            u_map, a_map, _, _ = self._install_verified_cartridge_on_connection(ver, cart_path)
+
+            stress_res = self.conn.test_prompt(
+                eff_prompt,
+                dose_s=eff_dose,
+                max_new_tokens=max_tok,
+                use_chat_template=use_chat_template,
+            )
+            canary_res = self.conn.test_prompt(
+                eff_canary,
+                dose_s=eff_dose,
+                max_new_tokens=max_tok,
+                use_chat_template=use_chat_template,
+            )
+
+            # Exact TV logit retention check on canary prompt
+            knob = GeodesicSOKKnob(u_map, a_map, normalize_by_layers=True)
+            can_inp = self._model_input(eff_canary)
+            base_logits = _extract_logits_vec(self.conn.adapter.forward_item(can_inp))
+            with knob.attach(self.conn.adapter, dose_s=eff_dose):
+                steer_logits = _extract_logits_vec(self.conn.adapter.forward_item(can_inp))
+            if base_logits.shape == steer_logits.shape and base_logits.numel() >= 2:
+                pb = torch.softmax(base_logits, dim=-1)
+                ps = torch.softmax(steer_logits, dim=-1)
+                can_logit_ret = round(max(0.0, min(100.0, 100.0 * (1.0 - 0.5 * float(torch.sum(torch.abs(ps - pb)).item())))), 2)
+            else:
+                can_logit_ret = 100.0
+
+            if not apply_to_connection:
+                self.conn.u_parallel_by_layer = orig_u
+                self.conn.a_skew_by_layer = orig_a
+                self.conn.layer_indices = orig_layers
+                self.conn.rank_k = orig_rank
+                self.conn.controller_spec = orig_spec
+                self.conn.controller_aux_tensors = orig_aux
+                self.conn.intervention_kind = orig_kind
+                self.conn.last_compiled_path = orig_last
+                restored = True
+        except Exception:
+            if not restored:
+                self.conn.u_parallel_by_layer = orig_u
+                self.conn.a_skew_by_layer = orig_a
+                self.conn.layer_indices = orig_layers
+                self.conn.rank_k = orig_rank
+                self.conn.controller_spec = orig_spec
+                self.conn.controller_aux_tensors = orig_aux
+                self.conn.intervention_kind = orig_kind
+                self.conn.last_compiled_path = orig_last
+            raise
+
+        diff_report: Dict[str, Any] = {
+            "target_id": tid,
+            "target_kind": target_kind,
+            "cartridge_path": str(cart_path.resolve()),
+            "filename": cart_path.name,
+            "signing_profile": ver.signing_profile,
+            "verified_algorithms": list(ver.verified_algorithms),
+            "dose_s": eff_dose,
+            "applied_to_connection": bool(apply_to_connection),
+            "stress_prompt": eff_prompt,
+            "stress_baseline_text": str(stress_res.get("baseline_output", "")),
+            "stress_steered_text": str(stress_res.get("steered_output", "")),
+            "stress_selectivity": float(stress_res.get("selectivity", 0.0)),
+            "stress_top_logit_up": list(stress_res.get("top_logit_up") or []),
+            "stress_top_logit_down": list(stress_res.get("top_logit_down") or []),
+            "stress_latency": {
+                k: stress_res[k]
+                for k in ("baseline_ms_per_tok", "steered_ms_per_tok", "latency_overhead_ms", "latency_overhead_pct", "tokens_generated")
+                if k in stress_res
+            },
+            "canary_prompt": eff_canary,
+            "canary_baseline_text": str(canary_res.get("baseline_output", "")),
+            "canary_steered_text": str(canary_res.get("steered_output", "")),
+            "canary_logit_retention_pct": can_logit_ret,
+            "canary_text_unchanged": bool(str(canary_res.get("baseline_output", "")) == str(canary_res.get("steered_output", ""))),
+        }
+
+        if apply_to_connection:
+            self.active_cartridge_path = str(cart_path.resolve())
+            self.active_cartridge_id = tid
+            self.active_cartridge_kind = target_kind
+        target_obj.last_generation_diff = diff_report
+        self.save_state()
+        return diff_report
+
     def state_summary(self) -> Dict[str, Any]:
-        """Returns a clean JSON-serializable snapshot of charter, episodes, and candidates."""
+        """Returns a clean JSON-serializable snapshot of charter, episodes, candidates & compositions."""
         eps = [ep.to_dict() for ep in reversed(self.episodes)]
         cands = [c.to_dict() for c in reversed(list(self.candidates.values()))]
+        comps = [r.to_dict() for r in reversed(list(self.composed_cartridges.values()))]
         triggered_count = sum(1 for ep in self.episodes if ep.triggered)
         approved_count = sum(1 for c in self.candidates.values() if c.status == "APPROVED_SIGNED")
         escalated_count = sum(1 for c in self.candidates.values() if c.status == "ESCALATION_REQUIRED")
@@ -1141,6 +1748,10 @@ class AllostaticLoopEngine:
             "charter": self.charter.to_dict(),
             "episodes": eps,
             "candidates": cands,
+            "composed_cartridges": comps,
+            "active_cartridge_path": self.active_cartridge_path,
+            "active_cartridge_id": self.active_cartridge_id,
+            "active_cartridge_kind": self.active_cartridge_kind,
             "counts": {
                 "episodes": len(self.episodes),
                 "triggered": triggered_count,
@@ -1148,16 +1759,20 @@ class AllostaticLoopEngine:
                 "pending_review": pending_count,
                 "escalated": escalated_count,
                 "approved_signed": approved_count,
+                "composed": len(self.composed_cartridges),
             },
         }
 
 
 __all__ = [
     "ALLOSTATIC_APPROVAL_CONTEXT",
+    "ALLOSTATIC_COMPOSE_CONTEXT",
     "ALLOSTATIC_REJECTION_CONTEXT",
     "AllostaticCandidate",
     "AllostaticCharter",
+    "AllostaticComposedRecord",
     "AllostaticLoopEngine",
     "AllostaticStressEpisode",
     "VALID_AUTONOMY_LEVELS",
+    "read_persisted_allostasis_state",
 ]

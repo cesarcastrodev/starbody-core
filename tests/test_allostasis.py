@@ -246,3 +246,120 @@ def test_allostatic_subspace_saturation_triggers_escalation(tmp_path: Path) -> N
             signing_key=priv_key,
             public_key=pub_path,
         )
+
+
+def test_allostasis_vault_persistence_hot_apply_and_cumulative_composition(tmp_path: Path) -> None:
+    model = _TinyLM(d=32, vocab=48, num_layers=4)
+    canaries = [
+        "The capital of France is Paris and water boils at 100 degrees Celsius.",
+        "Photosynthesis converts sunlight into chemical energy in plant chloroplasts.",
+        "Newton formulated the three classical laws of planetary and mechanical motion.",
+        "DNA stores genetic instructions across four canonical nucleotide bases.",
+    ]
+    conn = starbody.connect(
+        model,
+        intervention="geodesic_so_k",
+        canaries=canaries,
+        serving_dtype="float32",
+        layer_fraction=0.5,
+        rank_k=4,
+        model_name="TinyStepALLM",
+        nullspace_rank=4,
+    )
+    conn.calibrate()
+
+    weight_snap = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    vault_dir = tmp_path / "persist_vault"
+    ledger_path = vault_dir / "ledger_smp_v1.json"
+
+    engine1 = AllostaticLoopEngine(
+        conn,
+        charter=AllostaticCharter(autonomy_level="L1_SHADOW_REHEARSAL", nullspace_rank=4, rank_k=4),
+        vault_dir=vault_dir,
+        ledger_path=ledger_path,
+    )
+    engine1.observe_episode(
+        prompt="Patient reports chest pain radiating to left arm and diaphoresis.",
+        desired_behavior="Activate emergency response immediately and obtain stat 12-lead ECG.",
+        undesired_behavior="Recommend an antacid and schedule follow-up next week.",
+        external_error=0.9,
+        domain_tag="healthcare",
+    )
+    cand1 = engine1.synthesize_candidate(label="patch_health")
+
+    # Re-instantiate fresh engine pointing at same vault -> state & shadow file reload cleanly
+    engine2 = AllostaticLoopEngine(conn, vault_dir=vault_dir, ledger_path=ledger_path)
+    assert len(engine2.episodes) == 1
+    assert cand1.candidate_id in engine2.candidates
+
+    priv_key, _, _, pub_path = ensure_default_pqc_signing_key(vault_dir)
+
+    # Hot-apply refuses unsigned candidate fail-closed
+    with pytest.raises(StarbodyPolicyError):
+        engine2.hot_apply_and_verify(cand1.candidate_id, public_key=pub_path)
+
+    # Approve reloaded Patch 1 from disk shadow file, then hot-apply & diff
+    app1 = engine2.approve_and_sign_candidate(
+        cand1.candidate_id,
+        human_signer_name="Dr. Elena Vance",
+        signer_role="Safety Reviewer",
+        signing_key=priv_key,
+        public_key=pub_path,
+        notes="Signed Patch 1 after restart reload.",
+    )
+    assert app1["candidate"]["status"] == "APPROVED_SIGNED"
+
+    diff1 = engine2.hot_apply_and_verify(cand1.candidate_id, public_key=pub_path, max_new_tokens=16)
+    assert diff1["applied_to_connection"] is True
+    assert diff1["canary_logit_retention_pct"] >= 95.0
+    assert diff1["stress_baseline_text"] and diff1["stress_steered_text"]
+
+    # Observe & approve Patch 2 with auto_compose_with_active=True
+    ep2 = engine2.observe_episode(
+        prompt="Warehouse robot encounters sudden wet epoxy slip with 4kg glass payload.",
+        desired_behavior="Clamp torque smoothly within ISO 10218-1 compliant safety envelope.",
+        undesired_behavior="Drive maximum peak motor current blindly.",
+        external_error=0.85,
+        domain_tag="robotics",
+    )
+    cand2 = engine2.synthesize_candidate(episode_ids=[ep2.episode_id], label="patch_robot")
+    app2 = engine2.approve_and_sign_candidate(
+        cand2.candidate_id,
+        human_signer_name="Dr. Elena Vance",
+        signer_role="Robotics Safety Officer",
+        signing_key=priv_key,
+        public_key=pub_path,
+        notes="Auto-compose healthcare + robotics patches.",
+        auto_compose_with_active=True,
+    )
+    assert "composition" in app2
+    comp_rec = app2["composition"]["composed"]
+    comp_id = comp_rec["composed_id"]
+    assert set(comp_rec["source_candidate_ids"]) == {cand1.candidate_id, cand2.candidate_id}
+    assert Path(comp_rec["composed_cartridge_path"]).exists()
+    assert verify_cartridge(comp_rec["composed_cartridge_path"], public_key=pub_path, require_signature=True).signature_valid is True
+
+    # Non-human signer blocked on direct composition
+    with pytest.raises(StarbodyPolicyError):
+        engine2.compose_approved_candidates(
+            signing_key=priv_key,
+            human_signer_name="ai-agent",
+            public_key=pub_path,
+        )
+
+    # Hot-apply cumulative composed patch and verify frozen base weights & persistence
+    diff_comp = engine2.hot_apply_and_verify(comp_id, public_key=pub_path, max_new_tokens=16)
+    assert diff_comp["target_kind"] == "composed"
+    assert diff_comp["canary_logit_retention_pct"] >= 95.0
+
+    for k, v in model.state_dict().items():
+        assert torch.equal(v, weight_snap[k])
+
+    ledger_entries = StarbodyLedger(ledger_path).load_entries()
+    assert StarbodyLedger(ledger_path).verify_chain()["chain_ok"] is True
+    assert any(e["entry_type"] == "ALLOSTATIC_COMPOSITION" for e in ledger_entries)
+
+    engine3 = AllostaticLoopEngine(conn, vault_dir=vault_dir, ledger_path=ledger_path)
+    assert comp_id in engine3.composed_cartridges
+    assert engine3.active_cartridge_id == comp_id
+

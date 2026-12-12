@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>starbody-core v5.4.1 — Signed, Compressed, Drift-Guarded Packaging for AI Weight Adapters</title>
+  <title>starbody-core v5.5.0 — Signed, Compressed, Drift-Guarded Packaging for AI Weight Adapters</title>
   <meta name="description" content="Open-source MIT transversal kernel for zero-pickle .starbody v2.0.0 cartridges (ML-DSA-87/65 + Ed25519 + SHA-384), short-axis int8 PEFT LoRA compression, norm-preserving SO(k) Lie rotations, and pluggable vertical domain gates." />
   <link rel="icon" type="image/png" href="assets/starbody_studio_icon.png" />
 
   <!-- Open Graph & X Summary Large Image Card -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://cesarcastrodev.github.io/starbody-core/" />
-  <meta property="og:title" content="starbody-core v5.4.1 — Signed, Compressed, Drift-Guarded AI Weight Adapters" />
+  <meta property="og:title" content="starbody-core v5.5.0 — Signed, Compressed, Drift-Guarded AI Weight Adapters" />
   <meta property="og:description" content="Zero-pickle .starbody v2.0.0 containers, ML-DSA-87/65 + Ed25519 trust stores, short-axis int8 LoRA packaging, SO(k) Lie rotations, and an 89-entry pre-registered ledger." />
   <meta property="og:image" content="https://cesarcastrodev.github.io/starbody-core/assets/starbody_studio_social_preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:creator" content="@neuroratio" />
-  <meta name="twitter:title" content="starbody-core v5.4.1 — Signed, Compressed, Drift-Guarded AI Weight Adapters" />
+  <meta name="twitter:title" content="starbody-core v5.5.0 — Signed, Compressed, Drift-Guarded AI Weight Adapters" />
   <meta name="twitter:description" content="Post-quantum signed, int8-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters." />
   <meta name="twitter:image" content="https://cesarcastrodev.github.io/starbody-core/assets/starbody_studio_social_preview.png" />
 
@@ -903,7 +903,7 @@
       <a href="#" class="brand">
         <img src="assets/starbody_studio_icon.png" alt="Starbody Studio Icon" />
         <span>STARBODY</span>
-        <span class="brand-tag">v5.4.1</span>
+        <span class="brand-tag">v5.5.0</span>
       </a>
       <nav class="desktop-nav" aria-label="Primary Navigation">
         <a href="#showcase">Trailer</a>
@@ -953,7 +953,7 @@
     <section class="hero" style="border-top:none;">
       <div class="eyebrow">
         <span class="eyebrow-dot" aria-hidden="true"></span>
-        <span>starbody-core v5.4.1 &middot; MIT &middot; 89-Entry Ledger &middot; FIPS 204 ML-DSA-87 (opt-in)</span>
+        <span>starbody-core v5.5.0 &middot; MIT &middot; 89-Entry Ledger &middot; FIPS 204 ML-DSA-87 (opt-in)</span>
       </div>
 
       <div class="hero-split">
@@ -988,7 +988,7 @@
 
           <div id="cli-panel-proof" class="cli-panel active" role="tabpanel" aria-labelledby="cli-tab-proof">
             <pre class="terminal-pre"><span class="t-cmd">$ python examples/pitch_demo_90s.py</span>
-<span class="t-dim">=== Starbody Core v5.4.1 | 90-Second Pitch &amp; Security Proof ===</span>
+<span class="t-dim">=== Starbody Core v5.5.0 | 90-Second Pitch &amp; Security Proof ===</span>
 [1/5] Crypto &amp; TrustStore: profile=hybrid-cnsa-2.0 | issuer=starbody-release-demo | keys=2
 [2/5] PEFT Packaging (synthetic_6layer_fp16_lora, 24 tensors):
       fp32_est=147456 B -&gt; raw_fp16=76720 B -&gt; signed_fp16=98488 B -&gt; <span class="t-pass">signed_int8=65695 B (1.50x smaller than fp16)</span>
@@ -1083,7 +1083,7 @@ $ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
           <iframe
             class="trailer-frame"
             src="trailer.html?embed=1"
-            title="starbody-core v5.4.1 60-second interactive trailer"
+            title="starbody-core v5.5.0 60-second interactive trailer"
             loading="eager"
           ></iframe>
         </div>
@@ -1507,7 +1507,7 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
         <div class="sec-kicker">Falsifiability &amp; Radical Honesty</div>
         <h2>89-Entry Hash-Chained Ledger (Failures &amp; Retractions Kept On-Chain)</h2>
         <p class="sec-desc">
-          <code class="inline">ledger_smp_v1.json</code> (<code class="inline">chain_ok: true</code>, head <code class="inline">#89</code>: <code class="inline">c1e82fa7...</code>) preserves <code class="inline">78</code> legacy entries alongside <code class="inline">11</code> <code class="inline">prereg-enforced-v1</code> entries (<code class="inline">#79</code>&ndash;<code class="inline">#82</code> <code class="inline">RETRACTED</code>, <code class="inline">#83</code>&ndash;<code class="inline">#85</code> <code class="inline">SUPERSEDED</code>, Studies <code class="inline">M</code> / <code class="inline">M-v2</code> <code class="inline">#86</code>&ndash;<code class="inline">#89</code>). <em>Note: default synthetic <code class="inline">smp_core.py</code> self-audit reports <code class="inline">goodhart_audit_pass: false</code> (<code class="inline">lead_rungs_before_goodhart: 0</code>), and GitHub Actions CI (<code class="inline">verify-smp</code> / <code class="inline">verify-pqc-fallback</code>) validates offline CPU tests while GPU studies below ran on Colab/RTX hardware.</em>
+          <code class="inline">ledger_smp_v1.json</code> (<code class="inline">chain_ok: true</code>, head <code class="inline">#89</code>: <code class="inline">c1e82fa7...</code>) preserves <code class="inline">78</code> legacy entries alongside <code class="inline">11</code> <code class="inline">prereg-enforced-v1</code> entries (<code class="inline">#79</code>&ndash;<code class="inline">#82</code> <code class="inline">RETRACTED</code>, <code class="inline">#83</code>&ndash;<code class="inline">#85</code> <code class="inline">SUPERSEDED</code>, Studies <code class="inline">M</code> / <code class="inline">M-v2</code> <code class="inline">#86</code>&ndash;<code class="inline">#89</code>). Separately in <code class="inline">v5.5.0</code>, standalone <code class="inline">prereg-enforced-v1</code> studies confirm Conjunctive Dual-Barrier CBF (<code class="inline">Study E8c</code>: <code class="inline">5/5 PASS</code>), SCARA robotics control (<code class="inline">Study E9b</code>: <code class="inline">4/4 PASS</code>), and molecular ADMET counter-screening (<code class="inline">Study E10</code>: <code class="inline">4/4 PASS</code>). <em>Note: default synthetic <code class="inline">smp_core.py</code> self-audit reports <code class="inline">goodhart_audit_pass: false</code> (<code class="inline">lead_rungs_before_goodhart: 0</code>), and GitHub Actions CI (<code class="inline">verify-smp</code> / <code class="inline">verify-pqc-fallback</code>) validates offline CPU tests while GPU studies below ran on Colab/RTX hardware.</em>
         </p>
       </div>
 
@@ -1643,16 +1643,16 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
     <section id="trial">
       <div class="sec-head">
         <div class="sec-kicker">Open-Source Core + Early Access Appliance</div>
-        <h2>Install <code class="inline">starbody-core</code> v5.4.1 or Try Starbody Studio Locally</h2>
+        <h2>Install <code class="inline">starbody-core</code> v5.5.0 or Try Starbody Studio Locally</h2>
         <p class="sec-desc">
-          Your prompts, weights, and cartridges stay inside your infrastructure. Run <code class="inline">starbody-core v5.4.1</code> from source (MIT), or download the packaged <code class="inline">Starbody Studio</code> Early Access Starter Kit (<code class="inline">v5.3.0</code>) for <code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.3.0</code> with an offline signed 30-day <code class="inline">sb1.*</code> token.
+          Your prompts, weights, and cartridges stay inside your infrastructure. Run <code class="inline">starbody-core v5.5.0</code> from source (MIT), or use <code class="inline">Starbody Studio</code> (<code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.5.0</code>, or the packaged <code class="inline">v5.3.0</code> Starter Kit) with an offline signed 30-day <code class="inline">sb1.*</code> token.
         </p>
       </div>
 
       <div class="cards-3">
         <article class="card">
           <span class="pill-tag green">MIT Forever</span>
-          <h3><code class="inline">starbody-core</code> v5.4.1</h3>
+          <h3><code class="inline">starbody-core</code> v5.5.0</h3>
           <p>Open-source Python kernel, kernels, CLI, and vertical domain profiles.</p>
           <ul class="tier-list">
             <li>Zero-pickle <code class="inline">.starbody</code> v2.0.0, <code class="inline">int8</code> PEFT wrap/unwrap &amp; TrustStore</li>
@@ -1671,9 +1671,9 @@ cd starbody-core &amp;&amp; pip install -e ".[pqc,dev]"</pre>
         </article>
 
         <article class="card highlight">
-          <span class="pill-tag">Early Access Appliance &middot; v5.3.0 Kit</span>
+          <span class="pill-tag">Early Access Appliance &middot; v5.5.0 / v5.3.0 Kit</span>
           <h3>Starbody Studio (Free 1-Month Pass)</h3>
-          <p>Self-hosted 6-stage visual workbench + Swarm Lab via Docker (<code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.3.0</code>), pre-filled with a 30-day offline Early Access pass.</p>
+          <p>Self-hosted 6-stage visual workbench, Dual-Barrier CBF &amp; Swarm Lab via Docker (<code class="inline">ghcr.io/cesarcastrodev/starbody-studio:5.5.0</code>), or via the <code class="inline">v5.3.0</code> Starter Kit with a 30-day offline Early Access pass.</p>
           <ul class="tier-list">
             <li>Everything in MIT <code class="inline">starbody-core</code></li>
             <li>Live 3D Three.js manifold, Cliffgrid &amp; Undo Canyon UI</li>
@@ -1820,7 +1820,7 @@ docker compose up -d</pre>
     <div class="wrap footer-inner">
       <div>
         <strong>Starbody</strong> by C&eacute;sar Castro (<a href="https://x.com/neuroratio" target="_blank" rel="noopener">@neuroratio</a>) &bull;
-        <code class="inline">starbody-core</code> v5.4.1 (MIT) &bull; <code class="inline">Starbody Studio</code> Early Access
+        <code class="inline">starbody-core</code> v5.5.0 (MIT) &bull; <code class="inline">Starbody Studio</code> Early Access
       </div>
       <div>
         <a href="mailto:neuroratio@gmail.com">neuroratio@gmail.com</a> &nbsp;&bull;&nbsp;
@@ -1998,7 +1998,7 @@ docker compose up -d</pre>
           const hw = document.getElementById('f-hw').value;
 
           const summary = [
-            'STARBODY STUDIO / DESIGN PARTNER REQUEST (v5.4.1)',
+            'STARBODY STUDIO / DESIGN PARTNER REQUEST (v5.5.0)',
             `Email:    ${email}`,
             `Org:      ${org}`,
             `Workload: ${stack}`,

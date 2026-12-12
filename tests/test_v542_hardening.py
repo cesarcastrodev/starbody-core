@@ -391,6 +391,8 @@ def test_canary_nullspace_projection_reduces_canary_overlap_and_leak() -> None:
 
 
 def test_serve_security_hardening_confinement_admin_auth_sigs_and_max_tokens(tmp_path: Path) -> None:
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
     from fastapi.testclient import TestClient
     from starbody.serve import StarbodyServingRuntime, create_serving_app
 

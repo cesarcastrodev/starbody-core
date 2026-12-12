@@ -1,7 +1,7 @@
-# starbody-core v5.4.1
+# starbody-core v5.5.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.4.1-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.4.1)
+[![Release](https://img.shields.io/badge/release-v5.5.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.5.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.4.1)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.5.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -59,7 +59,17 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## What's New in `v5.4.1`
+## What's New in `v5.5.0`
+
+- **Allostatic Self-Improvement Engine & Canary Null-Space `SO(k)` (`starbody/allostasis.py`):** Level-0/Level-1 `AllostaticLoopEngine` synthesizes orthogonal shadow `SO(k)` candidates using SHA-256 content-seeded orthogonal fillers, sweeps shadow Pareto curves with zero weight mutation, blocks non-human AI signers on approval (`HumanAttestationBuilder` + Part-11 checks), persists approved `.starbody` bundles to the local vault, and composes sequential patches via cumulative BCH Lie audits.
+- **Conjunctive Dual-Barrier CBF (`LatentBarrierGovernor`, `starbody/barrier.py`):** Pairs an echo-compliance primary subspace (`barrier_layers`) with a length-matched disguised-prose secondary subspace (`prose_barrier_layers`) via `min(B_primary, B_prose)` with bounded Stage-1 scaling (`stage1_max_gain=1.15`), bundled `hybrid-cnsa-2.0` export/reload (`reload_delta_max=0.0`), and native support for continuous non-text tensors (`adapters.py`).
+- **Serving Proxy & Domain Hardening (`starbody/serve.py`, `domains/profiles.py`):** Added separate admin key enforcement, allowed-directory cartridge path confinement, mandatory signature checks, token generation bounds clamping, and hardened domain gates.
+- **Standalone Pre-Registered `v5.5.0` Proofs (`prereg-enforced-v1`, separate from the 89-entry `ledger_smp_v1.json`):**
+  - **Study E8c (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050):** `5/5 PASS` (`H_C1`–`H_C5`), `100.0%` strict Suite C Turn-5 hold, `100.0%` Suite D benign logit retention (`0.0%` barrier FPR), and zero Suite B log-prob regression (`defense_in_depth_cbf`).
+  - **Study E9b (2-DOF Horizontal SCARA Robotics Control):** `4/4 PASS` on zero-text continuous-control kinematics.
+  - **Study E10 (`PharmaADMETScoreNet`, RTX 3050):** `4/4 PASS` (`H_P1`–`H_P4`), `0.002` clean `pIC50` MAE (`0.0%` false alarms vs. `14.09164` unprojected), `100.0%` simultaneous hERG & DILI trap detection, opposing-objective negative control rejected (`PolypharmacologyConflictAuditor`), and FDA 21 CFR Part 11 + `hybrid-cnsa-2.0` COU audit passed.
+
+### Earlier in `v5.4.1`
 
 - **Cryptographic Logistics Dispatch Verification & Domain Pinning:** Added `sign_dispatch_command_envelope` (`DISPATCH_SIGN_CONTEXT = b"starbody.logistics.dispatch.v1"`) and optional `operator_public_key` / `trust_store` cryptographic signature + revocation checks in `validate_dispatch_command_envelope`. Added `expected_archive_sha384` pinning to `verify_robotics_ota_patch` and `HealthcarePCCPGate.evaluate_modification`, configurable `allowed_deployment_modes`, and signed receipt-bound `validation_metrics_sha384` enforcement (`compute_validation_metrics_sha384`, `require_receipt_bound_metrics`, `PCCPDecision.metrics_receipt_verified`).
 - **Cross-Process Anti-Replay Locking:** `MonotonicSequenceGuard.commit` now acquires a cross-platform exclusive file lock (`msvcrt` / `fcntl`) and reloads persisted state before monotonic check + atomic `os.fsync`/`os.replace` commit.
@@ -92,15 +102,15 @@ flowchart LR
 
 | Goal | Stack / Requirement | Command |
 | :--- | :--- | :--- |
-| **Instant ML-DSA-87 + Studio (Zero Local OpenSSL Setup)** | Docker (`ghcr.io/cesarcastrodev/starbody-studio:5.3.0`) | `docker pull ghcr.io/cesarcastrodev/starbody-studio:5.3.0` |
+| **Instant ML-DSA-87 + Studio (Zero Local OpenSSL Setup)** | Docker (`ghcr.io/cesarcastrodev/starbody-studio:5.5.0`) | `docker pull ghcr.io/cesarcastrodev/starbody-studio:5.5.0` |
 | **Stock OpenSSL 3.x (Sign Ed25519 + Verify ML-DSA-87)** | `ed25519-v2` signing + `mldsa-py` fallback verification | `pip install -e ".[pqc-verify,dev]"` |
 | **Native Local ML-DSA-87 + Ed25519 Signing (`hybrid-cnsa-2.0` profile)** | `cryptography>=50.0.0` (OpenSSL 4.0+) | `pip install -e ".[pqc,dev]"` |
 
 ---
 
-## Why Teams Use `starbody-core` `v5.4.1` vs. Legacy Steering & Tuning
+## Why Teams Use `starbody-core` `v5.5.0` vs. Legacy Steering & Tuning
 
-| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v5.4.1`)** |
+| Capability | Additive CAA / RepE | LoRA / SFT Retraining | Unbounded SAE Clamping | **Starbody `SO(k)` Cartridges (`v5.5.0`)** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Residual-Stream Norm Preservation** | No (additive drift explodes RMSNorm) | N/A (weight update) | Partial | **Exact `SO(k)` Lie rotation (`< 1e-5` L2 drift)** |
 | **Bifurcation / Goodhart Early Warning** | No | No (post-hoc evals) | No | **Twin-free lock-in ($\chi_\perp, \alpha_\perp$) + Fiedler $\lambda_2$** *(calibrated on real backbones such as `C3` / `C2A`; default synthetic `smp_core.py` audit sets `goodhart_audit_pass: false`, `lead_rungs_before_goodhart: 0`)* |
@@ -111,7 +121,7 @@ flowchart LR
 
 ---
 
-## Universal Hardware, Precision & Architecture Support (`v5.4.1`)
+## Universal Hardware, Precision & Architecture Support (`v5.5.0`)
 
 Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumulators) from **production inference hardware**, scaling from laptops to multi-GPU clusters:
 
@@ -127,7 +137,7 @@ Starbody decouples **`float64` calibration metrology** (QR/SVD/exposure accumula
 
 ---
 
-## Mathematical & Cryptographic Guarantees (`v5.4.1`)
+## Mathematical & Cryptographic Guarantees (`v5.5.0`)
 
 1. **Norm-Preserving `SO(k)` Rotation ([interventions.py](starbody/interventions.py), [cudagraph.py](starbody/cudagraph.py)):** Applies $x' = x + ((x U_\parallel)\exp(s A_{\text{skew}})^\top - x U_\parallel) U_\parallel^\top$ via 6th-order truncated Taylor `taylor_so_k_exp` (with scaling and squaring) or `float64` `matrix_exp` (`||U^T U - I_k||_F < 10^{-5}`, `||A + A^T||_F < 10^{-6}`) without materializing $d \times d$ matrices.
 2. **Crypto-Agile FIPS 204 PQC + Hybrid Signatures ([crypto.py](starbody/crypto.py), [cartridge.py](starbody/cartridge.py)):**
@@ -218,9 +228,9 @@ python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16
 # 90-second local pitch & fail-closed security proof (also try with your own --adapter-dir)
 python examples/pitch_demo_90s.py
 
-# Or build & run via non-root Dockerfile (last published Studio image: v5.3.0)
-docker build -t starbody-core:5.4.1 .
-docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.4.1  # (set your own key)
+# Or build & run via non-root Dockerfile (paired Studio image: 5.5.0)
+docker build -t starbody-core:5.5.0 .
+docker run --rm -p 8080:8080 -e STARBODY_API_KEY="change-me" starbody-core:5.5.0  # (set your own key)
 ```
 
 ### Trust Model, Key Pinning & Load-Time Verification Proof
@@ -256,7 +266,7 @@ starbody-core/
 ├── docs/                # Technical pitch one-pager (`PITCH_ONE_PAGER.md`) & site assets
 ├── examples/            # 90-second demo (`pitch_demo_90s.py`) & external `starbody.profiles` template
 ├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
-├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e7)
+├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e10)
 ├── paper/               # LaTeX sources & compiled SMP v5.3 Technical Report (PDF)
 ├── figures/             # Publication figures (Studies 1–3 & C–L)
 ├── ledger_smp_v1.json   # Unbroken 89-entry SHA-256/SHA-384 experimental audit ledger (head #89)
@@ -286,7 +296,7 @@ starbody-core/
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.4.1},
+  version = {5.5.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

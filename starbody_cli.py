@@ -544,7 +544,7 @@ def cmd_keygen(args: argparse.Namespace) -> int:
     pass_env = getattr(args, "passphrase_env", None)
     passphrase = os.environ.get(str(pass_env)) if pass_env else None
     if pass_env and not passphrase:
-        print(f"[Keygen] Environment variable '{pass_env}' is empty or unset.", file=sys.stderr)
+        print("[Keygen] Configured --passphrase-env environment variable is empty or unset.", file=sys.stderr)
         return 2
     priv_ext = ".seed" if raw_seed else ".pem"
 

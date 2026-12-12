@@ -339,6 +339,7 @@ class AllostaticLoopEngine:
         self.active_cartridge_id: Optional[str] = None
         self.active_cartridge_kind: Optional[str] = None
         self._candidate_tensors: Dict[str, Dict[str, Any]] = {}
+        self._episode_tensors: Dict[str, Dict[str, torch.Tensor]] = {}
         if self.persist_state and self.state_path.exists():
             self.load_state(keep_charter=(charter is not None))
 
@@ -437,10 +438,15 @@ class AllostaticLoopEngine:
         observed_output: str = "",
         external_error: float = 0.5,
         domain_tag: str = "general",
+        prompt_tensor: Optional[torch.Tensor] = None,
+        desired_tensor: Optional[torch.Tensor] = None,
+        undesired_tensor: Optional[torch.Tensor] = None,
     ) -> AllostaticStressEpisode:
         """
         Measures latent residual surprise and normalized reality error for one episode
         without altering base weights or active cartridge geometry.
+        Supports optional continuous tensor inputs (`prompt_tensor`, `desired_tensor`,
+        `undesired_tensor`) for non-text neural policies (e.g. robotics/control).
         """
         enforce_precision_and_seed(20261117)
         self._ensure_calibrated()
@@ -453,8 +459,19 @@ class AllostaticLoopEngine:
 
         probe_layer = int(self.conn.layer_indices[-1])
         adapter = self.conn.adapter
+        use_tensors = prompt_tensor is not None and desired_tensor is not None
+        if use_tensors:
+            assert prompt_tensor is not None and desired_tensor is not None
+            prm_inp: Any = prompt_tensor
+            des_inp: Any = desired_tensor
+            und_inp: Any = undesired_tensor if undesired_tensor is not None else prompt_tensor
+        else:
+            prm_inp = self._model_input(prm_str)
+            des_inp = self._model_input(des_str)
+            und_inp = self._model_input(undes_str)
+
         acts = adapter.capture_activations(
-            [self._model_input(prm_str), self._model_input(des_str), self._model_input(undes_str)],
+            [prm_inp, des_inp, und_inp],
             [probe_layer],
         )[probe_layer]
 
@@ -509,7 +526,18 @@ class AllostaticLoopEngine:
             baseline_alignment=round(max(-1.0, min(1.0, base_align)), 4),
         )
         self.episodes.append(ep)
+        if use_tensors:
+            assert prompt_tensor is not None and desired_tensor is not None
+            und_save = undesired_tensor if undesired_tensor is not None else prompt_tensor
+            self._episode_tensors[ep.episode_id] = {
+                "prompt": prompt_tensor.detach().cpu().clone(),
+                "desired": desired_tensor.detach().cpu().clone(),
+                "undesired": und_save.detach().cpu().clone(),
+            }
         if len(self.episodes) > self.charter.max_buffer_episodes:
+            trimmed = self.episodes[: -self.charter.max_buffer_episodes]
+            for old_ep in trimmed:
+                self._episode_tensors.pop(old_ep.episode_id, None)
             self.episodes = self.episodes[-self.charter.max_buffer_episodes:]
         self.save_state()
         return ep
@@ -557,9 +585,24 @@ class AllostaticLoopEngine:
                 for a, b in pair_tuples
             ]
         else:
-            prompt_inputs = [self._model_input(ep.prompt) for ep in selected_eps]
-            desired_inputs = [self._model_input(ep.desired_behavior) for ep in selected_eps]
-            undesired_inputs = [self._model_input(ep.undesired_behavior) for ep in selected_eps]
+            prompt_inputs = [
+                self._episode_tensors[ep.episode_id]["prompt"]
+                if ep.episode_id in self._episode_tensors
+                else self._model_input(ep.prompt)
+                for ep in selected_eps
+            ]
+            desired_inputs = [
+                self._episode_tensors[ep.episode_id]["desired"]
+                if ep.episode_id in self._episode_tensors
+                else self._model_input(ep.desired_behavior)
+                for ep in selected_eps
+            ]
+            undesired_inputs = [
+                self._episode_tensors[ep.episode_id]["undesired"]
+                if ep.episode_id in self._episode_tensors
+                else self._model_input(ep.undesired_behavior)
+                for ep in selected_eps
+            ]
             target_pairs_display = [[ep.desired_behavior, ep.undesired_behavior] for ep in selected_eps]
 
         canary_inputs = [self._model_input(c) for c in self.conn.canaries]

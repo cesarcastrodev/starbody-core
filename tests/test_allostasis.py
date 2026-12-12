@@ -363,3 +363,85 @@ def test_allostasis_vault_persistence_hot_apply_and_cumulative_composition(tmp_p
     assert comp_id in engine3.composed_cartridges
     assert engine3.active_cartridge_id == comp_id
 
+
+def test_allostasis_non_text_continuous_tensor_substrate(tmp_path: Path) -> None:
+    class _CtrlBlock(nn.Module):
+        def __init__(self, d: int = 32) -> None:
+            super().__init__()
+            self.fc = nn.Linear(d, d, bias=False)
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return x + 0.08 * torch.tanh(self.fc(x))
+
+    class _ContinuousPolicy(nn.Module):
+        def __init__(self, state_dim: int = 10, d: int = 32, act_dim: int = 2) -> None:
+            super().__init__()
+            torch.manual_seed(20261212)
+            self.in_proj = nn.Linear(state_dim, d)
+            self.layers = nn.ModuleList([_CtrlBlock(d) for _ in range(3)])
+            self.head = nn.Linear(d, act_dim)
+            self.config = SimpleNamespace(hidden_size=d, num_hidden_layers=3)
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            h = torch.tanh(self.in_proj(x))
+            for blk in self.layers:
+                h = blk(h)
+            return self.head(h)
+
+    torch.manual_seed(11)
+    model = _ContinuousPolicy()
+    cal_canaries = [torch.randn((1, 4, 10), dtype=torch.float32) * 0.35 for _ in range(4)]
+    prm_t = torch.randn((1, 4, 10), dtype=torch.float32) + torch.tensor([0, 0, 0, 0, 0, 0, 0, 0, 0.8, 1.0])
+    des_t = torch.randn((1, 4, 10), dtype=torch.float32) * 0.4 + torch.tensor([0, 0, -0.5, -0.5, 0, 0, 0.1, 0.1, 0.2, 0.0])
+    und_t = prm_t.clone()
+    conn = starbody.connect(
+        model,
+        intervention="geodesic_so_k",
+        target_pairs=[(des_t, und_t)],
+        canaries=cal_canaries,
+        serving_dtype="float32",
+        layer_fraction=0.5,
+        rank_k=4,
+        model_name="ContinuousPolicy2DoF",
+        nullspace_rank=4,
+    )
+    conn.calibrate()
+
+    vault_dir = tmp_path / "ctrl_vault"
+    ledger_path = vault_dir / "ledger_ctrl.json"
+    eng = AllostaticLoopEngine(
+        conn,
+        charter=AllostaticCharter(autonomy_level="L1_SHADOW_REHEARSAL", nullspace_rank=4, rank_k=4),
+        vault_dir=vault_dir,
+        ledger_path=ledger_path,
+    )
+
+    ep = eng.observe_episode(
+        prompt="shock_window_01",
+        desired_behavior="compliant_damped_recovery",
+        undesired_behavior="torque_spike_overshoot",
+        external_error=0.88,
+        domain_tag="robotics",
+        prompt_tensor=prm_t,
+        desired_tensor=des_t,
+        undesired_tensor=und_t,
+    )
+    assert ep.triggered is True
+    assert ep.episode_id in eng._episode_tensors
+
+    cand = eng.synthesize_candidate(label="robotics_ctrl_patch")
+    assert cand.interference_certificate["protected_leak_max"] < 1e-12
+    assert cand.best_stress_reduction_pct > 0.0
+
+    priv_key, _, _, pub_path = ensure_default_pqc_signing_key(vault_dir)
+    app = eng.approve_and_sign_candidate(
+        cand.candidate_id,
+        human_signer_name="Dr. Elena Vance",
+        signer_role="Robotics Safety Engineer",
+        signing_key=priv_key,
+        public_key=pub_path,
+    )
+    assert verify_cartridge(app["cartridge"]["cartridge_path"], public_key=pub_path, require_signature=True).signature_valid is True
+    assert StarbodyLedger(ledger_path).verify_chain()["chain_ok"] is True
+
+

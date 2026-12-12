@@ -54,6 +54,11 @@ from starbody.interventions import AttachedController, GeodesicSOKKnob
 logger = logging.getLogger("starbody.serve")
 
 
+def _sanitize_log_value(val: Any, max_len: int = 128) -> str:
+    cleaned = str(val or "").replace("\r", " ").replace("\n", " ")
+    return "".join(ch if (32 <= ord(ch) < 127) else "_" for ch in cleaned)[:max_len]
+
+
 def _peak_vram_mb(dev: Optional[torch.device] = None) -> float:
     if torch.cuda.is_available() and torch.cuda.is_initialized() and (dev is None or dev.type == "cuda"):
         return round(float(torch.cuda.max_memory_allocated(dev if dev is not None else 0) / (1024 ** 2)), 2)
@@ -806,7 +811,8 @@ def create_serving_app(
     effective_api_key = api_key if api_key is not None else (runtime.api_key or os.environ.get("STARBODY_API_KEY") or None)
     effective_admin_key = admin_api_key if admin_api_key is not None else (os.environ.get("STARBODY_ADMIN_API_KEY") or None)
     raw_cart_dir = allowed_cartridge_dir if allowed_cartridge_dir is not None else (os.environ.get("STARBODY_CARTRIDGE_DIR") or None)
-    confined_root = Path(raw_cart_dir).resolve() if raw_cart_dir else None
+    raw_base = os.path.normpath(os.path.abspath(str(raw_cart_dir))) if raw_cart_dir else None
+    real_base = os.path.realpath(raw_base) if raw_base else None
     env_req_sig = str(os.environ.get("STARBODY_REQUIRE_SIGNATURES", "0")).strip().lower() in ("1", "true", "yes", "on")
     force_signatures = bool(require_signatures or env_req_sig)
 
@@ -837,11 +843,22 @@ def create_serving_app(
         p_raw = Path(s)
         if ".." in p_raw.parts:
             raise HTTPException(status_code=400, detail=f"Path traversal ('..') is forbidden in '{field_name}'.")
-        if confined_root is not None:
-            resolved = p_raw.resolve()
-            if not resolved.is_relative_to(confined_root):
-                raise HTTPException(status_code=400, detail=f"Path '{field_name}' must resolve inside configured cartridge directory.")
-            return str(resolved)
+        if raw_base is not None and real_base is not None:
+            norm_candidate = os.path.normpath(os.path.join(raw_base, s))
+            in_raw = norm_candidate == raw_base or norm_candidate.startswith(raw_base + os.sep)
+            in_real = norm_candidate == real_base or norm_candidate.startswith(real_base + os.sep)
+            if not (in_raw or in_real):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Path '{field_name}' must resolve inside configured cartridge directory.",
+                )
+            real_candidate = os.path.realpath(norm_candidate)
+            if real_candidate != real_base and not real_candidate.startswith(real_base + os.sep):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Path '{field_name}' must resolve inside configured cartridge directory.",
+                )
+            return real_candidate
         return s
 
     def _validate_optional_key_path(raw_val: Any, *, field_name: str) -> Any:
@@ -949,7 +966,7 @@ def create_serving_app(
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            logger.exception("Unhandled error loading cartridge '%s'", name)
+            logger.exception("Unhandled error loading cartridge '%s'", _sanitize_log_value(name))
             raise HTTPException(status_code=500, detail="Internal error while loading cartridge.") from exc
         return JSONResponse({
             "status": "loaded",
@@ -989,7 +1006,7 @@ def create_serving_app(
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
-            logger.exception("Unhandled error swapping cartridge '%s'", name)
+            logger.exception("Unhandled error swapping cartridge '%s'", _sanitize_log_value(name))
             raise HTTPException(status_code=500, detail="Internal error while swapping cartridge.") from exc
         return JSONResponse(res)
 

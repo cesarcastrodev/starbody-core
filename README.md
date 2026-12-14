@@ -30,6 +30,8 @@ flowchart TB
 
 *Boundary Notice: `starbody-core` and its built-in domain profiles provide research-grade cryptographic integrity, subspace drift telemetry, and deterministic envelope gates. They do NOT constitute certified hardware safety PLCs (ISO 10218/SIL-3/PLe), FDA SaMD clearance, legally binding PKI 21 CFR Part 11 signatures, or DO-178C flight software qualification.*
 
+> **Reference Implementation & Support Policy:** `starbody-core` is published as an **as-is open reference specification and implementation** under the [MIT License](LICENSE). **No live developer support, 1-on-1 debugging, or GitHub issue triage is provided.** Engineers and institutions are expected to fork, audit, and adapt the codebase independently. For self-serve onboarding, use [docs/](docs/), [paper/](paper/), [examples/pitch_demo_90s.py](examples/pitch_demo_90s.py), [llms.txt](llms.txt) (structured for AI-assisted code exploration and Q&A), [SUPPORT.md](SUPPORT.md), and occasional high-level video briefings.
+
 ---
 
 ## Transversal Extension Model (`starbody.profiles` Entry Points)
@@ -282,6 +284,17 @@ starbody-core/
 - [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf) — **Paracelsus for Machines (`SMP v5.3`):** Full technical report covering Studies I–L (Colab Pro A100, Plato's Keys, Cotangent `J-Space` transfer, scaling interactomes, and P5 proprioception).
 - [paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md](paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md) — **SMP v3.7 Scale & Operator Benchmark:** Pre-registered `0.5B`–`14.7B` Transformer and `2.8B`–`7.3B` Mamba SSM operator evaluations.
 - [paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md](paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md) — **Cotangent Metrology for Living and Synthetic Computation:** Interdisciplinary position paper bridging `SMP v5.3` silicon benchmarks with Dodig-Crnkovic's ICON, Levin's multiscale bioelectric agency, and Milinkovic & Aru's biological computationalism as a prospective cross-substrate research program.
+
+---
+
+## Governance, Licensing & IP Boundary
+
+`starbody-core` operates as a self-contained open architectural standard with an explicit separation between open reference software, commercial tooling, and physical-layer IP:
+
+- **Open Reference Core (`starbody-core`, MIT):** Core `SO(k)` interventions, drift and barrier metrology, the `.starbody` v2.0.0 cryptographic container specification (`ML-DSA-87`/`65`, `Ed25519`, `SHA-384`), hash-chained ledger verification, and the `starbody.profiles` entry-point interface. See [LICENSE](LICENSE), [SUPPORT.md](SUPPORT.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Proprietary / Commercial Layer (Separate License):** Visual forensics interfaces (`starbody-studio`), turnkey regulated enterprise / GxP / KMS / HSM compliance connectors, and managed vertical deployments are governed under separate commercial licenses outside this MIT grant.
+- **Hardware & Bioelectric IP (Separate Patents/Filings):** Physical transduction architectures and non-software wetware/hardware systems remain strictly outside this MIT license grant and are governed by separate patents and IP filings.
+- **Engagement Model:** Author engagement is limited to strategic research partnerships, IP licensing, or technical co-builder/operator collaborations — not solo software maintenance or custom support tickets. Direct institutional or licensing inquiries to `neuroratio@gmail.com` or [@neuroratio](https://x.com/neuroratio).
 
 ---
 

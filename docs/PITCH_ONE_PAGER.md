@@ -90,3 +90,11 @@ Observed output:
 
 - **Exact Scope Boundaries:** `hybrid-cnsa-2.0` names the `ML-DSA-87` + `Ed25519` algorithm pair in software (not NIAP/CMVP validation or formal CNSA 2.0 compliance). Software domain profiles do **not** substitute for certified hardware safety PLCs, FDA 510(k)/PMA/De Novo clearance, PKI-bound legally valid Part-11 signatures, or DO-178C flight software qualification.
 - **Looking For:** Engineering design partners and R&D grant/pilot collaborators across **(1) Aerospace/Robotics OTA adapter updates & PEFT CI/CD signing**, **(2) Multi-Agent agentic tool-use security**, and **(3) Pre-clinical / research Healthcare & Pharmacology teams** co-designing the HSM/OIDC and validation bridge toward regulated PCCP and Part-11 deployments.
+
+---
+
+## Engagement & IP Model
+
+- **Open Reference Standard (MIT):** `starbody-core` is published as an as-is open specification and implementation with self-serve onboarding ([SUPPORT.md](../SUPPORT.md), [llms.txt](../llms.txt)) and no live developer support or issue triage.
+- **Commercial & Hardware IP Split:** Visual forensics (`starbody-studio`), turnkey regulated GxP/KMS/HSM compliance connectors, and physical hardware/bioelectric transduction IP remain under separate commercial licenses and patent filings outside the MIT grant.
+- **Author Engagement:** Limited to strategic research partnerships, IP licensing, and technical co-builder/operator collaborations (`neuroratio@gmail.com` / [@neuroratio](https://x.com/neuroratio)) — not solo software maintenance or custom support tickets.

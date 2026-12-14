@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Private Vulnerability Reporting (Security Advisory)
-    url: https://github.com/cesarcastrodev/starbody-core/security/advisories/new
-    about: Privately report cryptographic, PQC, signature, or sandbox/serving security issues.
-  - name: GitHub Discussions (Q&A, Verticals, Research)
-    url: https://github.com/cesarcastrodev/starbody-core/discussions
-    about: Ask questions, propose starbody.profiles integrations, or discuss experimental methodology.
+  - name: Automated Self-Serve Onboarding & Documentation
+    url: https://github.com/cesarcastrodev/starbody-core/blob/main/SUPPORT.md
+    about: starbody-core is an as-is MIT Reference Standard with no live issue triage. Use SUPPORT.md, llms.txt, or https://cesarcastrodev.github.io/starbody-core/ for self-serve onboarding.
+  - name: Cryptographic & Security Disclosures
+    url: https://github.com/cesarcastrodev/starbody-core/blob/main/SECURITY.md
+    about: Review SECURITY.md and report cryptographic, PQC, signature, or runtime security issues privately via GitHub Security Advisories (never in public issues).
+  - name: Institutional Partnerships & IP Licensing
+    url: https://github.com/cesarcastrodev/starbody-core#governance-licensing--ip-boundary
+    about: Strategic research partnerships, commercial layer licensing (starbody-studio / GxP / HSM), hardware/bioelectric IP, and technical co-builder collaborations.

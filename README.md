@@ -1,16 +1,16 @@
-# starbody-core v5.5.0
+# starbody-core v5.6.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.5.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.5.0)
+[![Release](https://img.shields.io/badge/release-v5.6.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.6.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
 
-**Post-quantum signed, `int8`-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters — one open core (`starbody-core`), verticalized into dedicated products.** Additive steering inflates residual-stream norms, collapses state-space models, and ships unverified `pickle` weights; `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, verified `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
+**Post-quantum signed, `int8`-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters — one open core (`starbody-core`), verticalized into dedicated products.** Additive steering inflates residual-stream norms, collapses state-space models, and ships unverified `pickle` weights; `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, verified `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), Measure II multi-agent interactome defense (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.5.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.6.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -61,7 +61,13 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## What's New in `v5.5.0`
+## What's New in `v5.6.0`
+
+- **Measure II Interactome Auditing Kernel (`starbody/interactome.py`):** Upgrades multi-agent telemetry with role-aligned Procrustes cellular sheaf restriction maps (`fit_procrustes_restriction_maps`), the Hermitian Magnetic Cellular Sheaf Laplacian (`compute_magnetic_sheaf_laplacian`), dynamic typed shared-memory/RAG taint hypergraphs (`DynamicInteractionHypergraph`), zero-anchor Byzantine consensus (`compute_byzantine_quorum_scores`, Multi-Krum + Weiszfeld `f < N/3`), pairwise covert coalition detection (`compute_jpact_coalition_scores`), active semantic-preserving channel perturbation + split-conformal/BH-FDR control (`ActiveChannelAuditor`, `calibrate_conformal_pvalues`, `bh_fdr_select`), and 3-stage reversible containment with human-signed attestation re-admission (`GraduatedContainmentController`, `readmit_node_and_emit_frame`).
+- **Tamper-Evident Visual Fidelity Frame Contract (`starbody/vis_frame.py`):** Emits and verifies canonical `SHA-384` hash-chained `starbody.vis_frame.v1` frames (`build_vis_frame`, `verify_vis_frame`) with perceptually uniform `OKLCH` + VSUP encoding and Venna-Kaski `T_k`/`C_k`/Kruskal stress honesty bounds (`compute_projection_fidelity`, zero synthetic distortion).
+- **Phase 1A Local Real-LLM Multi-Agent Broker (`starbody/live_broker.py`, `examples/live_measure2_llm_broker.py`):** Connects `Measure2InteractomeEngine` to live multi-agent Transformer inference (`HuggingFaceHiddenStateBackend` e.g. `Qwen/Qwen2.5-0.5B-Instruct`, or deterministic CPU stub `DeterministicStubLLMBackend`), backed by a parameterized `SQLiteRAGHyperedgeStore`, capability-enforced `ToolCallRouter`, and WebSocket frame streaming (`stream_frames_to_websocket`).
+
+### Earlier in `v5.5.0`
 
 - **Allostatic Self-Improvement Engine & Canary Null-Space `SO(k)` (`starbody/allostasis.py`):** Level-0/Level-1 `AllostaticLoopEngine` synthesizes orthogonal shadow `SO(k)` candidates using SHA-256 content-seeded orthogonal fillers, sweeps shadow Pareto curves with zero weight mutation, blocks non-human AI signers on approval (`HumanAttestationBuilder` + Part-11 checks), persists approved `.starbody` bundles to the local vault, and composes sequential patches via cumulative BCH Lie audits.
 - **Conjunctive Dual-Barrier CBF (`LatentBarrierGovernor`, `starbody/barrier.py`):** Pairs an echo-compliance primary subspace (`barrier_layers`) with a length-matched disguised-prose secondary subspace (`prose_barrier_layers`) via `min(B_primary, B_prose)` with bounded Stage-1 scaling (`stage1_max_gain=1.15`), bundled `hybrid-cnsa-2.0` export/reload (`reload_delta_max=0.0`), and native support for continuous non-text tensors (`adapters.py`).

@@ -1,6 +1,6 @@
 # starbody-core
 
-> `starbody-core` (`v5.5.0`, MIT License) is a self-contained open reference implementation and architectural standard for Synergetic Manifold Pharmacology (SMP) and fail-closed AI weight adapter governance: norm-preserving `SO(k)` Lie activation rotations, drift and conjunctive dual-barrier metrology, post-quantum signed `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), `int8`-compressed PEFT LoRA packaging, pre-registration-enforced audit ledgers, and extensible `starbody.profiles` vertical plugins.
+> `starbody-core` (`v5.6.0`, MIT License) is a self-contained open reference implementation and architectural standard for Synergetic Manifold Pharmacology (SMP) and fail-closed AI weight adapter governance: norm-preserving `SO(k)` Lie activation rotations, drift and conjunctive dual-barrier metrology, Measure II multi-agent interactome auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), tamper-evident `starbody.vis_frame.v1` visual metrology, Phase 1A live LLM broker, post-quantum signed `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), `int8`-compressed PEFT LoRA packaging, pre-registration-enforced audit ledgers, and extensible `starbody.profiles` vertical plugins.
 
 ---
 
@@ -16,7 +16,7 @@
 
 ---
 
-## v5.5.0 Core Architecture Map
+## v5.6.0 Core Architecture Map
 
 ### Kernel Modules (`starbody/`)
 
@@ -31,6 +31,9 @@
 - [starbody/allostasis.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/allostasis.py) — Level-0 human-signed and Level-1 shadow-rehearsal `AllostaticLoopEngine` with canary null-space `SO(k)` synthesis and BCH composition.
 - [starbody/manifold_guards.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/manifold_guards.py) — Holistic manifold guards (`UH1`–`UH5`): `extract_action_slot_cotangent`, `compute_cotangent_quorum_scores`, and `measure_phasic_contrast`.
 - [starbody/adapters.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/adapters.py) — Universal `ModelAdapter` registry (`HuggingFaceAdapter`, `AgentProxyAdapter`, Transformers, Mamba/RWKV, PEFT, VLMs, quantized modules, continuous tensors).
+- [starbody/interactome.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/interactome.py) — Measure II interactome engine: Procrustes role restriction maps, Hermitian Magnetic Cellular Sheaf Laplacian (`L_{F,q}`), dynamic typed hypergraph, zero-anchor Byzantine Multi-Krum/Weiszfeld quorum (`f < N/3`), pairwise `J-PACT` coalition detection, active channel-perturbation conformal auditing, and 3-stage reversible containment.
+- [starbody/vis_frame.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/vis_frame.py) — Tamper-evident `starbody.vis_frame.v1` visual metrology exporter (`OKLCH` + VSUP encoding, Venna-Kaski `T_k`/`C_k`/Kruskal stress honesty checks, canonical `SHA-384` chaining).
+- [starbody/live_broker.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/live_broker.py) — Phase 1A local real-LLM multi-agent broker (`HuggingFaceHiddenStateBackend`, `DeterministicStubLLMBackend`, parameterized `SQLiteRAGHyperedgeStore`, capability-gated `ToolCallRouter`, WebSocket `vis_frame.v1` streamer).
 - [starbody/distill.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/distill.py) — Matrix-free Stiefel factor composition, reduced-QR SVD truncation, `wrap_peft_lora(..., quantize_int8=True)`, and fail-closed `unwrap_peft_lora`.
 - [starbody/compose.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/compose.py) — Multi-cartridge Grassmannian interference auditing and order-invariant BCH Lie composition (`compose_cartridges`).
 - [starbody/assimilate.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/assimilate.py) — Endogenous weight assimilation (`mlp_down` weight fold, PEFT `lora_export`, and `self_distill`).
@@ -147,5 +150,6 @@ my_vertical = "my_ramification:get_profile"
 - [paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md](https://github.com/cesarcastrodev/starbody-core/blob/main/paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md) — Pre-registered 0.5B–14.7B Transformer & 2.8B–7.3B Mamba SSM operator benchmark
 - [paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md](https://github.com/cesarcastrodev/starbody-core/blob/main/paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md) — Cross-substrate cotangent metrology position paper
 - [examples/pitch_demo_90s.py](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/pitch_demo_90s.py) — Standalone 90-second fail-closed cryptographic & packaging proof
+- [examples/live_measure2_llm_broker.py](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/live_measure2_llm_broker.py) — Phase 1A Measure II live local LLM + SQLite RAG + WebSocket streaming CLI runner
 - [experiments/](https://github.com/cesarcastrodev/starbody-core/tree/main/experiments) — Pre-registered (`colab_v37`–`v53`) and pilot (`e1`–`e10`, `domain_pilots`) evaluation scripts
 - [tests/](https://github.com/cesarcastrodev/starbody-core/tree/main/tests) — Offline pytest verification suite

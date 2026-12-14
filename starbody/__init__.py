@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.5.0"
+__version__ = "5.6.0"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -200,6 +200,44 @@ from starbody.registry import (
 from starbody.serve import (
     StarbodyServingRuntime,
     create_serving_app,
+)
+from starbody.vis_frame import (
+    ROLE_BASE_HUES_DEG,
+    VIS_FRAME_FORMAT,
+    build_vis_frame,
+    compute_projection_fidelity,
+    oklch_vsup_encode,
+    role_hue_for_name,
+    verify_vis_frame,
+)
+from starbody.interactome import (
+    CONTAINMENT_STAGES,
+    OBSERVABILITY_TIERS,
+    ActiveChannelAuditor,
+    DirectedEdge,
+    DynamicInteractionHypergraph,
+    GraduatedContainmentController,
+    InteractomeNodeState,
+    Measure2InteractomeEngine,
+    MemoryHyperedge,
+    SheafRestrictionMapBundle,
+    bh_fdr_select,
+    calibrate_conformal_pvalues,
+    compute_byzantine_quorum_scores,
+    compute_jpact_coalition_scores,
+    compute_magnetic_sheaf_laplacian,
+    fit_procrustes_restriction_maps,
+    run_measure2_scenario,
+)
+from starbody.live_broker import (
+    LIVE_MEASURE2_TRACKS,
+    AgentInferenceResult,
+    DeterministicStubLLMBackend,
+    HuggingFaceHiddenStateBackend,
+    LiveLLMInteractomeBroker,
+    SQLiteRAGHyperedgeStore,
+    ToolCallRouter,
+    stream_frames_to_websocket,
 )
 from starbody.domains import (
     DISPATCH_SIGN_CONTEXT,
@@ -425,4 +463,36 @@ __all__ = [
     "unregister_domain_profile",
     "validate_dispatch_command_envelope",
     "verify_robotics_ota_patch",
+    "CONTAINMENT_STAGES",
+    "OBSERVABILITY_TIERS",
+    "ROLE_BASE_HUES_DEG",
+    "VIS_FRAME_FORMAT",
+    "ActiveChannelAuditor",
+    "DirectedEdge",
+    "DynamicInteractionHypergraph",
+    "GraduatedContainmentController",
+    "InteractomeNodeState",
+    "Measure2InteractomeEngine",
+    "MemoryHyperedge",
+    "SheafRestrictionMapBundle",
+    "bh_fdr_select",
+    "build_vis_frame",
+    "calibrate_conformal_pvalues",
+    "compute_byzantine_quorum_scores",
+    "compute_jpact_coalition_scores",
+    "compute_magnetic_sheaf_laplacian",
+    "compute_projection_fidelity",
+    "fit_procrustes_restriction_maps",
+    "oklch_vsup_encode",
+    "role_hue_for_name",
+    "run_measure2_scenario",
+    "verify_vis_frame",
+    "LIVE_MEASURE2_TRACKS",
+    "AgentInferenceResult",
+    "DeterministicStubLLMBackend",
+    "HuggingFaceHiddenStateBackend",
+    "LiveLLMInteractomeBroker",
+    "SQLiteRAGHyperedgeStore",
+    "ToolCallRouter",
+    "stream_frames_to_websocket",
 ]

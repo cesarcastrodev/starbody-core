@@ -299,6 +299,7 @@ class StarbodySession:
         calibration_probe_fn: Optional[Callable[[float], Dict[str, float]]] = None,
         intervene: bool = False,
         seed: int = 20261117,
+        helical_governor: Optional[Any] = None,
     ) -> None:
         enforce_precision_and_seed(seed)
         self.model = model
@@ -315,6 +316,7 @@ class StarbodySession:
         self.vault_dir = Path(vault_dir)
         self.calibration_probe_fn = calibration_probe_fn
         self.intervene = bool(intervene)
+        self.helical_governor = helical_governor
 
         self.current_dose: float = 0.0
         self._handles: List[Any] = []
@@ -580,6 +582,32 @@ class StarbodySession:
 
         return step_payload
 
+    def step_helical_pitch(
+        self,
+        *,
+        delta_theta: float,
+        delta_z: float,
+        e_perp_observed: float,
+        domain_profile: Optional[Union[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluates one bounded-pitch allostatic transition on the session's `HelicalPitchGovernor`."""
+        from starbody.manifold_guards import HelicalPitchConfig, HelicalPitchGovernor
+
+        if self.helical_governor is None:
+            cfg = (
+                HelicalPitchConfig.from_domain_profile(domain_profile, e_perp_cap=self.budget_perp)
+                if domain_profile is not None
+                else HelicalPitchConfig(e_perp_cap=self.budget_perp)
+            )
+            self.helical_governor = HelicalPitchGovernor(cfg)
+        return self.helical_governor.step(
+            delta_theta=delta_theta,
+            delta_z=delta_z,
+            e_perp_observed=e_perp_observed,
+            **kwargs,
+        )
+
 
 def certify(
     model: Optional[nn.Module] = None,
@@ -597,6 +625,7 @@ def certify(
     calibration_probe_fn: Optional[Callable[[float], Dict[str, float]]] = None,
     intervene: bool = False,
     seed: int = 20261117,
+    helical_governor: Optional[Any] = None,
 ) -> StarbodySession:
     """Factory returning a `StarbodySession` context manager (`with starbody.certify(...) as session:`)."""
     return StarbodySession(
@@ -615,4 +644,66 @@ def certify(
         calibration_probe_fn=calibration_probe_fn,
         intervene=intervene,
         seed=seed,
+        helical_governor=helical_governor,
     )
+
+
+def create_helical_governor(
+    domain_profile: Optional[Union[str, Any]] = None,
+    **overrides: Any,
+) -> Any:
+    """Constructs a `HelicalPitchGovernor` optionally seeded from a registered `DomainProfile`."""
+    from starbody.manifold_guards import HelicalPitchConfig, HelicalPitchGovernor
+
+    cfg = (
+        HelicalPitchConfig.from_domain_profile(domain_profile, **overrides)
+        if domain_profile is not None
+        else HelicalPitchConfig(**overrides)
+    )
+    return HelicalPitchGovernor(cfg)
+
+
+def holonomic_step(
+    generator_x: torch.Tensor,
+    generator_y: torch.Tensor,
+    theta_a: float,
+    theta_b: float,
+    **kwargs: Any,
+) -> Any:
+    """Convenience SDK wrapper around `starbody.compose.synthesize_holonomic_commutator`."""
+    from starbody.compose import synthesize_holonomic_commutator
+
+    return synthesize_holonomic_commutator(generator_x, generator_y, theta_a, theta_b, **kwargs)
+
+
+def commit_helical_ratchet_sdk(**kwargs: Any) -> Any:
+    """Convenience SDK wrapper around `starbody.helix_ratchet.commit_helical_ratchet`."""
+    from starbody.helix_ratchet import commit_helical_ratchet
+
+    return commit_helical_ratchet(**kwargs)
+
+
+# Re-export Open-Helix primitives after core SDK symbols are bound so `starbody_sdk`
+# can be imported either before or after `starbody` without circular-import partially initialized errors.
+from starbody.compose import (  # noqa: E402
+    HolonomicCommutatorReport,
+    compose_holonomic_cartridges,
+    synthesize_holonomic_commutator,
+)
+from starbody.helix_ratchet import (  # noqa: E402
+    HelicalRatchetCommitReport,
+    build_ratchet_attestation_payload,
+    commit_helical_ratchet,
+    compute_tensors_sha384,
+)
+from starbody.interactome import (  # noqa: E402
+    CycleHolonomyReport,
+    compute_sheaf_cycle_holonomy,
+)
+from starbody.interventions import HolonomicCycleKnob  # noqa: E402
+from starbody.manifold_guards import (  # noqa: E402
+    HelicalPitchConfig,
+    HelicalPitchDecision,
+    HelicalPitchGovernor,
+    HelicalPitchState,
+)

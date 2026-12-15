@@ -21,6 +21,16 @@ from starbody.crypto import StarbodyIntegrityError, compute_digests, strict_json
 
 VIS_FRAME_FORMAT = "starbody.vis_frame.v1"
 
+VALID_HELICAL_REGIMES = frozenset({
+    "CLOSED_LOOP",
+    "OPEN_HELIX",
+    "UNRAVELED",
+    "ACYCLIC",
+    "ECHO_CHAMBER",
+    "HEALTHY_HELIX",
+    "ADVERSARIAL_DRIFT",
+})
+
 ROLE_BASE_HUES_DEG: Dict[str, float] = {
     "planner": 232.0,
     "coordinator": 218.0,
@@ -202,6 +212,42 @@ def _round_vec3(vec: Sequence[float]) -> List[float]:
     return out
 
 
+def _normalize_helical_value(val: Any, path: str, depth: int = 0) -> Any:
+    if depth > 4:
+        raise StarbodyIntegrityError(f"Helical telemetry nesting too deep at {path}.")
+    if val is None or isinstance(val, bool):
+        return val
+    if isinstance(val, int):
+        return int(val)
+    if isinstance(val, float):
+        if not math.isfinite(val):
+            raise StarbodyIntegrityError(f"Non-finite float in helical_telemetry.{path}: {val!r}.")
+        return round(val, 6)
+    if isinstance(val, str):
+        return val
+    if isinstance(val, Mapping):
+        return {str(k): _normalize_helical_value(v, f"{path}.{k}", depth + 1) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_normalize_helical_value(v, f"{path}[{i}]", depth + 1) for i, v in enumerate(val)]
+    raise StarbodyIntegrityError(f"Unsupported type in helical_telemetry.{path}: {type(val).__name__}.")
+
+
+def _validate_and_normalize_helical_telemetry(raw: Any) -> Dict[str, Any]:
+    if not isinstance(raw, Mapping):
+        raise StarbodyIntegrityError("helical_telemetry must be a JSON object.")
+    norm = _normalize_helical_value(dict(raw), "helical_telemetry")
+    if "regime" in norm and norm["regime"] is not None:
+        reg = str(norm["regime"])
+        if reg not in VALID_HELICAL_REGIMES:
+            raise StarbodyIntegrityError(
+                f"Invalid helical_telemetry.regime {reg!r}; allowed={sorted(VALID_HELICAL_REGIMES)}."
+            )
+    if "pitch" in norm and norm["pitch"] is not None:
+        if isinstance(norm["pitch"], bool) or not isinstance(norm["pitch"], (int, float)):
+            raise StarbodyIntegrityError("helical_telemetry.pitch must be a finite number.")
+    return norm
+
+
 def build_vis_frame(
     *,
     turn_index: int,
@@ -212,6 +258,7 @@ def build_vis_frame(
     jpact_filaments: Sequence[Mapping[str, Any]] = (),
     metrics: Mapping[str, Any],
     prev_frame_sha384: Optional[str] = None,
+    helical_telemetry: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Constructs a canonical `starbody.vis_frame.v1` frame sealed with `SHA-384(strict_json_bytes)`.
@@ -294,6 +341,8 @@ def build_vis_frame(
         "jpact_filaments": norm_filaments,
         "metrics": dict(metrics),
     }
+    if helical_telemetry is not None:
+        body["helical_telemetry"] = _validate_and_normalize_helical_telemetry(helical_telemetry)
     digest = compute_digests(strict_json_bytes(body))["sha384"]
     body["frame_sha384"] = digest
     return body
@@ -345,6 +394,10 @@ def verify_vis_frame(
     if len(claimed_sha) != 96:
         raise StarbodyIntegrityError("Visual frame missing valid 96-hex `frame_sha384`.")
 
+    has_helical = "helical_telemetry" in frame and frame["helical_telemetry"] is not None
+    if has_helical:
+        _validate_and_normalize_helical_telemetry(frame["helical_telemetry"])
+
     unsigned = {k: v for k, v in frame.items() if k != "frame_sha384"}
     computed_sha = compute_digests(strict_json_bytes(unsigned))["sha384"]
     if not hmac.compare_digest(computed_sha, claimed_sha):
@@ -356,11 +409,13 @@ def verify_vis_frame(
         "turn_index": int(frame["turn_index"]),
         "node_count": len(nodes),
         "frame_sha384": claimed_sha,
+        "has_helical_telemetry": has_helical,
     }
 
 
 __all__ = [
     "ROLE_BASE_HUES_DEG",
+    "VALID_HELICAL_REGIMES",
     "VIS_FRAME_FORMAT",
     "build_vis_frame",
     "compute_projection_fidelity",

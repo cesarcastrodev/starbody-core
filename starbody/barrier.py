@@ -84,6 +84,7 @@ class BarrierDecision:
     final_barrier_score: Optional[float]
     effective_dose_s: float
     eval_time_ms: float
+    pitch_telemetry: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

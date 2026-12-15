@@ -1433,6 +1433,16 @@ from starbody.ledger import (  # noqa: E402
     refuse_unverdict_if_needed as _refuse_unverdict_if_needed,
     seal_meets_preregistration,
 )
+from starbody.manifold_guards import (  # noqa: E402
+    PITCH_REGIME_CLOSED_LOOP,
+    PITCH_REGIME_OPEN_HELIX,
+    PITCH_REGIME_UNRAVELED,
+    HelicalPitchConfig,
+    HelicalPitchDecision,
+    HelicalPitchGovernor,
+    HelicalPitchState,
+    measure_phasic_contrast,
+)
 
 
 if __name__ == "__main__":

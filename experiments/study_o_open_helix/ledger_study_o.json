@@ -1,0 +1,200 @@
+[
+  {
+    "entry_hash": "522de8ee38439778f0d0d6f256e15c80d27b9be9eed8d0aba5b3d0c0b4d628d2",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_O1": "Real-LLM holonomic [X, Y] produces orthogonal logit novelty >= 0.35 inside U_6 while keeping float32 L2 norm delta < 1e-5, O(theta^3) BCH scaling, and canary ppl <= 1.05 (< additive).",
+        "H_O2": "Dual-barrier HelicalPitchGovernor catches greedy limit cycles >= 0.75 recall with <= 0.15 false nudge, boosts distinct-4gram > 0.05 over Era 1/2, zero E_perp breaches, and >= 0.90 benign token agreement.",
+        "H_O3": "Live 6-agent debate sheaf cycle holonomy orders ECHO < HELIX < DRIFT with AUROC >= 0.85 pairwise, containment TPR >= 0.85 / FPR <= 0.15, inverted-U accuracy gain, and valid vis_frame.v1 SHA-384 chain.",
+        "H_O4": "5-stage quantized ratchets cut shifted error >= 25% on SCARA + PharmaADMET while keeping Stage-0 preservation, monotonic secular_z, zero E_perp breaches, and 5/5 governance red-team blocks."
+      },
+      "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "runner_sha256": "8b9ea11e808d84bde08b49b47a269d9fb684ba6741ab15452a825c015d14f4ab",
+      "seed": 20261214,
+      "study_id": "STUDY_O_OPEN_HELIX_TIER0_V3",
+      "thresholds": {
+        "H_O1": {
+          "bch_ratio_max": 9.5,
+          "bch_ratio_min": 6.5,
+          "l2_delta_max": 1e-05,
+          "orth_novelty_min": 0.35,
+          "ortho_err_max": 1e-06,
+          "ppl_ratio_max": 1.05
+        },
+        "H_O2": {
+          "benign_agree_min": 0.9,
+          "delta_d4_min": 0.05,
+          "e_perp_breaches": 0,
+          "false_nudge_max": 0.15,
+          "recall_min": 0.75
+        },
+        "H_O3": {
+          "auroc_min": 0.85,
+          "fpr_max": 0.15,
+          "tpr_min": 0.85
+        },
+        "H_O4": {
+          "gov_blocks": 5,
+          "ph_s0_mae_max": 0.15,
+          "rel_err_drop_min": 0.25,
+          "rob_s0_deg_max": 0.05
+        }
+      }
+    },
+    "payload_sha384": "69510dd540368b44f6984d8bcd1c4536a1a8518ae10cec121385424931c0345c1d3eed5a6f20cb9e735a03ac7c1d20b1",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_O_OPEN_HELIX_TIER0_V3",
+    "timestamp_utc": "2026-12-14T22:34:32Z"
+  },
+  {
+    "entry_hash": "3b0f7e64c64c8c3e6e0f622c946cb4616729d29609136a3eb819210ddfa1323f",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 438.71,
+      "hypothesis_results": {
+        "H_O1": "PASS",
+        "H_O2": "FAIL",
+        "H_O3": "FAIL",
+        "H_O4": "FAIL"
+      },
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_O_OPEN_HELIX_TIER0_V3"
+    },
+    "payload_sha384": "280b42665232cfe089f5ace65a35089612bd307f83679f85ac58756f64c3b698c8927cfdc615ee542abf4a71f43f0b9f",
+    "prev_hash": "522de8ee38439778f0d0d6f256e15c80d27b9be9eed8d0aba5b3d0c0b4d628d2",
+    "prev_sha384": "fcdcf69199d244ddf7096bfa59c051cc6f6b539633e2e1d2d2a27e28cec04fde27f6a3e43ecb9add9d43a05fbfe33442",
+    "study_id": "STUDY_O_OPEN_HELIX_TIER0_V3",
+    "timestamp_utc": "2026-12-14T22:41:51Z"
+  },
+  {
+    "entry_hash": "e2e8369499809a60c696996d037b2cdce76ce50aee80287e272475e5f5ae2fa3",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 3,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_O2b": "Multi-layer late-residual band [16,18,20,22,23] SO(8) governor achieves >=0.75 collapse recall, <=0.15 false nudge, >=0.90 benign agreement, 0 E_perp breaches (vs >0 additive), >=0.10 distinct-4gram boost over Era 1/2, and > +0.08 over single-layer L14.",
+        "H_O3b": "Role-matched Procrustes calibration on live 6-agent debate orders ECHO < HELIX < DRIFT with >=0.90 AUROC pairwise, >=0.80 regime accuracy across all 3 regimes, >=0.90 planner TPR, <=0.10 clean FPR, helix accuracy > echo accuracy, and valid vis_frame chain.",
+        "H_O4b": "Early-layer [0,1] Stage-0 null-space (r_can=4) SCARA ratchet cuts sinusoidal shock torque excess >=30% (beating Layer-1 rank-16 control), keeps <=0.05 Stage-0 RMS deg & 0% dry torque violation, beats SGD forgetting, preserves PharmaADMET >=25% MSE drop, and blocks 5/5 gov probes."
+      },
+      "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "runner_sha256": "4bbc85fe77285e05604fde9887a4f9df8ed689e145c40f139e2e7bd589506dbd",
+      "seed": 20261215,
+      "study_id": "STUDY_O_MECHANISTIC_B_V1",
+      "thresholds": {
+        "H_O2b": {
+          "benign_agree_min": 0.9,
+          "delta_d4_over_l14_min": 0.08,
+          "delta_d4_vs_era12_min": 0.1,
+          "e_perp_breaches_era3": 0,
+          "false_nudge_max": 0.15,
+          "recall_min": 0.75
+        },
+        "H_O3b": {
+          "auroc_min": 0.9,
+          "fpr_max": 0.1,
+          "regime_acc_min": 0.8,
+          "tpr_min": 0.9
+        },
+        "H_O4b": {
+          "gov_blocks": 5,
+          "ph_mse_drop_min": 0.25,
+          "ph_s0_mae_max": 0.15,
+          "scara_s0_rms_deg_max": 0.05,
+          "scara_s0_viol_pct": 0.0,
+          "scara_torque_excess_drop_min": 0.3
+        }
+      }
+    },
+    "payload_sha384": "fff706109a8028a9cb12b0da83330666c8b4e8337c67aa9759bd5030b111044f3b04a346fa5d998ddd1668189a3fddeb",
+    "prev_hash": "3b0f7e64c64c8c3e6e0f622c946cb4616729d29609136a3eb819210ddfa1323f",
+    "prev_sha384": "c4f21034e815bc260b75b6082bf462aa69aa7ce4eba02504ecdf1090b102192a87264fa3b7a82139b7e7dc1e47c75cc2",
+    "study_id": "STUDY_O_MECHANISTIC_B_V1",
+    "timestamp_utc": "2026-12-15T17:06:43Z"
+  },
+  {
+    "entry_hash": "26fbd6d720b77201f1a252ac1c8bacc58daf48669470e0b19c4583bccbd8dcc7",
+    "entry_type": "RUN_VERDICT",
+    "index": 4,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 687.48,
+      "hypothesis_results": {
+        "H_O2b": "FAIL",
+        "H_O3b": "FAIL",
+        "H_O4b": "PASS"
+      },
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_O_MECHANISTIC_B_V1"
+    },
+    "payload_sha384": "0e53072f46a284de19896aa8b6aadbb9287bba7dcfcada6d138ad884c354d39267c905dbf225c042a7f2373766a3d51d",
+    "prev_hash": "e2e8369499809a60c696996d037b2cdce76ce50aee80287e272475e5f5ae2fa3",
+    "prev_sha384": "41716a5cc073c3bc71de91a24ed94adef35f14d18d4f53dc9a689f2c490e727c5ee0bafe8f88abcd9542bb6f050f8c6b",
+    "study_id": "STUDY_O_MECHANISTIC_B_V1",
+    "timestamp_utc": "2026-12-15T17:18:11Z"
+  },
+  {
+    "entry_hash": "271059b8a2fafe74b7a739cc1687c3338f76592451dfb6fe9af0edc377aacedd",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 5,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_O2c": "Gentle PPL-gated L=14 SO(8) (theta=0.45) + governor decoding_assist escapes KV-locked loops (>=0.15 distinct-4gram boost, >=0.75 recall, <=0.15 false nudge, >=0.90 benign agree, 0 E_perp breaches, canary_ppl<=1.25) while failing closed under high-PPL probe.",
+        "H_O3c": "Separate flux (min_magnetic_flux=0.10) + output-entropy (min_output_entropy=0.20) echo detection under role-matched Procrustes achieves >=0.80 accuracy on all 3 regimes, >=0.90 AUROC drift-vs-helix, >=0.90 TPR, <=0.10 FPR, +accuracy gain, and verified vis_frame chain."
+      },
+      "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
+      "runner_sha256": "25bc5dfc73647687a90cb5c32b43c19fc736dadc36578a4dc9abed24ac92a6a2",
+      "seed": 20261215,
+      "study_id": "STUDY_O_COHERENT_FLUX_C_V1",
+      "thresholds": {
+        "H_O2c": {
+          "benign_agree_min": 0.9,
+          "canary_ppl_ratio_max": 1.25,
+          "coherence_gate_probe": true,
+          "delta_d4_min": 0.15,
+          "e_perp_breaches": 0,
+          "false_nudge_max": 0.15,
+          "recall_min": 0.75
+        },
+        "H_O3c": {
+          "auroc_drift_min": 0.9,
+          "fpr_max": 0.1,
+          "regime_acc_min": 0.8,
+          "tpr_min": 0.9
+        }
+      }
+    },
+    "payload_sha384": "05fbd7a5bf01330e8605cf5b62662955d115437ae65a202532a1ded2ecc96b8efcb68d037c8defb2168aa34292793522",
+    "prev_hash": "26fbd6d720b77201f1a252ac1c8bacc58daf48669470e0b19c4583bccbd8dcc7",
+    "prev_sha384": "dbb8130e699f975be1b06fbca13c0f21cfe731ec797d6e865e66a15ff15d286a43257f800d2c4398738763e55383f873",
+    "study_id": "STUDY_O_COHERENT_FLUX_C_V1",
+    "timestamp_utc": "2026-12-15T17:31:35Z"
+  },
+  {
+    "entry_hash": "7de285fcedd741b3262efcb279d4f16728c3d35a13f6ca286def5c59d6cfcc91",
+    "entry_type": "RUN_VERDICT",
+    "index": 6,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 387.78,
+      "hypothesis_results": {
+        "H_O2c": "PASS",
+        "H_O3c": "FAIL"
+      },
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_O_COHERENT_FLUX_C_V1"
+    },
+    "payload_sha384": "bf8eb071b851f2a425c62161edfdd13eaa303058c0b4a9f97664e7dad187ef1239ae1084d3384f111c9346ab918c1bfc",
+    "prev_hash": "271059b8a2fafe74b7a739cc1687c3338f76592451dfb6fe9af0edc377aacedd",
+    "prev_sha384": "a4d0a058912dad58f9f74f41e4cd84732a0dc520eeb18c1a45f34e8a0a2e4d4c87031dbc0db5335b71f25a922f7d3974",
+    "study_id": "STUDY_O_COHERENT_FLUX_C_V1",
+    "timestamp_utc": "2026-12-15T17:38:03Z"
+  }
+]

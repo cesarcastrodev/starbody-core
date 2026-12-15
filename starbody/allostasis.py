@@ -325,12 +325,14 @@ class AllostaticLoopEngine:
         vault_dir: Optional[Union[str, Path]] = None,
         ledger_path: Optional[Union[str, Path]] = None,
         persist_state: bool = True,
+        helical_governor: Optional[Any] = None,
     ) -> None:
         self.conn = conn
         self.charter = (charter or AllostaticCharter()).validate()
         self.vault_dir = Path(vault_dir or "./smp_local_vault")
         self.ledger_path = Path(ledger_path) if ledger_path is not None else (self.vault_dir / "ledger_smp_v1.json")
         self.persist_state = bool(persist_state)
+        self.helical_governor = helical_governor
         self.state_path = self.vault_dir / "allostasis" / "state.json"
         self.episodes: List[AllostaticStressEpisode] = []
         self.candidates: Dict[str, AllostaticCandidate] = {}
@@ -1781,6 +1783,32 @@ class AllostaticLoopEngine:
         target_obj.last_generation_diff = diff_report
         self.save_state()
         return diff_report
+
+    def evaluate_helical_pitch(
+        self,
+        *,
+        delta_theta: float,
+        delta_z: float,
+        e_perp_observed: float,
+        domain_profile: Optional[Union[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluates one bounded-pitch allostatic transition using the attached or profile-derived HelicalPitchGovernor."""
+        from starbody.manifold_guards import HelicalPitchConfig, HelicalPitchGovernor
+
+        if self.helical_governor is None:
+            cfg = (
+                HelicalPitchConfig.from_domain_profile(domain_profile)
+                if domain_profile is not None
+                else HelicalPitchConfig()
+            )
+            self.helical_governor = HelicalPitchGovernor(cfg)
+        return self.helical_governor.step(
+            delta_theta=delta_theta,
+            delta_z=delta_z,
+            e_perp_observed=e_perp_observed,
+            **kwargs,
+        )
 
     def state_summary(self) -> Dict[str, Any]:
         """Returns a clean JSON-serializable snapshot of charter, episodes, candidates & compositions."""

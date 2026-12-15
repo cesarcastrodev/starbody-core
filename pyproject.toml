@@ -36,6 +36,9 @@ serve = [
 ]
 dev = [
   "pytest>=7.0.0",
+  "fastapi>=0.110.0",
+  "httpx>=0.27.0",
+  "starlette>=0.36.0",
 ]
 
 [project.scripts]

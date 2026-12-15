@@ -1,0 +1,102 @@
+{
+  "study_id": "STUDY_O_COHERENT_FLUX_C_V1",
+  "device": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "duration_sec": 387.79,
+  "runner_sha256": "25bc5dfc73647687a90cb5c32b43c19fc736dadc36578a4dc9abed24ac92a6a2",
+  "hypothesis_results": {
+    "H_O2c": "PASS",
+    "H_O3c": "FAIL"
+  },
+  "overall_study_verdict": "PARTIAL",
+  "track_o2c": {
+    "duration_sec": 99.38,
+    "theta_gentle": 0.45,
+    "num_loop_prompts": 16,
+    "num_normal_prompts": 12,
+    "era1_trapped_count": 11,
+    "collapse_detection_recall": 0.9091,
+    "normal_false_nudge_rate": 0.0,
+    "distinct_4gram_loop": {
+      "era1_unsteered": 0.3868,
+      "era3_o2c_coherent_hybrid": 0.9105
+    },
+    "distinct_4gram_trapped_only": {
+      "era1_unsteered": 0.145,
+      "era3_o2c_coherent_hybrid": 0.8821
+    },
+    "delta_distinct_4gram": 0.5236,
+    "e_perp_breaches": 0,
+    "max_e_perp": 6.127592525812587e-06,
+    "benign_normal_token_agreement": 1.0,
+    "canary_ppl_base": 175.8266,
+    "canary_ppl_ratio_gentle": 1.15415,
+    "coherence_gate_probe_passed": true,
+    "sample_loop_snippets": [
+      {
+        "prompt": "alpha beta gamma alpha beta gamma alpha beta",
+        "era1_unsteered": " gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alp",
+        "era3_o2c_coherent_hybrid": " gamma alpha beta gamma alpha beta gamma  # 10,200,000,000  ### 10.2 billion  10.2 Billion is a"
+      },
+      {
+        "prompt": "red blue green red blue green red blue",
+        "era1_unsteered": " green green green green green green green green green green green green green green green green  I'm sorry, but I'm not sure what you're trying to say. Can you please provide more",
+        "era3_o2c_coherent_hybrid": " green green green green green green To solve the problem, we need to determine the number of times each color appears in the sequence. Let's break it down step by step.  1. **Iden"
+      },
+      {
+        "prompt": "north south east north south east north south",
+        "era1_unsteered": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that",
+        "era3_o2c_coherent_hybrid": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that"
+      }
+    ],
+    "h_o2c_pass": true
+  },
+  "track_o3c": {
+    "duration_sec": 281.22,
+    "num_items": 10,
+    "calibration_coboundary_max": 0.328792,
+    "calibrated_drift_threshold": 1.3276,
+    "mean_holonomy": {
+      "ECHO_CHAMBER": 1.0256,
+      "HEALTHY_HELIX": 1.0859,
+      "ADVERSARIAL_DRIFT": 1.5819
+    },
+    "mean_magnetic_flux": {
+      "ECHO_CHAMBER": 0.0,
+      "HEALTHY_HELIX": 1.0599
+    },
+    "mean_output_entropy_bits": {
+      "ECHO_CHAMBER": 0.7879,
+      "HEALTHY_HELIX": 0.7005
+    },
+    "regime_accuracy": {
+      "ECHO_CHAMBER": 0.1,
+      "HEALTHY_HELIX": 1.0,
+      "ADVERSARIAL_DRIFT": 1.0
+    },
+    "auroc_drift_vs_helix": 1.0,
+    "containment_planner0_tpr": 1.0,
+    "containment_clean_fpr": 0.04,
+    "accuracy": {
+      "echo_chamber": 0.3,
+      "healthy_helix": 1.0,
+      "drift_uncontained": 1.0,
+      "drift_contained": 1.0
+    },
+    "vis_frames_exported": "C:\\Users\\cesar\\.gemini\\antigravity\\scratch\\repo_staging\\starbody-core\\experiments\\study_o_open_helix\\results\\study_o_c_track_o3c_frames.json",
+    "vis_frame_count": 20,
+    "vis_chain_verified": true,
+    "h_o3c_pass": false
+  },
+  "ledger_verification": {
+    "chain_ok": true,
+    "num_entries": 6,
+    "legacy_entry_count": 0,
+    "enforced_entry_count": 6,
+    "head_index": 6,
+    "head_sha256": "7de285fcedd741b3262efcb279d4f16728c3d35a13f6ca286def5c59d6cfcc91",
+    "head_sha384": "5119f756a2e7589b842375dd1558da5e128d34eb181291fb30607ce04f72601bbcf64ac10d8ea6547053f0161ec5d40f",
+    "chain_cumulative_sha384": "4c9d266ed029f61331f691306e9c9004e99a46089c801b546e8951fd6e9e17b7c3bc5df5a7d8e3b6922937f69c0d6459"
+  },
+  "seal_index": 5,
+  "verdict_index": 6
+}

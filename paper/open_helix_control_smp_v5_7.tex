@@ -24,7 +24,7 @@
 \maketitle
 
 \begin{abstract}
-Safe activation steering has largely treated stability as \emph{static invariance}: suppressing drift and orthogonal representation exposure ($E_\perp$), which prevents runaway divergence yet leaves controllers vulnerable to homeostatic limit cycles, repetitive greedy decoding loops, and multi-agent sycophantic echo chambers. We introduce the \textbf{Open-Helix Control Architecture} (\texttt{starbody-core v5.7.0}), unifying four norm-preserving primitives into a bounded-pitch framework that separates collapse ($\mathrm{pitch} \to 0$), productive allostatic adaptation ($0 < \mathrm{pitch} < \mathrm{pitch}_{\max}$), and off-manifold divergence ($E_\perp$ breach). Across seven pre-registered GPU studies spanning \texttt{Qwen2.5-0.5B-Instruct} (RTX 3050), \texttt{Qwen2.5-3B-Instruct} (Colab L4), \texttt{Qwen2.5-7B-Instruct} (Colab A100), a 2-DOF SCARA kinematic arm, and \texttt{PharmaADMETScoreNet}, sealed under three isolated hash-chained ledgers (\texttt{prereg-enforced-v1}), we preserve both falsifiers and validations verbatim: (1) Non-Abelian $SO(8)$ 4-stroke commutators preserve orthogonality ($\le 2.21\times 10^{-15}$), relative L2 norm ($\le 6.57\times 10^{-7}$), and cubic BCH scaling ($7.9798\times$--$7.9808\times$), outperforming linear generator blends on orthogonal novelty at 0.5B ($0.878$ vs.\ $0.194$) and 3B ($0.623$ vs.\ $0.254$) while exposing a scale-dependent fluency inversion at 7B (\texttt{H\_T2\_O1: FAIL}, linear blend PPL $0.900\times$ vs.\ holonomic $0.990\times$); (2) Active-step perplexity gating (\texttt{ppl\_coherence\_guard} + \texttt{decoding\_assist}) breaks greedy attractors across all scales ($+0.524$ 4-gram diversity at 0.5B; $+0.729$ at 3B, 239 live suppressions; $+0.693$ at 7B, 290 suppressions) and isolates a clean sub-cliff window on 7B ($\theta=0.25$: 320 live $SO(8)$ rotations at $1.077\times$ PPL, 0 breaches); (3) Hermitian Magnetic Sheaf cycle holonomy with out-of-sample calibration and localized node-MAD $z$-gating (\textbf{Fix 1C}) reaches \textbf{100\%} (\texttt{16/16} each) three-way classification of \texttt{ECHO\_CHAMBER}, \texttt{HEALTHY\_HELIX}, and \texttt{ADVERSARIAL\_DRIFT} on 3B ($\mathrm{FPR}=0.050$) and 7B ($\mathrm{FPR}=0.025$, $\mathrm{AUROC}=1.0000$, $\mathrm{sym\_byz}=1.0000$, debate accuracy $0.0625 \to 0.6250$); and (4) Early-layer null-space quantized ratchets (\texttt{O4b PASS}) cut SCARA torque excess by \textbf{87.83\%} with $31.4\times$ less nominal forgetting than SGD, cut \texttt{PharmaADMET} hERG MSE by $41.59\%$ ($53.53\%$ in \texttt{O4}) at $0.0001$ \texttt{pIC50} MAE, and block $5/5$ red-team governance probes.
+Safe activation steering has largely treated stability as \emph{static invariance}: suppressing drift and orthogonal representation exposure ($E_\perp$), which prevents runaway divergence yet leaves controllers vulnerable to homeostatic limit cycles, repetitive greedy decoding loops, and multi-agent sycophantic echo chambers. We introduce the \textbf{Open-Helix Control Architecture} (\texttt{starbody-core v5.7.0}, release tag commit \texttt{8e150672}), unifying four norm-preserving primitives into a bounded-pitch framework that separates collapse ($\mathrm{pitch} \to 0$), productive allostatic adaptation ($0 < \mathrm{pitch} < \mathrm{pitch}_{\max}$), and off-manifold divergence ($E_\perp$ breach). Across seven single-seed GPU runs spanning \texttt{Qwen2.5-0.5B-Instruct} (RTX 3050), \texttt{Qwen2.5-3B-Instruct} (Colab L4), \texttt{Qwen2.5-7B-Instruct} (Colab A100), a simulated 2-DOF SCARA kinematic/dynamics MLP, and a simulated \texttt{PharmaADMETScoreNet} MLP---whose parameters and thresholds were sealed in-ledger before each run under three isolated append-only hash-chained ledgers (\texttt{prereg-enforced-v1}, without an external timestamping authority)---we report all passing and failing hypotheses alongside exact small-sample 95\% Clopper--Pearson binomial intervals: (1) Non-Abelian $SO(8)$ 4-stroke commutators preserve orthogonality ($\le 2.21\times 10^{-15}$), relative IEEE-754 \texttt{float32} L2 norm ($\le 6.57\times 10^{-7}$; after revising the Track O1 L2 gate from absolute to relative $10^{-5}$ between \texttt{Tier 1} and \texttt{Tier 1b}), and cubic BCH scaling ($7.9798\times$--$7.9808\times$), outperforming linear generator blends on orthogonal novelty at 0.5B ($0.878$ vs.\ $0.194$) and 3B ($0.623$ vs.\ $0.254$) while exposing a scale-dependent fluency inversion at 7B (\texttt{H\_T2\_O1: FAIL}, linear blend PPL $0.900\times$ vs.\ holonomic $0.990\times$); (2) After diagnosing single-layer KV lock-in (\texttt{0.5B Tier 0}) and a multi-layer $43.35\times$ PPL spike (\texttt{O2b}), passing pre-computed per-angle canary perplexity ratios (\texttt{ppl\_ratio\_observed} evaluated prior to rollout and passed into \texttt{HelicalPitchGovernor.step()} alongside \texttt{decoding\_assist}) breaks greedy attractors across all scales ($+0.524$ at 0.5B; $+0.729$ at 3B, 239 suppressions; $+0.693$ at 7B, 290 suppressions), while an exploratory diagnostic selected during \texttt{Tier 2} at $\theta=0.25\text{ rad}$ executes 320 $SO(8)$ rotations at $1.077\times$ PPL and 0 breaches; (3) Extending Hermitian Magnetic Cellular Sheaf cycle holonomy with domain-matched \texttt{6-agent} synthetic debate calibration (16 fit / 8 OOS threshold items; zero external MMLU data) hits $16/16$ per regime (95\% CI $[0.794, 1.000]$) on 3B ($\mathrm{FPR}=4/80=0.050$, $[0.014, 0.123]$); on 7B, \textbf{Fix 1C} (exploratory post-failure remediation designed after \texttt{T2-O3} failed) reaches $16/16$ ($[0.794, 1.000]$) per regime, $\mathrm{AUROC}=1.0000$, $\mathrm{sym\_byz}=4/4$ ($[0.398, 1.000]$), $\mathrm{FPR}=2/80$ ($0.025$, $[0.003, 0.087]$), and debate accuracy $10/16$ ($0.625$, $[0.354, 0.848]$ vs.\ $1/16$ echo); and (4) Early-layer null-space quantized ratchets on simulated controllers (\texttt{O4b PASS}) cut simulated SCARA torque excess by $87.83\%$ with $31.4\times$ less nominal forgetting than SGD, cut simulated \texttt{PharmaADMET} hERG MSE by $41.59\%$ (distinct from an exploratory $-53.53\%$ sub-arm inside overall-failed \texttt{Tier 0 O4}) at $0.0001$ \texttt{pIC50} MAE, and block $5/5$ red-team governance probes ($[0.478, 1.000]$).
 \end{abstract}
 
 \section{Introduction: Bounded Helical Allostasis}
@@ -56,49 +56,66 @@ Implemented in \texttt{starbody/manifold\_guards.py} (\texttt{HelicalPitchGovern
 \begin{equation}
   h_{\mathrm{lower}} = \min\!\left(\rho_{\mathrm{phasic}} - \rho_{\min},\ |\Delta z| - \Delta z_{\min},\ \mathrm{pitch} - \mathrm{pitch}_{\min}\right).
 \end{equation}
-Adaptive damping $\gamma = \max(0.1, (1 + g_d p)^{-1})$ tightens secular gain under uncertainty, stress, and upper-barrier proximity $p$. Persistent \texttt{CLOSED\_LOOP} steps with safe upper headroom inject bounded 4-stroke $SO(k)$ nudges unless an active \texttt{max\_ppl\_ratio} coherence check detects perplexity exceeding ceiling (e.g.\ $1.25\times$), suppressing potentially distorting rotations and routing instead to \texttt{decoding\_assist}.
+Adaptive damping $\gamma = \max(0.1, (1 + g_d p)^{-1})$ tightens secular gain under uncertainty, stress, and upper-barrier proximity $p$. Persistent \texttt{CLOSED\_LOOP} steps with safe upper headroom inject bounded 4-stroke $SO(k)$ nudges only if \texttt{ppl\_ratio\_observed} satisfies \texttt{max\_ppl\_ratio} ($1.25\times$). In Study O runners, \texttt{ppl\_ratio\_observed} is pre-computed per angle $\theta$ on the held-out canary corpus ahead of the decode rollout and passed to \texttt{HelicalPitchGovernor.step()}; whenever a candidate angle exceeds $1.25\times$, the governor suppresses rotation and routes instead to non-destructive \texttt{decoding\_assist}.
 
-\subsection{Discrete Sheaf Cycle Holonomy \& Fix 1C}
-On the Hermitian Magnetic Cellular Sheaf Laplacian $L_{\mathcal{F},q}$ with Procrustes role restriction maps $\rho_{v \leftarrow e}$~\cite{hansen2019sheaf,zhang2021magnet}, \texttt{compute\_sheaf\_cycle\_holonomy} (\texttt{starbody/interactome.py}) extracts fundamental cycles $C$ and measures per-edge magnetic flux circulation and path-ordered $SO(r)$ stalk holonomy:
+\subsection{Discrete Sheaf Cycle Holonomy \& Exploratory Fix 1C}
+On the Hermitian Magnetic Cellular Sheaf Laplacian $L_{\mathcal{F},q}$ with Procrustes role restriction maps $\rho_{v \leftarrow e}$~\cite{hansen2019sheaf,zhang2021magnet}, \texttt{compute\_sheaf\_cycle\_holonomy} (\texttt{starbody/interactome.py}) extracts fundamental cycles $C$ across the \texttt{6-agent} collective (\texttt{planner\_0}, \texttt{analyst\_1}, \texttt{verifier\_2}, \texttt{critic\_3}, \texttt{synth\_4}, \texttt{auditor\_5}) and measures per-edge magnetic flux circulation and path-ordered $SO(r)$ stalk holonomy:
 \begin{equation}
   \Phi_{\mathrm{mag}}(C) = \mathrm{wrap}_{[-\pi,\pi]}\!\left(\frac{1}{|C|}\sum_{(u,v)\in C} \theta_q(u,v)\frac{|a_{uv}-a_{vu}|}{a_{uv}+a_{vu}}\right),
 \end{equation}
 \begin{equation}
   \alpha_{\mathrm{comb}}(C) = \min\!\left(\pi,\ \sqrt{\Phi_{\mathrm{mag}}(C)^2 + \alpha_{\mathrm{stalk}}(C)^2}\right),
 \end{equation}
-with quadratic incident-edge blame attribution. To resolve heterophilic sycophancy on 7B where distinct role prompts preserve elevated inter-agent stalk angles ($\alpha_{\mathrm{echo}} = 1.4385\text{ rad}$) while behavioral conformity eliminates directional flux ($\Phi_{\mathrm{mag}} = 0$), \textbf{Fix 1C} pairs vanishing magnetic flux gating with an out-of-sample localized node-MAD $z$-threshold (\texttt{echo\_localized\_z\_threshold}): uniform zero-flux conformity maps cleanly to \texttt{ECHO\_CHAMBER}, whereas localized Byzantine betrayal flips immediately to \texttt{ADVERSARIAL\_DRIFT}.
+with quadratic incident-edge blame attribution. To resolve heterophilic sycophancy on 7B after \texttt{T2-O3} failed---where distinct role prompts preserve elevated inter-agent stalk angles ($\alpha_{\mathrm{echo}} = 1.4385\text{ rad}$) while behavioral conformity eliminates directional flux ($\Phi_{\mathrm{mag}} = 0$)---\textbf{Fix 1C} (an \emph{exploratory post-failure remediation} designed after \texttt{T2-O3} and sealed before \texttt{Tier 2b}) pairs vanishing magnetic flux gating with an out-of-sample localized node-MAD $z$-threshold (\texttt{echo\_localized\_z\_threshold}): uniform zero-flux conformity maps to \texttt{ECHO\_CHAMBER}, whereas localized Byzantine betrayal flips to \texttt{ADVERSARIAL\_DRIFT}.
 
 \subsection{Quantized Human-Attested Ratchets}
-Regulated verticals (\texttt{healthcare}, \texttt{pharmacology}, where \texttt{require\_human\_ratchet=True}) prohibit continuous unreviewed weight evolution. All secular updates commit at discrete ratchet checkpoints via \texttt{commit\_helical\_ratchet} (\texttt{starbody/helix\_ratchet.py}), enforcing \texttt{HelicalPitchGovernor} envelopes, Unicode-homoglyph-hardened \texttt{HumanAttestationBuilder} signatures, cross-process file-locked \texttt{MonotonicSequenceGuard} counters, isolated \texttt{StarbodyLedger} logging, and canonical \texttt{SHA-384} chained \texttt{starbody.vis\_frame.v1} frames.
+Regulated verticals (\texttt{healthcare}, \texttt{pharmacology}, where \texttt{require\_human\_ratchet=True}) prohibit continuous unreviewed weight evolution. Secular updates commit only at discrete ratchet checkpoints via \texttt{commit\_helical\_ratchet} (\texttt{starbody/helix\_ratchet.py}), enforcing \texttt{HelicalPitchGovernor} envelopes, Unicode-homoglyph-hardened \texttt{HumanAttestationBuilder} signatures, cross-process file-locked \texttt{MonotonicSequenceGuard} counters, isolated \texttt{StarbodyLedger} logging, and canonical \texttt{SHA-384} chained \texttt{starbody.vis\_frame.v1} frames.
 
-\section{Pre-Registered Study O Protocol}
+\section{Pre-Registered Study O Protocol \& Threshold History}
 \label{sec:protocol}
-Every Study O GPU run executed under strict \texttt{prereg-enforced-v1} rules across three isolated ledgers kept strictly separate from \texttt{ledger\_smp\_v1.json} (89 entries): \texttt{ledger\_study\_o.json} (0.5B RTX 3050 + SCARA/PharmaADMET, 6 entries, head \texttt{7de285fc...}), \texttt{ledger\_study\_o\_tier1.json} (3B L4, 4 entries, head \texttt{3845738d...}), and \texttt{ledger\_study\_o\_tier2.json} (7B A100, 4 entries, head \texttt{1612286c...}). Calibration sets and Procrustes fits were disjoint from held-out evaluations.
+Each of the seven Study O GPU runs used a single fixed RNG seed (\texttt{20261214}--\texttt{20261218}) under \texttt{prereg-enforced-v1}, with predictions and runner SHA-256 digests \textbf{sealed in-ledger before each run} across three self-contained append-only JSON hash-chained ledgers (no external third-party TSA), kept separate from \texttt{ledger\_smp\_v1.json} (89 entries): \texttt{ledger\_study\_o.json} (0.5B RTX 3050 + simulated SCARA/PharmaADMET, 6 entries, head \texttt{7de285fc...}), \texttt{ledger\_study\_o\_tier1.json} (3B L4, 4 entries, head \texttt{3845738d...}), and \texttt{ledger\_study\_o\_tier2.json} (7B A100, 4 entries, head \texttt{1612286c...}). Track O3 evaluated synthetic \texttt{6-agent} debate on hardcoded inline word-problem traps (zero external MMLU data loaded); Track O4/O4b evaluated deterministic PyTorch simulations of a 2-DOF SCARA arm and \texttt{PharmaADMETScoreNet}. Threshold revisions between sequential runs are documented explicitly in Table~\ref{tab:thresh}.
 
 \begin{table*}[t]
 \centering
 \scriptsize
 \begin{tabular}{@{}llll@{}}
 \toprule
-\textbf{Study O Run (Ledger)} & \textbf{Substrate \& Hardware} & \textbf{Hypotheses \& Primary Measurements} & \textbf{Verdict} \\
+\textbf{Study O Run (Seed, Ledger)} & \textbf{Substrate \& Hardware} & \textbf{Sealed Hypotheses \& Outcomes} & \textbf{Verdict} \\
 \midrule
-\texttt{Tier 0} (\texttt{\#1--\#2}, \texttt{o.json}) & \texttt{Qwen-0.5B}, SCARA, Pharma (RTX 3050) & \texttt{O1:PASS} ($0.878$ nov.); \texttt{O2:FAIL} (KV lock); \texttt{O3:FAIL} (FPR $0.20$); \texttt{O4:FAIL} (L1 $0.06\%$) & \texttt{PARTIAL} \\
-\texttt{Mech B} (\texttt{\#3--\#4}, \texttt{o.json}) & \texttt{Qwen-0.5B}, SCARA, Pharma (RTX 3050) & \texttt{O2b:FAIL} (PPL $43.35\times$); \texttt{O3b:FAIL} (echo $0.0$); \texttt{O4b:PASS} ($-87.8\%$ SCARA, $-41.6\%$ Pharma) & \texttt{PARTIAL} \\
-\texttt{Verify C} (\texttt{\#5--\#6}, \texttt{o.json}) & \texttt{Qwen2.5-0.5B-Instruct} (RTX 3050) & \texttt{O2c:PASS} (PPL $1.154\times$, $d4=0.911$); \texttt{O3c:FAIL} (flux $0$ vs $1.06$, entropy gate strict) & \texttt{PARTIAL} \\
-\texttt{Tier 1} (\texttt{\#1--\#2}, \texttt{t1.json}) & \texttt{Qwen2.5-3B-Instruct} (\texttt{L20/36}, L4) & \texttt{O1:FAIL} (abs L2 $1.14\text{e-}5$); \texttt{O2:FAIL} ($2.92\times$ cliff); \texttt{O3:FAIL} (arith FPR $0.213$) & \texttt{FAIL} \\
-\texttt{Tier 1b} (\texttt{\#3--\#4}, \texttt{t1.json}) & \texttt{Qwen2.5-3B-Instruct} (\texttt{L20/36}, L4) & \texttt{O1:PASS} (rel L2 $1.86\text{e-}7$); \texttt{O2:PASS} ($239$ sup.); \texttt{O3:PASS} ($100\%$ reg, AUROC $1.0$) & \textbf{\texttt{PASS (3/3)}} \\
-\texttt{Tier 2} (\texttt{\#1--\#2}, \texttt{t2.json}) & \texttt{Qwen2.5-7B-Instruct} (\texttt{L16/28}, A100) & \texttt{O1:FAIL} (CI lo $0.096$, lin $0.90\times$); \texttt{O2:PASS} ($320$ rot @ $0.25$); \texttt{O3:FAIL} (cut $1.42$) & \texttt{PARTIAL} \\
-\texttt{Tier 2b} (\texttt{\#3--\#4}, \texttt{t2.json}) & \texttt{Qwen2.5-7B-Instruct} (\texttt{L16/28}, A100) & \texttt{T2b-O3:PASS} (Fix 1C $z=5.918$: $100\%$ reg, AUROC $1.0$, \texttt{sym\_byz} $1.0$, FPR $0.025$) & \textbf{\texttt{PASS (1/1)}} \\
+\texttt{Tier 0} (\texttt{20261214}, \texttt{o.json}) & \texttt{Qwen-0.5B}, sim SCARA/Pharma (RTX 3050) & \texttt{O1:PASS} ($0.878$); \texttt{O2:FAIL} (KV lock); \texttt{O3:FAIL} ($0.20$); \texttt{O4:FAIL} (L1 $0.06\%$; expl. \texttt{Pharma} $-53.5\%$) & \texttt{PARTIAL} \\
+\texttt{Mech B} (\texttt{20261215}, \texttt{o.json}) & \texttt{Qwen-0.5B}, sim SCARA/Pharma (RTX 3050) & \texttt{O2b:FAIL} (PPL $43.35\times$); \texttt{O3b:FAIL} (echo $0.0$); \texttt{O4b:PASS} (sim SCARA $-87.8\%$, \texttt{Pharma} $-41.6\%$, $5/5$) & \texttt{PARTIAL} \\
+\texttt{Verify C} (\texttt{20261215}, \texttt{o.json}) & \texttt{Qwen2.5-0.5B-Instruct} (RTX 3050) & \texttt{O2c:PASS} (PPL $1.154\times$, $d4=0.911$); \texttt{O3c:FAIL} (flux $0$ vs $1.06$, entropy gate strict) & \texttt{PARTIAL} \\
+\texttt{Tier 1} (\texttt{20261215}, \texttt{t1.json}) & \texttt{Qwen2.5-3B-Instruct} (\texttt{L20/36}, L4) & \texttt{O1:FAIL} (abs L2 $1.14\text{e-}5$); \texttt{O2:FAIL} ($2.92\times$ cliff); \texttt{O3:FAIL} (arith FPR $0.213$) & \texttt{FAIL} \\
+\texttt{Tier 1b} (\texttt{20261216}, \texttt{t1.json}) & \texttt{Qwen2.5-3B-Instruct} (\texttt{L20/36}, L4) & \texttt{O1:PASS} (rel L2 $1.86\text{e-}7$); \texttt{O2:PASS} ($239$ sup.); \texttt{O3:PASS} ($16/16$ reg, AUROC $1.0$, $4/80$) & \textbf{\texttt{PASS (3/3)}} \\
+\texttt{Tier 2} (\texttt{20261217}, \texttt{t2.json}) & \texttt{Qwen2.5-7B-Instruct} (\texttt{L16/28}, A100) & \texttt{O1:FAIL} (CI lo $0.096$, lin $0.90\times$); \texttt{O2:PASS} (+expl. $320$ rot @ $0.25$); \texttt{O3:FAIL} (cut $1.42$) & \texttt{PARTIAL} \\
+\texttt{Tier 2b} (\texttt{20261218}, \texttt{t2.json}) & \texttt{Qwen2.5-7B-Instruct} (\texttt{L16/28}, A100) & \texttt{T2b-O3:PASS} (expl. Fix 1C $z=5.918$: $16/16$ reg, AUROC $1.0$, \texttt{sym\_byz} $4/4$, $2/80$) & \textbf{\texttt{PASS (1/1)}} \\
 \bottomrule
 \end{tabular}
-\caption{Complete pre-registered Study O experimental ledger across \texttt{0.5B}, \texttt{3B}, and \texttt{7B} backbones and embodied substrates.}
+\caption{Complete single-seed Study O ledger across \texttt{0.5B}, \texttt{3B}, and \texttt{7B} backbones and simulated control/pharma networks.}
 \label{tab:overview}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Sequential Transition} & \textbf{Prior Criteria / Setup} & \textbf{Revised Criteria / Setup} & \textbf{Empirical Driver} \\
+\midrule
+\texttt{Tier 1 $\to$ Tier 1b} (\texttt{O1}) & Abs.\ $\Delta\|\cdot\|_2 < 10^{-5}$; min nov.\ $0.35$; PPL $<$ add & Rel.\ $\Delta\|\cdot\|_2 / \|\cdot\|_2 < 10^{-5}$; gap CI lo $>0.20$ & \texttt{float32} rounding scales $\propto\sqrt{d}$ ($3\text{B}$ abs $1.14\text{e-}5$) \\
+\texttt{Tier 0 $\to$ C $\to$ 1b} (\texttt{O2}) & $\Delta d4 \ge 0.05$ without PPL ceiling & Pre-computed canary PPL $\le 1.25$ + \texttt{assist}; $\Delta d4 \ge 0.15$ & Prevented $43.35\times$ PPL (\texttt{O2b}) \& $2.92\times$ cliff (\texttt{T1-O2}) \\
+\texttt{Tier 0 $\to$ 1b $\to$ 2b} (\texttt{O3}) & $r=6$, arith.\ Procrustes ($\mathrm{FPR} \le 0.15$) & $r=12$, OOS $16+8$ split, \texttt{FPR} $\le 0.10$ + expl.\ Fix 1C & Cross-domain maps gave $0.213$; 7B echo hit cutoff $1.42$ \\
+\texttt{Tier 0 $\to$ Mech B} (\texttt{O4}) & Sim SCARA L1 $r=16$ MSE drop $\ge 0.25$ & Sim SCARA early layers \texttt{[0,1]} $r=4$ torque drop $\ge 0.30$ & L1 orthogonality projected into readout null space ($0.06\%$) \\
+\bottomrule
+\end{tabular}
+\caption{Explicit threshold and protocol changes sealed prior to each sequential Study O run.}
+\label{tab:thresh}
 \end{table*}
 
 \begin{figure*}[t]
     \centering
     \includegraphics[width=0.96\textwidth]{figures/fig_v57_studyO_open_helix.png}
-    \caption{\textbf{Study O Cross-Scale Empirical Summary (\texttt{SMP v5.7.0}):} (A) Track O1 orthogonal novelty and canary PPL ratios across \texttt{0.5B/3B/7B} showing BCH $7.98\times$ scaling and the \texttt{7B T2-O1} fluency inversion; (B) Track O2 empirical canary PPL phase cliffs (\texttt{3B} L4 and \texttt{7B} A100) highlighting \texttt{320} live sub-cliff $SO(8)$ rotations at $\theta=0.25\text{ rad}$ ($1.077\times$ PPL, $d4=0.8198$); (C) Track O3 three-regime accuracy progression reaching $100\%/100\%/100\%$ under domain OOS calibration (\texttt{3B T1b}) and Fix 1C (\texttt{7B T2b}); (D) Track O4b normalized residual reduction and nominal forgetting on SCARA and \texttt{PharmaADMETScoreNet}.}
+    \caption{\textbf{Study O Cross-Scale Summary (\texttt{SMP v5.7.0}, Single Seed per Run):} (A) Track O1 orthogonal novelty and canary PPL ratios across \texttt{0.5B/3B/7B} preserving BCH $7.98\times$ scaling while flagging \texttt{7B T2-O1 FAIL}; (B) Track O2 pre-computed canary PPL phase cliffs (\texttt{3B} L4 and \texttt{7B} A100) showing the exploratory in-run \texttt{7B} $\theta=0.25\text{ rad}$ window (\texttt{320} live $SO(8)$ rotations, $1.077\times$ PPL, $d4=0.8198$); (C) Track O3 three-regime accuracy reaching $16/16$ per regime ($95\%$ CI $[0.794, 1.000]$) under OOS calibration (\texttt{3B T1b}) and exploratory Fix 1C (\texttt{7B T2b}); (D) Simulated Track O4b residual drop, forgetting ratio vs.\ SGD, and $5/5$ red-team blocks ($[0.478, 1.000]$; exploratory \texttt{O4} $-53.53\%$ from overall-failed \texttt{Tier 0}).}
     \label{fig:studyO}
 \end{figure*}
 
@@ -106,38 +123,60 @@ Every Study O GPU run executed under strict \texttt{prereg-enforced-v1} rules ac
 \label{sec:results}
 
 \subsection{Track O1: $SO(8)$ Kinematics \& 7B Fluency Inversion}
-Across $d \in \{896, 2048, 3584\}$, 4-stroke $SO(8)$ commutators held orthogonality within $1.94\times 10^{-15}$--$2.21\times 10^{-15}$, determinant $+1.0$, relative IEEE-754 \texttt{float32} L2 norm drift within $1.86\times 10^{-7}$ (3B) and $6.57\times 10^{-7}$ (7B), and cubic BCH scaling within $7.9798\times$--$7.9808\times$ (vs.\ $8.000\times$ exact). While holonomic orthogonal novelty exceeded linear blending at every scale ($0.878$ vs.\ $0.194$ at 0.5B; $0.623$ vs.\ $0.254$, 95\% CI $[+0.297, +0.439]$ at 3B; $0.480$ vs.\ $0.280$, CI $[+0.096, +0.317]$ at 7B), on \texttt{Qwen2.5-7B} the shallow linear blend unexpectedly lowered held-out PPL ($0.900\times$ vs.\ $0.990\times$), tripping an honest \texttt{H\_T2\_O1 FAIL} (Table~\ref{tab:overview}, Figure~\ref{fig:studyO}A).
+Across $d \in \{896, 2048, 3584\}$, 4-stroke $SO(8)$ commutators held orthogonality within $1.94\times 10^{-15}$--$2.21\times 10^{-15}$, determinant $+1.0$, relative IEEE-754 \texttt{float32} L2 norm drift within $1.86\times 10^{-7}$ (3B) and $6.57\times 10^{-7}$ (7B) after the \texttt{Tier 1 $\to$ 1b} relative-norm criterion revision, and cubic BCH scaling within $7.9798\times$--$7.9808\times$ (vs.\ $8.000\times$ exact). Holonomic orthogonal novelty exceeded linear blending at every scale ($0.878$ vs.\ $0.194$ at 0.5B; $0.623$ vs.\ $0.254$, 95\% bootstrap CI $[+0.297, +0.439]$ at 3B; $0.480$ vs.\ $0.280$, CI $[+0.096, +0.317]$ at 7B), yet on \texttt{Qwen2.5-7B} the shallow linear blend unexpectedly lowered held-out canary PPL ($0.900\times$ vs.\ $0.990\times$) while gap CI lo dipped below $0.20$, tripping \texttt{H\_T2\_O1: FAIL} (Table~\ref{tab:overview}, Figure~\ref{fig:studyO}A).
 
-\subsection{Track O2: Loop Escape \& Sub-Cliff Mapping}
-Resolving Tier 0 KV-cache lock-in ($\Delta d4 = 0.0$) and Mechanism B's multi-layer $43.35\times$ perplexity explosion (\texttt{O2b FAIL}), adding \texttt{ppl\_coherence\_guard} ($1.25\times$ threshold) and \texttt{decoding\_assist} lifted 4-gram diversity across every scale: $0.387 \to 0.911$ on 0.5B ($1.154\times$ PPL), $0.162 \to 0.891$ on 3B (CI $[+0.625, +0.819]$, 239 guard suppressions), and $0.117 \to 0.810$ on 7B (CI $[+0.634, +0.757]$, 290 suppressions), with $100\%$ collapse recall on 3B/7B, $0\%$ benign nudges, and $0$ $E_\perp$ breaches. Angle sweeps (Figure~\ref{fig:studyO}B) mapped the phase cliff beyond $\theta = 0.25\text{ rad}$ and confirmed an active sub-cliff window on 7B at $\theta = 0.25\text{ rad}$ executing \textbf{320 live $SO(8)$ rotations} with $0$ suppressions, $1.077\times$ PPL, $d4=0.8198$, and fluent mathematical continuation.
+\subsection{Track O2: Loop Escape \& Exploratory $\theta=0.25$ Window}
+Resolving Tier 0 KV-cache lock-in ($\Delta d4 = 0.0$) and Mechanism B's multi-layer $43.35\times$ perplexity explosion (\texttt{O2b FAIL}), passing the pre-computed per-angle canary \texttt{ppl\_ratio\_observed} ($1.25\times$ cap) into \texttt{HelicalPitchGovernor.step()} alongside \texttt{decoding\_assist} lifted 4-gram diversity across all scales: $0.387 \to 0.911$ on 0.5B (recall $10/11$, 95\% CI $[0.587, 0.998]$), $0.162 \to 0.891$ on 3B (CI $[+0.625, +0.819]$, recall $22/22$ $[0.846, 1.000]$, 239 guard suppressions), and $0.117 \to 0.810$ on 7B (CI $[+0.634, +0.757]$, recall $24/24$ $[0.858, 1.000]$, 290 suppressions), with $0\%$ benign nudges and $0$ $E_\perp$ breaches. Angle sweeps (Figure~\ref{fig:studyO}B) mapped the phase cliff beyond $0.25\text{ rad}$; an exploratory sub-cliff diagnostic chosen during \texttt{Tier 2} at $\theta = 0.25\text{ rad}$ ran \textbf{320 live $SO(8)$ rotations} with $0$ suppressions, $1.077\times$ canary PPL, and $d4=0.8198$.
 
-\subsection{Track O3 \& Fix 1C: Multi-Agent Cycle Holonomy}
-Replacing out-of-domain Procrustes fits (3B \texttt{T1 FPR} $0.2125$) with 16-item role-matched OOS Procrustes maps plus 8-item threshold calibration cut clean false containment to $0.050$ (3B) and $0.025$ (7B). On 7B (\texttt{T2-O3}), heterophilic echo stress retained inter-role cycle holonomy ($\alpha_{\mathrm{echo}} = 1.4385\text{ rad}$), inflating naive pooled cutoffs to $1.42$. Applying \textbf{Fix 1C} (\texttt{cal\_drift} $= 1.1491$, \texttt{echo\_localized\_z\_threshold} $= 5.9175$, vs.\ uniform OOS echo max node $z = 1.7805$) restored \textbf{100.0\%} accuracy across all three regimes (\texttt{16/16} each), $\mathrm{AUROC} = 1.0000$, $\mathrm{auroc\_flux} = 1.0000$, \texttt{sym\_byz} $= 1.0000$ (\texttt{4/4}), $\mathrm{TPR}=1.0000$, $\mathrm{FPR}=0.0250$ (\texttt{2/80}), debate task accuracy $0.0625 \to 0.6250$, and 32 verified \texttt{vis\_frame.v1} frames (Table~\ref{tab:o3}, Figure~\ref{fig:studyO}C).
+\subsection{Track O3 \& Exploratory Fix 1C: 6-Agent Sheaf Holonomy}
+Using role-matched \texttt{6-agent} synthetic debate runs (zero MMLU data), replacing out-of-domain Procrustes fits (\texttt{3B T1 FPR} $17/80=0.213$) with 16-item role-matched OOS Procrustes maps and 8-item threshold splits cut clean FPR to $4/80=0.050$ (95\% CI $[0.014, 0.123]$) on 3B and $2/80=0.025$ ($[0.003, 0.087]$) on 7B, hitting $16/16$ per regime ($[0.794, 1.000]$) on \texttt{3B T1b} with debate accuracy $2/16 \to 12/16$ ($[0.476, 0.927]$). On 7B (\texttt{T2-O3}), heterophilic echo stress kept inter-role holonomy at $\alpha_{\mathrm{echo}} = 1.4385\text{ rad}$, inflating naive cutoffs to $1.42$. Designing \textbf{Fix 1C} post-failure (\texttt{cal\_drift} $= 1.1491$, \texttt{echo\_localized\_z\_threshold} $= 5.9175$ vs.\ echo max $z = 1.7805$) restored \textbf{16/16} ($[0.794, 1.000]$) per regime, $\mathrm{AUROC} = 1.0000$, \texttt{sym\_byz} $= 4/4$ ($[0.398, 1.000]$), $\mathrm{TPR}=16/16$, $\mathrm{FPR}=2/80$ ($0.025$, $[0.003, 0.087]$), debate accuracy $1/16 \to 10/16$ ($0.625$, $[0.354, 0.848]$), and 32 verified \texttt{vis\_frame.v1} frames (Table~\ref{tab:o3}, Figure~\ref{fig:studyO}C).
 
 \begin{table}[h]
 \centering
 \scriptsize
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
-\textbf{Run} & \textbf{Echo} & \textbf{Helix} & \textbf{Drift} & \textbf{AUROC} & \textbf{SymByz} & \textbf{FPR} \\
+\textbf{Run} & \textbf{Echo} & \textbf{Helix} & \textbf{Drift} & \textbf{AUROC} & \textbf{SymByz} & \textbf{FPR ($n=80$)} \\
 \midrule
-0.5B (\texttt{O3c}) & 0.10 & 1.00 & 1.00 & 1.000 & --- & 0.040 \\
-3B (\texttt{T1}) & 0.38 & 0.81 & 1.00 & 0.973 & 1.00 & 0.213 \\
-\textbf{3B (\texttt{T1b})} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{1.000} & \textbf{1.00} & 0.050 \\
-7B (\texttt{T2}) & 0.44 & 1.00 & 0.56 & 1.000 & 0.25 & 0.025 \\
-\textbf{7B (\texttt{T2b})} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{1.000} & \textbf{1.00} & \textbf{0.025} \\
+0.5B (\texttt{O3c}) & 0.10 & 1.00 & 1.00 & 1.000 & --- & 2/50 ($0.040$) \\
+3B (\texttt{T1}) & 6/16 & 13/16 & 16/16 & 0.973 & 4/4 & 17/80 ($0.213$) \\
+\textbf{3B (\texttt{T1b})} & \textbf{16/16} & \textbf{16/16} & \textbf{16/16} & \textbf{1.000} & \textbf{4/4} & 4/80 ($0.050$) \\
+7B (\texttt{T2}) & 7/16 & 16/16 & 9/16 & 1.000 & 1/4 & 2/80 ($0.025$) \\
+\textbf{7B (\texttt{T2b}*)} & \textbf{16/16} & \textbf{16/16} & \textbf{16/16} & \textbf{1.000} & \textbf{4/4} & 2/80 ($0.025$) \\
 \bottomrule
 \end{tabular}
-\caption{Track O3 regime classification evolution and Fix 1C restoration on \texttt{Qwen2.5-3B} and \texttt{Qwen2.5-7B}.}
+\caption{Track O3 \texttt{6-agent} regime classification evolution on \texttt{3B} and \texttt{7B} (*\texttt{T2b} uses exploratory Fix 1C; $95\%$ CI $[0.794, 1.000]$ for $16/16$, $[0.398, 1.000]$ for $4/4$).}
 \label{tab:o3}
 \end{table}
 
-\subsection{Track O4b: Physical Kinematics \& Molecular ADMET}
-Moving null-space $SO(4)$ ratchets from linear readout layers (Tier 0 SCARA $0.06\%$) to nonlinear early layers \texttt{[0,1]} cut SCARA shifted torque excess by \textbf{87.83\%} ($4.976 \to 0.606\text{ N}\cdot\text{m}$; peak torque $27.96 \to 16.30\text{ N}\cdot\text{m}$) with \textbf{31.4$\times$ less Stage-0 RMS drift} than online SGD ($0.00362$ vs.\ $0.11384\text{ rad}$, $E_\perp = 9.44\times 10^{-4} < 0.030$). On \texttt{PharmaADMETScoreNet}, Layer-4 null-space ratchets cut hERG MSE by $41.59\%$ ($53.53\%$ in \texttt{O4}) at $0.0001$ nominal \texttt{pIC50} MAE (vs.\ SGD $0.2261$), while blocking $5/5$ unattested, AI-signed, Cyrillic homoglyph-spoofed, replayed, and off-manifold red-team commits (Figure~\ref{fig:studyO}D).
+\subsection{Track O4b: Simulated Control \& Molecular ADMET}
+Moving null-space $SO(4)$ ratchets from linear readout layers (Tier 0 simulated SCARA $0.06\%$) to nonlinear early layers \texttt{[0,1]} cut simulated SCARA wet-slip torque excess by \textbf{87.83\%} ($4.976 \to 0.606\text{ N}\cdot\text{m}$; peak $27.96 \to 16.30\text{ N}\cdot\text{m}$) with \textbf{31.4$\times$ less Stage-0 RMS drift} than online SGD ($0.00362$ vs.\ $0.11384\text{ rad}$, $E_\perp = 9.44\times 10^{-4} < 0.030$). On simulated \texttt{PharmaADMETScoreNet}, Layer-4 null-space ratchets cut hERG MSE by $41.59\%$ (\texttt{O4b PASS}; distinct from the exploratory $-53.53\%$ sub-arm inside overall-failed \texttt{Tier 0 H\_O4}) at $0.0001$ nominal \texttt{pIC50} MAE (vs.\ SGD $0.2261$), while blocking $5/5$ unattested, AI-signed, Cyrillic homoglyph-spoofed, replayed, and off-manifold red-team commits (95\% CI $[0.478, 1.000]$; Figure~\ref{fig:studyO}D).
 
-\section{Falsifiers, Scale Limits \& Governance Scope}
+\section{Falsifiers, Exploratory Designations \& Artifact Checksums}
 \label{sec:limits}
-Study O isolates four falsifiable boundaries: (1) wider Transformers exhibit linear-blend fluency anomalies at 7B (\texttt{T2-O1}), making orthogonality guarantees complementary to, not replacements for, empirical perplexity telemetry; (2) coherence cliffs scale non-linearly near $0.25$--$0.35\text{ rad}$; (3) perfect multi-agent regime telemetry does not exceed the underlying model's trap-solving capability ($0.625$--$0.750$ 5-agent task ceiling); and (4) Fix 1C localization ($z$-gating) outperforms brittle token-entropy conjunctions (\texttt{O3c}) under heterophilic persona prompts.
+Five methodological limits qualify these results: (1) all seven runs used single fixed seeds and small $n$ ($16/16$ CI lower bound $0.794$, $4/4$ lower bound $0.398$, $5/5$ lower bound $0.478$); (2) three notable figures---\texttt{O4} $-53.53\%$ (on overall-\texttt{FAIL} \texttt{Tier 0}), $\theta=0.25\text{ rad}$ (picked in-run during \texttt{Tier 2}), and \textbf{Fix 1C} (designed after \texttt{T2-O3} failed)---are explicitly \textbf{exploratory}; (3) 7B linear blending inverted the expected fluency ordering (\texttt{T2-O1}); (4) Track O2 passed pre-computed per-angle canary PPL ratios rather than online per-token perplexity, and \texttt{6-agent} trap accuracy plateaued at $0.625$--$0.750$; and (5) Track O4/O4b SCARA and \texttt{PharmaADMET} environments are PyTorch simulations rather than hardware or wet-lab experiments.
+
+All 14 primary Study O result and telemetry JSON files are committed under \texttt{experiments/study\_o\_open\_helix/results/} and pinned to release tag \texttt{v5.7.0} (commit \texttt{8e150672d967383b772786f7225978fda8d9dbc0}) via \texttt{SHA256SUMS.txt} (Table~\ref{tab:sha}); local verification runs via \texttt{pip install -e ".[pqc,dev]"}, \texttt{pytest -q}, \texttt{sha256sum -c experiments/study\_o\_open\_helix/results/SHA256SUMS.txt}, and \texttt{python starbody\_cli.py ledger verify} on all four ledgers.
+
+\begin{table}[h]
+\centering
+\scriptsize
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{File (\texttt{study\_o\_...\_results.json})} & \textbf{SHA-256 Prefix (Full Digest in \texttt{SHA256SUMS.txt})} \\
+\midrule
+\texttt{tier0\_results.json} ($5{,}082$ B) & \texttt{778a352ec1195121...008c3ffe20} \\
+\texttt{mechanistic\_b\_results.json} ($9{,}116$ B) & \texttt{c576f9ed80974f9a...0ec73735b9} \\
+\texttt{verify\_c\_results.json} ($4{,}287$ B) & \texttt{58a24b98636a1094...02f097f4df} \\
+\texttt{tier1\_results.json} ($7{,}357$ B) & \texttt{2fe1d09e2268b031...2a6b98c9f2} \\
+\texttt{tier1b\_results.json} ($7{,}018$ B) & \texttt{36c320b8abdbf9f3...015f04855a} \\
+\texttt{tier2\_results.json} ($9{,}029$ B) & \texttt{c22ae4b3ef32d9b8...9cbf4fa69c} \\
+\texttt{tier2b\_results.json} ($2{,}445$ B) & \texttt{b9217c844797062f...f93ca41fef} \\
+\bottomrule
+\end{tabular}
+\caption{Committed Study O primary JSON result digests matching \texttt{experiments/study\_o\_open\_helix/results/SHA256SUMS.txt}.}
+\label{tab:sha}
+\end{table}
 
 \paragraph{Boundary \& Non-Certification Notice.}
 Published MIT-licensed as an as-is open reference specification (\url{https://github.com/cesarcastrodev/starbody-core}), \texttt{starbody-core v5.7.0} and its built-in domain profiles provide deterministic software telemetry and cryptographic/replay envelopes only. They do \textbf{not} constitute ISO 10218/SIL-3 safety PLCs, FDA SaMD clearance, legally valid PKI 21 CFR Part 11 electronic signatures, DO-178C qualification, or NIAP/CMVP validation (\texttt{hybrid-cnsa-2.0} denotes the \texttt{ML-DSA-87} + \texttt{Ed25519} software algorithm pair).

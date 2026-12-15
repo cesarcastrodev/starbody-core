@@ -33,6 +33,11 @@ dist/
 *.egg-info/
 *.tmp
 results/
+!experiments/study_o_open_helix/results/
+experiments/study_o_open_helix/results/*
+!experiments/study_o_open_helix/results/study_o_*_results.json
+!experiments/study_o_open_helix/results/study_o_*_frames.json
+!experiments/study_o_open_helix/results/SHA256SUMS.txt
 smp_local_vault/checkpoints/
 smp_local_vault/results/
 

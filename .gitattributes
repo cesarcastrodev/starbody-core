@@ -1,1 +1,3 @@
 experiments/colab_v54/study_m_holistic_manifold.py text eol=lf
+experiments/study_o_open_helix/results/*.json -text
+experiments/study_o_open_helix/results/SHA256SUMS.txt text eol=lf

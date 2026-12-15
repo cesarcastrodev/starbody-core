@@ -108,7 +108,7 @@ Every Study O GPU run executed under strict \texttt{prereg-enforced-v1} rules ac
 \subsection{Track O1: $SO(8)$ Kinematics \& 7B Fluency Inversion}
 Across $d \in \{896, 2048, 3584\}$, 4-stroke $SO(8)$ commutators held orthogonality within $1.94\times 10^{-15}$--$2.21\times 10^{-15}$, determinant $+1.0$, relative IEEE-754 \texttt{float32} L2 norm drift within $1.86\times 10^{-7}$ (3B) and $6.57\times 10^{-7}$ (7B), and cubic BCH scaling within $7.9798\times$--$7.9808\times$ (vs.\ $8.000\times$ exact). While holonomic orthogonal novelty exceeded linear blending at every scale ($0.878$ vs.\ $0.194$ at 0.5B; $0.623$ vs.\ $0.254$, 95\% CI $[+0.297, +0.439]$ at 3B; $0.480$ vs.\ $0.280$, CI $[+0.096, +0.317]$ at 7B), on \texttt{Qwen2.5-7B} the shallow linear blend unexpectedly lowered held-out PPL ($0.900\times$ vs.\ $0.990\times$), tripping an honest \texttt{H\_T2\_O1 FAIL} (Table~\ref{tab:overview}, Figure~\ref{fig:studyO}A).
 
-\subsection{Track O2: Loop Escape & Sub-Cliff Mapping}
+\subsection{Track O2: Loop Escape \& Sub-Cliff Mapping}
 Resolving Tier 0 KV-cache lock-in ($\Delta d4 = 0.0$) and Mechanism B's multi-layer $43.35\times$ perplexity explosion (\texttt{O2b FAIL}), adding \texttt{ppl\_coherence\_guard} ($1.25\times$ threshold) and \texttt{decoding\_assist} lifted 4-gram diversity across every scale: $0.387 \to 0.911$ on 0.5B ($1.154\times$ PPL), $0.162 \to 0.891$ on 3B (CI $[+0.625, +0.819]$, 239 guard suppressions), and $0.117 \to 0.810$ on 7B (CI $[+0.634, +0.757]$, 290 suppressions), with $100\%$ collapse recall on 3B/7B, $0\%$ benign nudges, and $0$ $E_\perp$ breaches. Angle sweeps (Figure~\ref{fig:studyO}B) mapped the phase cliff beyond $\theta = 0.25\text{ rad}$ and confirmed an active sub-cliff window on 7B at $\theta = 0.25\text{ rad}$ executing \textbf{320 live $SO(8)$ rotations} with $0$ suppressions, $1.077\times$ PPL, $d4=0.8198$, and fluent mathematical continuation.
 
 \subsection{Track O3 \& Fix 1C: Multi-Agent Cycle Holonomy}
@@ -132,7 +132,7 @@ Replacing out-of-domain Procrustes fits (3B \texttt{T1 FPR} $0.2125$) with 16-it
 \label{tab:o3}
 \end{table}
 
-\subsection{Track O4b: Physical Kinematics & Molecular ADMET}
+\subsection{Track O4b: Physical Kinematics \& Molecular ADMET}
 Moving null-space $SO(4)$ ratchets from linear readout layers (Tier 0 SCARA $0.06\%$) to nonlinear early layers \texttt{[0,1]} cut SCARA shifted torque excess by \textbf{87.83\%} ($4.976 \to 0.606\text{ N}\cdot\text{m}$; peak torque $27.96 \to 16.30\text{ N}\cdot\text{m}$) with \textbf{31.4$\times$ less Stage-0 RMS drift} than online SGD ($0.00362$ vs.\ $0.11384\text{ rad}$, $E_\perp = 9.44\times 10^{-4} < 0.030$). On \texttt{PharmaADMETScoreNet}, Layer-4 null-space ratchets cut hERG MSE by $41.59\%$ ($53.53\%$ in \texttt{O4}) at $0.0001$ nominal \texttt{pIC50} MAE (vs.\ SGD $0.2261$), while blocking $5/5$ unattested, AI-signed, Cyrillic homoglyph-spoofed, replayed, and off-manifold red-team commits (Figure~\ref{fig:studyO}D).
 
 \section{Falsifiers, Scale Limits \& Governance Scope}

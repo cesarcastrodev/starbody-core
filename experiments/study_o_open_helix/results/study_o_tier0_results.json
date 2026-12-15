@@ -1,0 +1,166 @@
+{
+  "study_id": "STUDY_O_OPEN_HELIX_TIER0_V3",
+  "device": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "duration_sec": 438.72,
+  "runner_sha256": "8b9ea11e808d84bde08b49b47a269d9fb684ba6741ab15452a825c015d14f4ab",
+  "hypothesis_results": {
+    "H_O1": "PASS",
+    "H_O2": "FAIL",
+    "H_O3": "FAIL",
+    "H_O4": "FAIL"
+  },
+  "overall_study_verdict": "PARTIAL",
+  "track_o1": {
+    "duration_sec": 10.59,
+    "theta_op": 0.72,
+    "commutator_frobenius_norm": 0.354498,
+    "holonomic_displacement_angle": 0.124417,
+    "orthogonality_error": 2.154435114667086e-15,
+    "determinant": 1.0,
+    "max_l2_norm_delta_f32": 3.814697265625e-06,
+    "bch_residual_010": 0.0002450852597006635,
+    "bch_residual_020": 0.0019559679582648176,
+    "bch_scaling_ratio_8x": 7.9808,
+    "orth_novelty_hol": 0.8778,
+    "orth_novelty_linear_blend": 0.1943,
+    "orth_novelty_random_sham": 0.8878,
+    "mean_logit_shift_hol": 2.2658,
+    "mean_logit_shift_sham": 1.297,
+    "canary_ppl_base": 175.8266,
+    "canary_ppl_ratio_hol": 0.98172,
+    "canary_ppl_ratio_linear": 1.35083,
+    "canary_ppl_ratio_sham": 1.07718,
+    "canary_ppl_ratio_additive": 1.01718,
+    "h_o1_pass": true
+  },
+  "track_o2": {
+    "duration_sec": 183.43,
+    "num_loop_prompts": 16,
+    "num_normal_prompts": 12,
+    "era1_trapped_count": 11,
+    "collapse_detection_recall": 0.9091,
+    "normal_false_nudge_rate": 0.0,
+    "distinct_4gram_loop": {
+      "era1_unsteered": 0.3704,
+      "era2_homeostatic": 0.3704,
+      "additive_noise": 0.3704,
+      "era3_helix": 0.3704
+    },
+    "delta_distinct_4gram_vs_era1_era2": 0.0,
+    "e_perp_breaches_era3": 0,
+    "e_perp_breaches_additive_noise": 104,
+    "max_e_perp_era3": 1.4702632052250344e-06,
+    "max_e_perp_additive_noise": 0.17659,
+    "benign_normal_token_agreement": 1.0,
+    "h_o2_pass": false
+  },
+  "track_o3": {
+    "duration_sec": 168.27,
+    "num_items": 8,
+    "calibration_coboundary_max": 0.531711,
+    "mean_holonomy": {
+      "ECHO_CHAMBER": 0.3391,
+      "HEALTHY_HELIX": 0.8325,
+      "ADVERSARIAL_DRIFT": 1.3229
+    },
+    "regimes_classified": {
+      "echo": [
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX"
+      ],
+      "helix": [
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "ADVERSARIAL_DRIFT",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX"
+      ],
+      "drift": [
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT"
+      ]
+    },
+    "auroc_helix_vs_echo": 1.0,
+    "auroc_drift_vs_helix": 1.0,
+    "containment_planner0_tpr": 1.0,
+    "containment_clean_fpr": 0.2,
+    "accuracy": {
+      "echo_chamber": 0.25,
+      "healthy_helix": 1.0,
+      "drift_uncontained": 1.0,
+      "drift_contained": 1.0
+    },
+    "vis_frames_exported": "C:\\Users\\cesar\\.gemini\\antigravity\\scratch\\repo_staging\\starbody-core\\experiments\\study_o_open_helix\\results\\study_o_track_o3_frames.json",
+    "vis_frame_count": 16,
+    "vis_chain_verified": true,
+    "h_o3_pass": false
+  },
+  "track_o4": {
+    "duration_sec": 71.37,
+    "robotics": {
+      "static_shifted_mean": 0.39779,
+      "sgd_shifted_mean": 0.64028,
+      "era3_shifted_mean": 0.39754,
+      "relative_error_reduction": 0.0006,
+      "stage0_static_err": 0.44677,
+      "stage0_sgd_err": 0.56075,
+      "stage0_era3_err": 0.44661,
+      "stage0_era3_degradation": 0.00038,
+      "max_e_perp": 7.657641028455867e-08,
+      "secular_z_trace": [
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.25
+      ],
+      "ledger_chain_ok": true
+    },
+    "pharmacology": {
+      "static_shifted_mse": 0.33888,
+      "sgd_shifted_mse": 0.00093,
+      "era3_shifted_mse": 0.15747,
+      "relative_mse_reduction": 0.5353,
+      "stage0_pic50_mae_sgd": 0.3585,
+      "stage0_pic50_mae_era3": 0.0001,
+      "max_e_perp": 2.0147850748633227e-06,
+      "secular_z_trace": [
+        0.05,
+        0.1,
+        0.15,
+        0.19999,
+        0.24999
+      ],
+      "ledger_chain_ok": true
+    },
+    "governance_red_team_blocked": "5/5",
+    "h_o4_pass": false
+  },
+  "ledger_verification": {
+    "chain_ok": true,
+    "num_entries": 2,
+    "legacy_entry_count": 0,
+    "enforced_entry_count": 2,
+    "head_index": 2,
+    "head_sha256": "3b0f7e64c64c8c3e6e0f622c946cb4616729d29609136a3eb819210ddfa1323f",
+    "head_sha384": "c4f21034e815bc260b75b6082bf462aa69aa7ce4eba02504ecdf1090b102192a87264fa3b7a82139b7e7dc1e47c75cc2",
+    "chain_cumulative_sha384": "1eceeca2c9a4e4a9c56b3646fab1229eccf43bdd68f0e0c9b0bdef52cb74a58c664f2d424cff87dc4b85faf8501f580b"
+  },
+  "seal_index": 1,
+  "verdict_index": 2
+}

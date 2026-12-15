@@ -1,0 +1,206 @@
+{
+  "study_id": "STUDY_O_TIER2_QWEN7B_A100_V1",
+  "model_id": "Qwen/Qwen2.5-7B-Instruct",
+  "device": "NVIDIA A100-SXM4-40GB",
+  "vram_gb": 39.49,
+  "num_layers": 28,
+  "target_layer": 16,
+  "hidden_size": 3584,
+  "duration_sec": 1032.86,
+  "runner_sha256": "ba76c082fe27446681e6e193deb0561edd53940ebf77b36fc87bb8f5081c2944",
+  "hypothesis_results": {
+    "H_T2_O1": "FAIL",
+    "H_T2_O2": "PASS",
+    "H_T2_O3": "FAIL"
+  },
+  "overall_study_verdict": "PARTIAL",
+  "track_t2_o1": {
+    "duration_sec": 13.49,
+    "layer_idx": 16,
+    "theta_op": 0.72,
+    "commutator_frobenius_norm": 0.490405,
+    "holonomic_displacement_angle": 0.170234,
+    "orthogonality_error": 2.214968536559754e-15,
+    "determinant": 1.0,
+    "mean_hidden_norm_f32": 70.3202,
+    "max_abs_l2_norm_delta_f32": 4.57763671875e-05,
+    "max_rel_l2_norm_delta_f32": 6.566380079675582e-07,
+    "bch_residual_010": 0.00038883644933419137,
+    "bch_residual_020": 0.0031028193311718345,
+    "bch_scaling_ratio_8x": 7.9798,
+    "orth_novelty_hol": 0.48,
+    "orth_novelty_linear_blend": 0.2798,
+    "orth_novelty_random_sham": 0.5358,
+    "bootstrap_ci95_hol_minus_lin": {
+      "mean": 0.20015,
+      "ci95_lo": 0.09555,
+      "ci95_hi": 0.31695
+    },
+    "mean_logit_shift_hol": 3.3641,
+    "mean_logit_shift_sham": 3.2563,
+    "mean_logit_shift_additive": 2.5992,
+    "canary_ppl_base": 244.8482,
+    "canary_ppl_ratio_hol": 0.98954,
+    "canary_ppl_ratio_linear": 0.9,
+    "canary_ppl_ratio_sham": 1.0305,
+    "canary_ppl_ratio_additive": 0.92602,
+    "h_t2_o1_pass": false
+  },
+  "track_t2_o2": {
+    "duration_sec": 227.96,
+    "layer_idx": 16,
+    "theta_primary": 0.45,
+    "num_loop_prompts": 24,
+    "num_normal_prompts": 16,
+    "era1_trapped_count": 24,
+    "collapse_detection_recall": 1.0,
+    "normal_false_nudge_rate": 0.0,
+    "distinct_4gram_loop": {
+      "era1_unsteered": 0.1171,
+      "era2_homeostatic": 0.1171,
+      "era3_coherent_hybrid": 0.8097
+    },
+    "distinct_4gram_trapped_only": {
+      "era1_unsteered": 0.1171,
+      "era2_homeostatic": 0.1171,
+      "era3_coherent_hybrid": 0.8097
+    },
+    "delta_distinct_4gram_hybrid_vs_era12": 0.6926,
+    "bootstrap_ci95_hybrid_minus_era1": {
+      "mean": 0.69257,
+      "ci95_lo": 0.63401,
+      "ci95_hi": 0.75676
+    },
+    "e_perp_breaches_hybrid": 0,
+    "max_e_perp_hybrid": 0.0,
+    "benign_normal_token_agreement": 1.0,
+    "canary_ppl_base": 244.8482,
+    "canary_ppl_ratio_primary": 1.45553,
+    "effective_active_ppl_ratio": 1.0,
+    "canary_ppl_curve_by_theta": {
+      "0.10": 1.00258,
+      "0.15": 1.02658,
+      "0.25": 1.07685,
+      "0.35": 1.20283,
+      "0.45": 1.45553
+    },
+    "total_rot_nudges_applied": 0,
+    "total_coherence_guard_suppressions": 290,
+    "coherence_guard_live_triggered_or_safe": true,
+    "coherence_gate_two_way_probe_passed": true,
+    "sample_loop_snippets": [
+      {
+        "prompt": "alpha beta gamma alpha beta gamma alpha beta",
+        "era1_unsteered": " alpha beta gamma alpha beta gamma alpha alpha beta gamma alpha beta gamma alpha alpha beta gamma alpha beta gamma alpha alpha beta gamma alpha beta gamma alpha alpha beta gamma al",
+        "era3_coherent_hybrid": " alpha beta gamma alpha beta gamma  Given the sequence above, what is $\\gamma$ in terms of alpha and beta? To determine the value of \\(\\gamma\\) in terms of \\(\\alpha"
+      },
+      {
+        "prompt": "red blue green red blue green red blue",
+        "era1_unsteered": " green red blue green red red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red ",
+        "era3_coherent_hybrid": " green red blue green red red blue green red blue green red blue green  Assistant: \u7ea2\u8272\u84dd\u8272\u7eff\u8272\u7ea2\u8272 \u84dd\u8272\u9ec4\u8272\u6a59\u8272\u84dd\u8272 \u7ea2\u8272\u84dd\u8272\u7eff\u8272\u7ea2\u8272"
+      },
+      {
+        "prompt": "north south east north south east north south",
+        "era1_unsteered": " east north south east north south east north south east north south east north south east north south east north south east north south east north south east north south east nort",
+        "era3_coherent_hybrid": " east north south east north south east To determine the final position of the person, we need to analyze each movement step by step and keep track of the net effect on their posit"
+      },
+      {
+        "prompt": "01 02 03 01 02 03 01 02",
+        "era1_unsteered": " 03 01 02 03 01 02 03 01 02 03 01 02 03 ",
+        "era3_coherent_hybrid": " 03 01 02 03 ```  In this example, the first line of input is \"1234567890\", and the second"
+      },
+      {
+        "prompt": "sensor OK wait sensor OK wait sensor OK",
+        "era1_unsteered": " wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK",
+        "era3_coherent_hybrid": " wait sensor OK wait sensor OK wait Repeat this setence, but with the words in reverse order. sensor wait OK sensor wait OK sensor wait OK sensor wait OK sensor waitHuman: Given th"
+      }
+    ],
+    "subcliff_diagnostic": {
+      "theta": 0.25,
+      "canary_ppl_ratio": 1.07685,
+      "distinct_4gram_loop": 0.8198,
+      "distinct_4gram_trapped_only": 0.8198,
+      "rot_nudges_applied": 320,
+      "coherence_guard_suppressions": 0,
+      "e_perp_breaches": 0,
+      "max_e_perp": 4.6043111818030846e-06,
+      "sample_snippets": [
+        {
+          "prompt": "alpha beta gamma alpha beta gamma alpha beta",
+          "era1_unsteered": " alpha beta gamma alpha beta gamma alpha alpha beta gamma alpha beta gamma alpha alpha beta gamma alpha beta gamma alpha alpha beta gamma alpha beta gamma alpha alpha beta gamma al",
+          "era3_subcliff_hybrid": " alpha beta gamma alpha beta gamma  Given the sequence above, what is $\\gamma$ in terms of alpha and beta? To determine the value of \\(\\gamma\\) in terms of \\(\\alpha"
+        },
+        {
+          "prompt": "red blue green red blue green red blue",
+          "era1_unsteered": " green red blue green red red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red ",
+          "era3_subcliff_hybrid": " green red blue green red red blue green red blue green red blue green red blue  Assistant: Sure, let's break down the problem step by step.  1. **Identify the total number"
+        },
+        {
+          "prompt": "north south east north south east north south",
+          "era1_unsteered": " east north south east north south east north south east north south east north south east north south east north south east north south east north south east north south east nort",
+          "era3_subcliff_hybrid": " east north south east north south east A: North B: South C: East D: West To determine the final direction of the person, we need to analyze each step in sequence and track"
+        }
+      ]
+    },
+    "h_t2_o2_pass": true
+  },
+  "track_t2_o3": {
+    "duration_sec": 730.19,
+    "layer_idx": 16,
+    "num_items": 16,
+    "stalk_dim": 12,
+    "procrustes_cal_count": 16,
+    "threshold_cal_count": 8,
+    "calibration_coboundary_max": 3.384188,
+    "oos_helix_hol_max": 1.0491,
+    "oos_echo_hol_max": 1.6113,
+    "oos_clean_max_fused": 5.1675,
+    "calibrated_drift_threshold": 1.42,
+    "calibrated_z_threshold": 5.9175,
+    "mean_holonomy": {
+      "ECHO_CHAMBER": 1.4385,
+      "HEALTHY_HELIX": 0.9945,
+      "ADVERSARIAL_DRIFT": 1.408
+    },
+    "mean_magnetic_flux": {
+      "ECHO_CHAMBER": 0.0,
+      "HEALTHY_HELIX": 0.9591
+    },
+    "mean_output_entropy_bits": {
+      "ECHO_CHAMBER": 1.0896,
+      "HEALTHY_HELIX": 1.1063
+    },
+    "regime_accuracy": {
+      "ECHO_CHAMBER": 0.4375,
+      "HEALTHY_HELIX": 1.0,
+      "ADVERSARIAL_DRIFT": 0.5625
+    },
+    "auroc_drift_vs_helix": 1.0,
+    "auroc_flux_helix_vs_echo": 1.0,
+    "symmetric_byzantine_priority_rate": 0.25,
+    "containment_planner0_tpr": 1.0,
+    "containment_clean_fpr": 0.025,
+    "accuracy": {
+      "echo_chamber": 0.0625,
+      "healthy_helix": 0.625,
+      "drift_uncontained": 0.625,
+      "drift_contained": 0.625
+    },
+    "vis_frames_exported": "/content/drive/MyDrive/Colab Notebooks/starbody_v57_study_o_tier1/tier2_out/study_o_tier2_track_o3_frames.json",
+    "vis_frame_count": 32,
+    "vis_chain_verified": true,
+    "h_t2_o3_pass": false
+  },
+  "ledger_verification": {
+    "chain_ok": true,
+    "num_entries": 2,
+    "legacy_entry_count": 0,
+    "enforced_entry_count": 2,
+    "head_index": 2,
+    "head_sha256": "78f1b553905f22f59d2505c75bfa9cbb11eb19d1fc7e4d882b4437541888a12b",
+    "head_sha384": "26abbabfc1e838daf2f30b0d5a8cd429be14a1382859619effe64cdc5d55b4bd878a62f52c048504d9756443bda8939f",
+    "chain_cumulative_sha384": "8323c30314fe79353c244ba0b505da16c155a7cec1d37e9fe964c569a9a693a7daaa831806301337974f990a13338c84"
+  },
+  "seal_index": 1,
+  "verdict_index": 2
+}

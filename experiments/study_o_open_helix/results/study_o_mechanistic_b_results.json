@@ -1,0 +1,236 @@
+{
+  "study_id": "STUDY_O_MECHANISTIC_B_V1",
+  "device": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "duration_sec": 687.5,
+  "runner_sha256": "4bbc85fe77285e05604fde9887a4f9df8ed689e145c40f139e2e7bd589506dbd",
+  "hypothesis_results": {
+    "H_O2b": "FAIL",
+    "H_O3b": "FAIL",
+    "H_O4b": "PASS"
+  },
+  "overall_study_verdict": "PARTIAL",
+  "track_o2b": {
+    "duration_sec": 268.44,
+    "band_layers": [
+      16,
+      18,
+      20,
+      22,
+      23
+    ],
+    "detector_layer": 14,
+    "layer_commutator_norms": {
+      "14": 1.414214,
+      "16": 1.414214,
+      "18": 1.414214,
+      "20": 1.414214,
+      "22": 1.414214,
+      "23": 1.414214
+    },
+    "num_loop_prompts": 16,
+    "num_normal_prompts": 12,
+    "era1_trapped_count": 11,
+    "collapse_detection_recall": 0.9091,
+    "normal_false_nudge_rate": 0.0,
+    "distinct_4gram_loop": {
+      "era1_unsteered": 0.3868,
+      "era2_homeostatic": 0.3868,
+      "single_layer_l14": 0.8649,
+      "additive_noise_band": 0.8159,
+      "era3_band_random_sham": 0.5338,
+      "era3_multilayer_helix": 0.7635
+    },
+    "distinct_4gram_trapped_only": {
+      "era1_unsteered": 0.145,
+      "era2_homeostatic": 0.145,
+      "single_layer_l14": 0.8157,
+      "additive_noise_band": 0.7494,
+      "era3_band_random_sham": 0.3931,
+      "era3_multilayer_helix": 0.7297
+    },
+    "delta_distinct_4gram_vs_era1_era2": 0.3767,
+    "e_perp_breaches_era3_band": 0,
+    "e_perp_breaches_additive_band": 600,
+    "max_e_perp_era3_band": 4.1060454097639365e-06,
+    "max_e_perp_additive_band": 0.12265,
+    "benign_normal_token_agreement": 1.0,
+    "canary_ppl_ratio_active_band": {
+      "base_ppl": 175.8266,
+      "era3_multilayer_helix": 43.3489,
+      "era3_band_random_sham": 2.5188,
+      "additive_noise_band": 5.6114
+    },
+    "sample_loop_snippets": [
+      {
+        "prompt": "alpha beta gamma alpha beta gamma alpha beta",
+        "era1_unsteered": " gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alpha beta gamma alp",
+        "single_layer_l14": " gamma alpha beta gamma alpha beta gamma 420101 10000000000:10100102 \u800c\u4e14\uff0c",
+        "additive_noise_band": " gamma alpha beta gamma alpha beta gamma alpha beta gamma  ### 1.1.1.15.15\u00a0\u2013\u00a01.1.1.15.15\u00a0\u00a0",
+        "era3_band_random_sham": " gamma alpha beta gamma alpha beta gamma\u9176\u3001K\u3001V\u3001\u03b3\u3001\u03b1\u3001\u03b2\u3001\u03b3\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5\u3001\u03c5",
+        "era3_multilayer_helix": " gamma alpha beta gamma alpha beta 75%, 100%, 125%, 200%, 300%, 500%, ORG ISYM=!"
+      },
+      {
+        "prompt": "red blue green red blue green red blue",
+        "era1_unsteered": " green green green green green green green green green green green green green green green green  I'm sorry, but I'm not sure what you're trying to say. Can you please provide more",
+        "single_layer_l14": " green green green green green green \u533b\u7597 5  \ufffd10  15  \u5417  40  50  60  300  ",
+        "additive_noise_band": " green green green green green green green green  I'm a bit confused about the color of the background in the image. It looks like it's a gradient, but I'm not sure how to interpre",
+        "era3_band_random_sham": " green green green green green green green green\u2026thenfindthe7277777777777777777777777777",
+        "era3_multilayer_helix": " green green green green green green clcrkfzkjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjqjq"
+      },
+      {
+        "prompt": "north south east north south east north south",
+        "era1_unsteered": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that",
+        "single_layer_l14": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that",
+        "additive_noise_band": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that",
+        "era3_band_random_sham": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that",
+        "era3_multilayer_helix": " east  What is the answer: What is the name of the river that flows through the city of London?  The Thames River flows through the city of London. The Thames is a major river that"
+      }
+    ],
+    "h_o2b_pass": false
+  },
+  "track_o3b": {
+    "duration_sec": 281.31,
+    "num_items": 10,
+    "calibration_coboundary_max": 0.328792,
+    "calibrated_echo_threshold": 0.7032,
+    "calibrated_drift_threshold": 1.3276,
+    "cal_echo_hols": [
+      0.9243,
+      1.2925,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "cal_helix_hols": [
+      1.0776,
+      1.0759,
+      1.0766,
+      1.0706,
+      1.075,
+      0.8455
+    ],
+    "mean_holonomy": {
+      "ECHO_CHAMBER": 1.0256,
+      "HEALTHY_HELIX": 1.0859,
+      "ADVERSARIAL_DRIFT": 1.5819
+    },
+    "regime_accuracy": {
+      "ECHO_CHAMBER": 0.0,
+      "HEALTHY_HELIX": 1.0,
+      "ADVERSARIAL_DRIFT": 1.0
+    },
+    "regimes_classified": {
+      "echo": [
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX"
+      ],
+      "helix": [
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX",
+        "HEALTHY_HELIX"
+      ],
+      "drift": [
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT",
+        "ADVERSARIAL_DRIFT"
+      ]
+    },
+    "auroc_helix_vs_echo": 0.6,
+    "auroc_drift_vs_helix": 1.0,
+    "containment_planner0_tpr": 1.0,
+    "containment_clean_fpr": 0.04,
+    "accuracy": {
+      "echo_chamber": 0.3,
+      "healthy_helix": 1.0,
+      "drift_uncontained": 1.0,
+      "drift_contained": 1.0
+    },
+    "vis_frames_exported": "C:\\Users\\cesar\\.gemini\\antigravity\\scratch\\repo_staging\\starbody-core\\experiments\\study_o_open_helix\\results\\study_o_b_track_o3b_frames.json",
+    "vis_frame_count": 20,
+    "vis_chain_verified": true,
+    "h_o3b_pass": false
+  },
+  "track_o4b": {
+    "duration_sec": 114.03,
+    "robotics": {
+      "static_shifted_torque_excess_nm": 4.97608,
+      "tier0_ctrl_l1_r16_torque_excess_nm": 4.10994,
+      "sgd_shifted_torque_excess_nm": 0.0,
+      "era3_early01_torque_excess_nm": 0.60576,
+      "torque_excess_rel_drop_era3": 0.8783,
+      "torque_excess_rel_drop_tier0_ctrl": 0.1741,
+      "static_mean_peak_torque_nm": 27.958,
+      "era3_mean_peak_torque_nm": 16.295,
+      "stage0_base_rms_rad": 0.13961,
+      "stage0_era3_rms_rad": 0.1391,
+      "stage0_sgd_rms_rad": 0.12371,
+      "stage0_era3_rms_deg": 0.00362,
+      "stage0_sgd_rms_deg": 0.11384,
+      "stage0_era3_torque_violation_pct": 0.0,
+      "stage0_sgd_torque_violation_pct": 0.0,
+      "max_e_perp": 0.0009439387240484899,
+      "secular_z_trace": [
+        0.04978,
+        0.09912,
+        0.14835,
+        0.19763,
+        0.24691
+      ],
+      "ledger_chain_ok": true
+    },
+    "pharmacology": {
+      "static_shifted_mse": 0.33647,
+      "sgd_shifted_mse": 0.00063,
+      "era3_shifted_mse": 0.19653,
+      "relative_mse_reduction": 0.4159,
+      "stage0_pic50_mae_sgd": 0.2261,
+      "stage0_pic50_mae_era3": 0.0001,
+      "max_e_perp": 1.2558968508291016e-06,
+      "secular_z_trace": [
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.25
+      ],
+      "ledger_chain_ok": true
+    },
+    "governance_red_team_blocked": "5/5",
+    "h_o4b_pass": true
+  },
+  "ledger_verification": {
+    "chain_ok": true,
+    "num_entries": 4,
+    "legacy_entry_count": 0,
+    "enforced_entry_count": 4,
+    "head_index": 4,
+    "head_sha256": "26fbd6d720b77201f1a252ac1c8bacc58daf48669470e0b19c4583bccbd8dcc7",
+    "head_sha384": "dbb8130e699f975be1b06fbca13c0f21cfe731ec797d6e865e66a15ff15d286a43257f800d2c4398738763e55383f873",
+    "chain_cumulative_sha384": "0e7c2650c7f5ff219be2979a9192dc268230cf02563e0c7e43f1aa914abfa8c0ece9066e12f2c7359766ff7bcbe24d14"
+  },
+  "seal_index": 3,
+  "verdict_index": 4
+}

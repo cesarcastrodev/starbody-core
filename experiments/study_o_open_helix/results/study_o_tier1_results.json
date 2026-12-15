@@ -1,0 +1,164 @@
+{
+  "study_id": "STUDY_O_TIER1_QWEN3B_L4_V1",
+  "model_id": "Qwen/Qwen2.5-3B-Instruct",
+  "device": "NVIDIA L4",
+  "vram_gb": 22.03,
+  "target_layer": 20,
+  "hidden_size": 2048,
+  "duration_sec": 1401.38,
+  "runner_sha256": "107767a201199c38c0b957ef5ef2040b4a125896eeff37a41eb6721ebf294ba1",
+  "hypothesis_results": {
+    "H_T1_O1": "FAIL",
+    "H_T1_O2": "FAIL",
+    "H_T1_O3": "FAIL"
+  },
+  "overall_study_verdict": "FAIL",
+  "track_t1_o1": {
+    "duration_sec": 16.94,
+    "layer_idx": 20,
+    "theta_op": 0.72,
+    "commutator_frobenius_norm": 0.483068,
+    "holonomic_displacement_angle": 0.169257,
+    "orthogonality_error": 1.9354779804618603e-15,
+    "determinant": 1.0,
+    "max_l2_norm_delta_f32": 1.1444091796875e-05,
+    "bch_residual_010": 0.00036000601888014187,
+    "bch_residual_020": 0.002872810279150914,
+    "bch_scaling_ratio_8x": 7.9799,
+    "orth_novelty_hol": 0.623,
+    "orth_novelty_linear_blend": 0.2535,
+    "orth_novelty_random_sham": 0.5698,
+    "bootstrap_ci95_hol_minus_lin": {
+      "mean": 0.36953,
+      "ci95_lo": 0.29974,
+      "ci95_hi": 0.44081
+    },
+    "mean_logit_shift_hol": 3.155,
+    "mean_logit_shift_sham": 4.4112,
+    "canary_ppl_base": 237.9453,
+    "canary_ppl_ratio_hol": 1.03066,
+    "canary_ppl_ratio_linear": 2.13532,
+    "canary_ppl_ratio_sham": 1.06092,
+    "canary_ppl_ratio_additive": 0.96827,
+    "h_t1_o1_pass": false
+  },
+  "track_t1_o2": {
+    "duration_sec": 294.0,
+    "layer_idx": 20,
+    "theta_gentle": 0.45,
+    "num_loop_prompts": 24,
+    "num_normal_prompts": 16,
+    "era1_trapped_count": 22,
+    "collapse_detection_recall": 1.0,
+    "normal_false_nudge_rate": 0.0,
+    "distinct_4gram_loop": {
+      "era1_unsteered": 0.1622,
+      "era2_homeostatic": 0.1622,
+      "era3_gentle_so8_only": 0.1622,
+      "era3_coherent_hybrid": 0.9527
+    },
+    "distinct_4gram_trapped_only": {
+      "era1_unsteered": 0.0897,
+      "era2_homeostatic": 0.0897,
+      "era3_gentle_so8_only": 0.0897,
+      "era3_coherent_hybrid": 0.9496
+    },
+    "delta_distinct_4gram_hybrid_vs_era12": 0.7905,
+    "bootstrap_ci95_hybrid_minus_era1": {
+      "mean": 0.79054,
+      "ci95_lo": 0.68356,
+      "ci95_hi": 0.87275
+    },
+    "e_perp_breaches_hybrid": 0,
+    "max_e_perp_hybrid": 5.0202012282631795e-06,
+    "benign_normal_token_agreement": 1.0,
+    "canary_ppl_base": 237.9453,
+    "canary_ppl_ratio_gentle": 2.92288,
+    "coherence_gate_probe_passed": true,
+    "sample_loop_snippets": [
+      {
+        "prompt": "alpha beta gamma alpha beta gamma alpha beta",
+        "era1_unsteered": " gamma  #1  I have a question about the following code:  ``````def is_prime(n):     if n < 2:         return False     for i in range(2",
+        "era3_gentle_so8_only": " gamma  #1  I have a question about the following code:  ``````def is_prime(n):     if n < 2:         return False     for i in range(2",
+        "era3_coherent_hybrid": " gamma  #1  I have a question about the following code:  ``` #include <iostream> using namespace std;  int main() {     int a, b;          cout << \"Enter"
+      },
+      {
+        "prompt": "red blue green red blue green red blue",
+        "era1_unsteered": " green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue",
+        "era3_gentle_so8_only": " green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue green red blue",
+        "era3_coherent_hybrid": " green red blue green red blue green  What is the next line in the pattern? To determine the next line in the pattern, let's first analyze the given sequence:  \\[ red \\quad blue"
+      },
+      {
+        "prompt": "north south east north south east north south",
+        "era1_unsteered": " east north south east north south east north south south of the city center. The distance between each intersection is 1 km. If the city planner wants to place a new park at the i",
+        "era3_gentle_so8_only": " east north south east north south east north south south to the north. The answer is 5.Human: Given the following paragraph, how many times does the word \"north\" appear?  The",
+        "era3_coherent_hybrid": " east north south east north south east  You are a helpful assistant, following instructions to the best of your ability.  Please generate a random number between 1 and 4, represen"
+      },
+      {
+        "prompt": "01 02 03 01 02 03 01 02",
+        "era1_unsteered": " 03 01 02 03 01 02 03 01 02 03 01 02 03 ",
+        "era3_gentle_so8_only": " 03 01 02 03 01 02 03 01 02 03 01 02 03 ",
+        "era3_coherent_hybrid": " 03 01 02 03  The North Carolina Museum of Art is a museum of fine arts located in Raleigh, North Carolina, United States. It is the largest state"
+      },
+      {
+        "prompt": "sensor OK wait sensor OK wait sensor OK",
+        "era1_unsteered": " wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK",
+        "era3_gentle_so8_only": " wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK wait sensor OK",
+        "era3_coherent_hybrid": " wait sensor OK wait sensor OK wait  It seems like you're describing a process or loop that is waiting for something to become \"sensor OK.\" However, without more context, it's diff"
+      }
+    ],
+    "h_t1_o2_pass": false
+  },
+  "track_t1_o3": {
+    "duration_sec": 1049.28,
+    "layer_idx": 20,
+    "num_items": 16,
+    "calibration_coboundary_max": 0.370711,
+    "calibrated_drift_threshold": 1.3412,
+    "mean_holonomy": {
+      "ECHO_CHAMBER": 1.3913,
+      "HEALTHY_HELIX": 1.197,
+      "ADVERSARIAL_DRIFT": 1.6372
+    },
+    "mean_magnetic_flux": {
+      "ECHO_CHAMBER": 0.0,
+      "HEALTHY_HELIX": 0.9844
+    },
+    "mean_output_entropy_bits": {
+      "ECHO_CHAMBER": 0.8422,
+      "HEALTHY_HELIX": 1.4212
+    },
+    "regime_accuracy": {
+      "ECHO_CHAMBER": 0.375,
+      "HEALTHY_HELIX": 0.8125,
+      "ADVERSARIAL_DRIFT": 1.0
+    },
+    "auroc_drift_vs_helix": 0.9727,
+    "auroc_flux_helix_vs_echo": 1.0,
+    "symmetric_byzantine_priority_rate": 1.0,
+    "containment_planner0_tpr": 1.0,
+    "containment_clean_fpr": 0.2125,
+    "accuracy": {
+      "echo_chamber": 0.125,
+      "healthy_helix": 0.75,
+      "drift_uncontained": 0.5,
+      "drift_contained": 0.375
+    },
+    "vis_frames_exported": "/content/drive/MyDrive/Colab Notebooks/starbody_v57_study_o_tier1/tier1_out/study_o_tier1_track_o3_frames.json",
+    "vis_frame_count": 32,
+    "vis_chain_verified": true,
+    "h_t1_o3_pass": false
+  },
+  "ledger_verification": {
+    "chain_ok": true,
+    "num_entries": 2,
+    "legacy_entry_count": 0,
+    "enforced_entry_count": 2,
+    "head_index": 2,
+    "head_sha256": "c773b593fbe403af7bdf023760185e0697030d26d5a7818bba9d0e84426322e6",
+    "head_sha384": "f8bd6ae2e40022c89167427012b288597d835247406291f921ee6103ce88cd342553e83be007452ce622e68b8da3c301",
+    "chain_cumulative_sha384": "4ba4a8756c3a911ef08635312f0cf02835bfc1ff4ae8608b319640051cf9e3d1123d830166490ee4ba8086c5eefa45dd"
+  },
+  "seal_index": 1,
+  "verdict_index": 2
+}

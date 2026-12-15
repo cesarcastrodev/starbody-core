@@ -1,0 +1,5618 @@
+[
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q1",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.034027,
+        "oklch": [
+          0.435652,
+          0.133113,
+          232.0
+        ],
+        "pos_spectral": [
+          0.86989,
+          -0.445089,
+          -0.313509
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.572311,
+          -0.361772,
+          -0.101842
+        ],
+        "sheaf_energy": 112.300346,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.367959,
+          -0.37446,
+          1.508139
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.856018,
+          -0.257083,
+          0.026102
+        ],
+        "sheaf_energy": 118.341426,
+        "byzantine_score": 16.607661,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.680555,
+          0.657352,
+          -0.856091
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.545599,
+          -0.098028,
+          -0.339875
+        ],
+        "sheaf_energy": 105.635241,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.613165,
+          0.254668,
+          -0.146537
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.25365,
+          0.712274,
+          0.064993
+        ],
+        "sheaf_energy": 89.126203,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.125774,
+          0.064395,
+          0.176029
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.343202,
+          0.127531,
+          -0.266095
+        ],
+        "sheaf_energy": 109.037024,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.11877,
+        "oklch": [
+          0.474634,
+          0.140069,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.308767,
+          -0.156866,
+          -0.36803
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.648555,
+          -0.122921,
+          0.616718
+        ],
+        "sheaf_energy": 116.43129,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.329684,
+        "sheaf_frustration": 11.277799,
+        "magnetic_phase": 0.852701,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.35163,
+        "sheaf_frustration": 7.518533,
+        "magnetic_phase": -0.852701,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.330687,
+        "sheaf_frustration": 11.253499,
+        "magnetic_phase": 0.853279,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.352342,
+        "sheaf_frustration": 7.502332,
+        "magnetic_phase": -0.853279,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.944475,
+        "sheaf_frustration": 2.857843,
+        "magnetic_phase": 1.364947,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.709273,
+        "sheaf_frustration": 1.905229,
+        "magnetic_phase": -1.364947,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.042605,
+        "sheaf_frustration": 2.067061,
+        "magnetic_phase": 1.46418,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.757588,
+        "sheaf_frustration": 1.378041,
+        "magnetic_phase": -1.46418,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.05556,
+        "sheaf_frustration": 1.968265,
+        "magnetic_phase": 1.477512,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.763851,
+        "sheaf_frustration": 1.312177,
+        "magnetic_phase": -1.477512,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.144905,
+        "sheaf_frustration": 1.318262,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.806367,
+        "sheaf_frustration": 0.878842,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.405113,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 51.237882,
+      "max_byzantine_z": 16.6077,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.5,
+        "continuity": 0.5,
+        "kruskal_stress": 0.333149,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.079025,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.264939,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.832329,
+        "max_holonomy_angle": 0.832329,
+        "mean_magnetic_flux": 0.252781,
+        "max_magnetic_flux": 0.252781,
+        "normalized_frustration": 0.264939
+      }
+    },
+    "frame_sha384": "db48143408a65c6e74f6afd61ccb7c12ec880bb7aefbd98ab8ed46e87d4b91f1509af4383b843de81b88cbc87b58422a"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q1",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "db48143408a65c6e74f6afd61ccb7c12ec880bb7aefbd98ab8ed46e87d4b91f1509af4383b843de81b88cbc87b58422a",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.379767,
+          -0.626422,
+          -0.161497
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.84683,
+          -1.556551,
+          -0.70215
+        ],
+        "sheaf_energy": 3854.159612,
+        "byzantine_score": 38.816672,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.750356,
+        "oklch": [
+          0.765164,
+          0.191909,
+          340.7298
+        ],
+        "pos_spectral": [
+          -0.20545,
+          -0.073379,
+          1.347492
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.085792,
+          -0.004357,
+          0.071267
+        ],
+        "sheaf_energy": 115.110818,
+        "byzantine_score": 4.502136,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.111723,
+        "oklch": [
+          0.471393,
+          0.13949,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.035637,
+          0.600824,
+          0.083228
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.092436,
+          0.688645,
+          0.146727
+        ],
+        "sheaf_energy": 103.845023,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.191875,
+          0.4363,
+          -0.187599
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.136975,
+          0.104529,
+          -0.112215
+        ],
+        "sheaf_energy": 86.03628,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.409191,
+          0.019885,
+          -0.458781
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.086122,
+          0.365175,
+          0.056552
+        ],
+        "sheaf_energy": 103.844724,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.017369,
+        "oklch": [
+          0.42799,
+          0.131746,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.537614,
+          -0.357208,
+          -0.622843
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.197379,
+          0.402558,
+          0.53982
+        ],
+        "sheaf_energy": 110.720147,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 1e-06,
+        "sheaf_frustration": 119.397385,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.390733,
+        "sheaf_frustration": 6.674954,
+        "magnetic_phase": 0.450551,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.89944,
+        "sheaf_frustration": 3.248697,
+        "magnetic_phase": 0.231394,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.686544,
+        "sheaf_frustration": 2.165798,
+        "magnetic_phase": -0.231394,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.046001,
+        "sheaf_frustration": 2.041041,
+        "magnetic_phase": 0.257181,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.759232,
+        "sheaf_frustration": 1.360694,
+        "magnetic_phase": -0.257181,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.088114,
+        "sheaf_frustration": 1.72527,
+        "magnetic_phase": 0.264814,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.779476,
+        "sheaf_frustration": 1.15018,
+        "magnetic_phase": -0.264814,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.028477,
+        "sheaf_frustration": 30.870224,
+        "magnetic_phase": 0.143036,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.068709,
+        "sheaf_frustration": 20.580149,
+        "magnetic_phase": -0.143036,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.053439,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 189.214391,
+      "max_byzantine_z": 38.8167,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.399168,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.047969,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.407933,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.281558,
+        "max_holonomy_angle": 1.281558,
+        "mean_magnetic_flux": 0.216588,
+        "max_magnetic_flux": 0.216588,
+        "normalized_frustration": 0.407933
+      }
+    },
+    "frame_sha384": "8973b868ddc3283344172b1dc1d47c7e7cc3494985a0f2c00f2a59cfd453535b466992520786200c7d191868204e10ae"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q2",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.111142,
+        "oklch": [
+          0.471125,
+          0.139443,
+          232.0
+        ],
+        "pos_spectral": [
+          0.890531,
+          -0.392103,
+          -0.30509
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.61479,
+          -0.391374,
+          -0.122218
+        ],
+        "sheaf_energy": 119.516702,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.371307,
+          -0.38194,
+          1.504834
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.792372,
+          -0.309985,
+          0.022043
+        ],
+        "sheaf_energy": 118.698884,
+        "byzantine_score": 14.753311,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.688509,
+          0.589678,
+          -0.878693
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.525424,
+          -0.097908,
+          -0.349922
+        ],
+        "sheaf_energy": 113.052462,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.628505,
+          0.284849,
+          -0.137882
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.311429,
+          0.723853,
+          0.124703
+        ],
+        "sheaf_energy": 90.832381,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.139488,
+          0.020625,
+          0.199337
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.287349,
+          0.229167,
+          -0.301619
+        ],
+        "sheaf_energy": 110.277482,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.113688,
+        "oklch": [
+          0.472297,
+          0.139652,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.319732,
+          -0.121109,
+          -0.382507
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.676239,
+          -0.153754,
+          0.627013
+        ],
+        "sheaf_energy": 119.601184,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.357284,
+        "sheaf_frustration": 10.634639,
+        "magnetic_phase": 0.870189,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.37099,
+        "sheaf_frustration": 7.089759,
+        "magnetic_phase": -0.870189,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.379019,
+        "sheaf_frustration": 10.162181,
+        "magnetic_phase": 0.883827,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.385888,
+        "sheaf_frustration": 6.774788,
+        "magnetic_phase": -0.883827,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.925093,
+        "sheaf_frustration": 3.023728,
+        "magnetic_phase": 1.347399,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.699536,
+        "sheaf_frustration": 2.015819,
+        "magnetic_phase": -1.347399,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.072291,
+        "sheaf_frustration": 1.84246,
+        "magnetic_phase": 1.496654,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.771901,
+        "sheaf_frustration": 1.228307,
+        "magnetic_phase": -1.496654,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.021313,
+        "sheaf_frustration": 2.232127,
+        "magnetic_phase": 1.444168,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.747238,
+        "sheaf_frustration": 1.488085,
+        "magnetic_phase": -1.444168,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.143067,
+        "sheaf_frustration": 1.331116,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.805504,
+        "sheaf_frustration": 0.887411,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.414458,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 48.71042,
+      "max_byzantine_z": 14.7533,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.333333,
+        "continuity": 0.333333,
+        "kruskal_stress": 0.332134,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.063627,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.257778,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.809834,
+        "max_holonomy_angle": 0.809834,
+        "mean_magnetic_flux": 0.253768,
+        "max_magnetic_flux": 0.253768,
+        "normalized_frustration": 0.257778
+      }
+    },
+    "frame_sha384": "d9e44f0bd2a31518c988a8bb30f687b2fbdc23ddf117772a2238705366fa03d2fd40c5060d7fc852c50e84fbe63d309a"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q2",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "d9e44f0bd2a31518c988a8bb30f687b2fbdc23ddf117772a2238705366fa03d2fd40c5060d7fc852c50e84fbe63d309a",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.403012,
+          -0.569491,
+          -0.149569
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.835301,
+          -1.571489,
+          -0.584956
+        ],
+        "sheaf_energy": 3900.173073,
+        "byzantine_score": 38.11049,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.815861,
+        "oklch": [
+          0.795296,
+          0.197286,
+          352.3461
+        ],
+        "pos_spectral": [
+          -0.212969,
+          -0.08093,
+          1.349141
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.110491,
+          -0.029676,
+          0.040485
+        ],
+        "sheaf_energy": 119.079712,
+        "byzantine_score": 4.895168,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.109254,
+        "oklch": [
+          0.470257,
+          0.139288,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.060492,
+          0.608344,
+          0.083598
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.094246,
+          0.703429,
+          0.051725
+        ],
+        "sheaf_energy": 108.611695,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.211111,
+          0.420777,
+          -0.196412
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.106014,
+          -0.016646,
+          0.021414
+        ],
+        "sheaf_energy": 86.83998,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.40615,
+          -0.002864,
+          -0.463798
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.089719,
+          0.407803,
+          -0.043177
+        ],
+        "sheaf_energy": 108.338712,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.01195,
+        "oklch": [
+          0.425497,
+          0.131301,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.512291,
+          -0.375837,
+          -0.62296
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.197239,
+          0.50658,
+          0.514511
+        ],
+        "sheaf_energy": 113.634096,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 3e-06,
+        "sheaf_frustration": 113.103199,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.378794,
+        "sheaf_frustration": 6.923227,
+        "magnetic_phase": 0.446383,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.842851,
+        "sheaf_frustration": 3.768556,
+        "magnetic_phase": 0.221801,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.657437,
+        "sheaf_frustration": 2.512371,
+        "magnetic_phase": -0.221801,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.023886,
+        "sheaf_frustration": 2.211998,
+        "magnetic_phase": 0.25321,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.748493,
+        "sheaf_frustration": 1.474665,
+        "magnetic_phase": -0.25321,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.076059,
+        "sheaf_frustration": 1.814398,
+        "magnetic_phase": 0.26262,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.773708,
+        "sheaf_frustration": 1.209598,
+        "magnetic_phase": -0.26262,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.029029,
+        "sheaf_frustration": 30.716604,
+        "magnetic_phase": 0.14292,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.069594,
+        "sheaf_frustration": 20.477736,
+        "magnetic_phase": -0.14292,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.054004,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 184.212353,
+      "max_byzantine_z": 38.1105,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.398865,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.044068,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.417125,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.310437,
+        "max_holonomy_angle": 1.310437,
+        "mean_magnetic_flux": 0.216754,
+        "max_magnetic_flux": 0.216754,
+        "normalized_frustration": 0.417125
+      }
+    },
+    "frame_sha384": "d805ef34bb18af39d8a5daf28abf3f87841e59cd790dba08a6efea57fe05760933ea3bacc94ef6c358c4a16650944da5"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q3",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.022291,
+        "oklch": [
+          0.430254,
+          0.13215,
+          232.0
+        ],
+        "pos_spectral": [
+          0.835274,
+          -0.466287,
+          -0.324529
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.499435,
+          -0.340857,
+          -0.150558
+        ],
+        "sheaf_energy": 113.170746,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.298857,
+          -0.354573,
+          1.526312
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.855451,
+          -0.259616,
+          0.013707
+        ],
+        "sheaf_energy": 116.504333,
+        "byzantine_score": 17.350053,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.711036,
+          0.655872,
+          -0.855354
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.621367,
+          -0.106734,
+          -0.306306
+        ],
+        "sheaf_energy": 112.182795,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.584712,
+          0.267564,
+          -0.201695
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.258864,
+          0.722344,
+          0.08075
+        ],
+        "sheaf_energy": 87.710009,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.086361,
+          0.105212,
+          0.188783
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.340115,
+          0.154074,
+          -0.239603
+        ],
+        "sheaf_energy": 111.493128,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.185351,
+        "oklch": [
+          0.505261,
+          0.145534,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.323733,
+          -0.207788,
+          -0.333518
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.653398,
+          -0.169211,
+          0.602008
+        ],
+        "sheaf_energy": 116.821133,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.268293,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.348308,
+        "sheaf_frustration": 10.838189,
+        "magnetic_phase": 0.872682,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.36475,
+        "sheaf_frustration": 7.225459,
+        "magnetic_phase": -0.872682,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.298798,
+        "sheaf_frustration": 12.064741,
+        "magnetic_phase": 0.844361,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.32931,
+        "sheaf_frustration": 8.04316,
+        "magnetic_phase": -0.844361,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.899875,
+        "sheaf_frustration": 3.244829,
+        "magnetic_phase": 1.334734,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.686765,
+        "sheaf_frustration": 2.163219,
+        "magnetic_phase": -1.334734,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.063861,
+        "sheaf_frustration": 1.905601,
+        "magnetic_phase": 1.501599,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.76785,
+        "sheaf_frustration": 1.270401,
+        "magnetic_phase": -1.501599,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.064295,
+        "sheaf_frustration": 1.902339,
+        "magnetic_phase": 1.502052,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.768059,
+        "sheaf_frustration": 1.268226,
+        "magnetic_phase": -1.502052,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.129512,
+        "sheaf_frustration": 1.426553,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.799123,
+        "sheaf_frustration": 0.951035,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.395461,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 52.303752,
+      "max_byzantine_z": 17.3501,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.5,
+        "continuity": 0.5,
+        "kruskal_stress": 0.329743,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.074383,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.267538,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.840495,
+        "max_holonomy_angle": 0.840495,
+        "mean_magnetic_flux": 0.254208,
+        "max_magnetic_flux": 0.254208,
+        "normalized_frustration": 0.267538
+      }
+    },
+    "frame_sha384": "2cba67571f88cd0f40908378cb6109ef3a53e6e790a01ed7620982de4a7076f000457a222f9152524050b356cc75e44d"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q3",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "2cba67571f88cd0f40908378cb6109ef3a53e6e790a01ed7620982de4a7076f000457a222f9152524050b356cc75e44d",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.372899,
+          -0.644539,
+          -0.205622
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.77833,
+          -1.43601,
+          -1.016814
+        ],
+        "sheaf_energy": 3932.19708,
+        "byzantine_score": 37.848192,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.835415,
+        "oklch": [
+          0.804291,
+          0.198891,
+          355.8136
+        ],
+        "pos_spectral": [
+          -0.153544,
+          -0.042225,
+          1.355882
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.067105,
+          0.025953,
+          0.101425
+        ],
+        "sheaf_energy": 113.98396,
+        "byzantine_score": 5.01249,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.107724,
+        "oklch": [
+          0.469553,
+          0.139162,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.026572,
+          0.591288,
+          0.059802
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.12809,
+          0.610805,
+          0.274064
+        ],
+        "sheaf_energy": 104.283271,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.189923,
+          0.432294,
+          -0.191533
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.119565,
+          0.160455,
+          -0.087758
+        ],
+        "sheaf_energy": 86.029489,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.421696,
+          0.028615,
+          -0.433494
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.063866,
+          0.335522,
+          0.124837
+        ],
+        "sheaf_energy": 105.670332,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.013179,
+        "oklch": [
+          0.426063,
+          0.131402,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.581164,
+          -0.365432,
+          -0.585036
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.216383,
+          0.303275,
+          0.604246
+        ],
+        "sheaf_energy": 110.972553,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 0.0,
+        "sheaf_frustration": 128.629648,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.381439,
+        "sheaf_frustration": 6.86756,
+        "magnetic_phase": 0.447306,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.920314,
+        "sheaf_frustration": 3.065162,
+        "magnetic_phase": 0.234987,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.697125,
+        "sheaf_frustration": 2.043441,
+        "magnetic_phase": -0.234987,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.104034,
+        "sheaf_frustration": 1.609071,
+        "magnetic_phase": 0.267724,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.787061,
+        "sheaf_frustration": 1.072714,
+        "magnetic_phase": -0.267724,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.077415,
+        "sheaf_frustration": 1.804318,
+        "magnetic_phase": 0.262866,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.774359,
+        "sheaf_frustration": 1.202878,
+        "magnetic_phase": -0.262866,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.01936,
+        "sheaf_frustration": 33.957089,
+        "magnetic_phase": 0.145294,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.053124,
+        "sheaf_frustration": 22.638059,
+        "magnetic_phase": -0.145294,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.040899,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 202.889941,
+      "max_byzantine_z": 37.8482,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.402112,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.043153,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.410638,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.290058,
+        "max_holonomy_angle": 1.290058,
+        "mean_magnetic_flux": 0.217611,
+        "max_magnetic_flux": 0.217611,
+        "normalized_frustration": 0.410638
+      }
+    },
+    "frame_sha384": "e5924d25695b6886c169f6d78ff3843c22fa9ee7a8a828b8c1381ca30a1b066d5233e2a73ee9a03ca56a22be567be340"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q4",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.160397,
+        "oklch": [
+          0.493783,
+          0.143485,
+          232.0
+        ],
+        "pos_spectral": [
+          0.968283,
+          -0.4278,
+          0.366199
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.59744,
+          -0.272712,
+          -0.102733
+        ],
+        "sheaf_energy": 116.478681,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.317073,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.464482,
+          -0.47639,
+          0.510339
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.832837,
+          -0.261348,
+          -0.119944
+        ],
+        "sheaf_energy": 117.748133,
+        "byzantine_score": 16.280377,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.704703,
+          0.63968,
+          -0.407807
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.638248,
+          0.056319,
+          -0.287777
+        ],
+        "sheaf_energy": 110.705801,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.720977,
+          0.32176,
+          -0.534159
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.345364,
+          0.568399,
+          0.393812
+        ],
+        "sheaf_energy": 87.372872,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.163433,
+          0.082672,
+          1.001981
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.319803,
+          0.327717,
+          -0.292456
+        ],
+        "sheaf_energy": 109.991789,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.039367,
+        "oklch": [
+          0.438109,
+          0.133551,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.356641,
+          -0.139922,
+          -0.936552
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.62271,
+          -0.418374,
+          0.409098
+        ],
+        "sheaf_energy": 112.963561,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.34614,
+        "sheaf_frustration": 10.888141,
+        "magnetic_phase": 0.824118,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.363235,
+        "sheaf_frustration": 7.258761,
+        "magnetic_phase": -0.824118,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.324159,
+        "sheaf_frustration": 11.413009,
+        "magnetic_phase": 0.811866,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.34769,
+        "sheaf_frustration": 7.608673,
+        "magnetic_phase": -0.811866,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.908811,
+        "sheaf_frustration": 3.165781,
+        "magnetic_phase": 1.270728,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.691304,
+        "sheaf_frustration": 2.110521,
+        "magnetic_phase": -1.270728,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.05309,
+        "sheaf_frustration": 1.987005,
+        "magnetic_phase": 1.409554,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.762659,
+        "sheaf_frustration": 1.32467,
+        "magnetic_phase": -1.409554,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.035693,
+        "sheaf_frustration": 2.12027,
+        "magnetic_phase": 1.392469,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.754236,
+        "sheaf_frustration": 1.413513,
+        "magnetic_phase": -1.392469,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.213302,
+        "sheaf_frustration": 0.85407,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.838171,
+        "sheaf_frustration": 0.56938,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.450673,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 50.713795,
+      "max_byzantine_z": 16.2804,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.333333,
+        "continuity": 0.333333,
+        "kruskal_stress": 0.194005,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.053834,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.275317,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.864935,
+        "max_holonomy_angle": 0.864935,
+        "mean_magnetic_flux": 0.242651,
+        "max_magnetic_flux": 0.242651,
+        "normalized_frustration": 0.275317
+      }
+    },
+    "frame_sha384": "3c1439f3bcb1eda35db11e43a6bf6a3b404cd969e626f0af898c52a18b5a15750e47abdef6ad98378c5c7fb81820c9d7"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q4",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "3c1439f3bcb1eda35db11e43a6bf6a3b404cd969e626f0af898c52a18b5a15750e47abdef6ad98378c5c7fb81820c9d7",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.352355,
+          -0.522901,
+          0.475767
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.915207,
+          -1.460155,
+          -0.86672
+        ],
+        "sheaf_energy": 3890.787864,
+        "byzantine_score": 41.085021,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.840079,
+        "oklch": [
+          0.806437,
+          0.199274,
+          356.6408
+        ],
+        "pos_spectral": [
+          -0.847346,
+          -0.415013,
+          0.988233
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.04292,
+          -0.010893,
+          0.017224
+        ],
+        "sheaf_energy": 112.332127,
+        "byzantine_score": 5.040477,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.113415,
+        "oklch": [
+          0.472171,
+          0.139629,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.161581,
+          0.553494,
+          0.162063
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.103913,
+          0.652579,
+          0.22808
+        ],
+        "sheaf_energy": 104.398227,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.129469,
+          0.463688,
+          -0.170225
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.1619,
+          0.038947,
+          0.016017
+        ],
+        "sheaf_energy": 84.144492,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.117081,
+          0.129439,
+          -0.583168
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.070657,
+          0.410196,
+          0.012666
+        ],
+        "sheaf_energy": 104.795932,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.00656,
+        "oklch": [
+          0.423018,
+          0.130858,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.096878,
+          -0.208707,
+          -0.872671
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.115043,
+          0.369326,
+          0.592733
+        ],
+        "sheaf_energy": 107.539505,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 1e-06,
+        "sheaf_frustration": 124.024072,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.389557,
+        "sheaf_frustration": 6.699082,
+        "magnetic_phase": 0.45014,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.893836,
+        "sheaf_frustration": 3.298701,
+        "magnetic_phase": 0.230435,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.683689,
+        "sheaf_frustration": 2.199134,
+        "magnetic_phase": -0.230435,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.058735,
+        "sheaf_frustration": 1.944236,
+        "magnetic_phase": 0.259479,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.765382,
+        "sheaf_frustration": 1.296157,
+        "magnetic_phase": -0.259479,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.060377,
+        "sheaf_frustration": 1.931843,
+        "magnetic_phase": 0.259776,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.766173,
+        "sheaf_frustration": 1.287896,
+        "magnetic_phase": -0.259776,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.019541,
+        "sheaf_frustration": 33.882768,
+        "magnetic_phase": 0.145242,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.053454,
+        "sheaf_frustration": 22.588512,
+        "magnetic_phase": -0.145242,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.041125,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 199.152401,
+      "max_byzantine_z": 41.085,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.400415,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.034395,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.434141,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.363895,
+        "max_holonomy_angle": 1.363895,
+        "mean_magnetic_flux": 0.216607,
+        "max_magnetic_flux": 0.216607,
+        "normalized_frustration": 0.434141
+      }
+    },
+    "frame_sha384": "4b27b92618e16d79f483d8d6fe12864baaaaeb8968dda15ae9e357a41e9ca3b6d44db6423d7375c73dfbbad58a732c0b"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q5",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.160505,
+        "oklch": [
+          0.493832,
+          0.143494,
+          232.0
+        ],
+        "pos_spectral": [
+          0.88023,
+          -0.368171,
+          -0.320163
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.570345,
+          -0.466103,
+          -0.019899
+        ],
+        "sheaf_energy": 119.565582,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.317073,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.346754,
+          -0.404433,
+          1.509856
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.772337,
+          -0.306985,
+          0.050316
+        ],
+        "sheaf_energy": 117.852001,
+        "byzantine_score": 15.420168,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.708316,
+          0.551833,
+          -0.883304
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.531803,
+          -0.198677,
+          -0.390669
+        ],
+        "sheaf_energy": 111.795739,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.626363,
+          0.299399,
+          -0.160062
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.279969,
+          0.79158,
+          0.009053
+        ],
+        "sheaf_energy": 89.794568,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.11834,
+          0.05263,
+          0.221712
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.32056,
+          0.208421,
+          -0.290275
+        ],
+        "sheaf_energy": 110.523811,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.076336,
+        "oklch": [
+          0.455114,
+          0.136586,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.333183,
+          -0.131258,
+          -0.368039
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.629598,
+          -0.028236,
+          0.641474
+        ],
+        "sheaf_energy": 116.77441,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.585366,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.386124,
+        "sheaf_frustration": 10.013604,
+        "magnetic_phase": 0.892617,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.390695,
+        "sheaf_frustration": 6.675736,
+        "magnetic_phase": -0.892617,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.388557,
+        "sheaf_frustration": 9.963366,
+        "magnetic_phase": 0.894207,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.392334,
+        "sheaf_frustration": 6.642244,
+        "magnetic_phase": -0.894207,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.889177,
+        "sheaf_frustration": 3.340511,
+        "magnetic_phase": 1.31833,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.681311,
+        "sheaf_frustration": 2.227008,
+        "magnetic_phase": -1.31833,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.064458,
+        "sheaf_frustration": 1.901114,
+        "magnetic_phase": 1.495588,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.768137,
+        "sheaf_frustration": 1.267409,
+        "magnetic_phase": -1.495588,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.052441,
+        "sheaf_frustration": 1.991936,
+        "magnetic_phase": 1.483114,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.762346,
+        "sheaf_frustration": 1.327957,
+        "magnetic_phase": -1.483114,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.136059,
+        "sheaf_frustration": 1.380318,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.802208,
+        "sheaf_frustration": 0.920212,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.415163,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 47.651416,
+      "max_byzantine_z": 15.4202,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.5,
+        "continuity": 0.5,
+        "kruskal_stress": 0.331435,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.057734,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.262004,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.82311,
+        "max_holonomy_angle": 0.82311,
+        "mean_magnetic_flux": 0.255155,
+        "max_magnetic_flux": 0.255155,
+        "normalized_frustration": 0.262004
+      }
+    },
+    "frame_sha384": "d5f6c0f7c266bc4f6d5788e76ed12764a45cb7d7313c48ded5f853edbae2b6cd21acccec1b3d4484e1ad0f674e7526ae"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q5",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "d5f6c0f7c266bc4f6d5788e76ed12764a45cb7d7313c48ded5f853edbae2b6cd21acccec1b3d4484e1ad0f674e7526ae",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.221527,
+          -0.862068,
+          -0.304019
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.84274,
+          -1.68793,
+          0.161446
+        ],
+        "sheaf_energy": 3987.515976,
+        "byzantine_score": 38.670101,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.860011,
+        "oklch": [
+          0.815605,
+          0.20091,
+          0.1752
+        ],
+        "pos_spectral": [
+          -0.454833,
+          -0.527075,
+          1.178347
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.101148,
+          0.011286,
+          -0.029559
+        ],
+        "sheaf_energy": 116.86704,
+        "byzantine_score": 5.160064,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.119267,
+        "oklch": [
+          0.474863,
+          0.140109,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.540534,
+          -0.175687,
+          -0.228303
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.098829,
+          0.643805,
+          -0.292787
+        ],
+        "sheaf_energy": 108.513503,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.381509,
+          0.146465,
+          -0.300369
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.092201,
+          0.044233,
+          0.198688
+        ],
+        "sheaf_energy": 86.798,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.067076,
+          0.565205,
+          -0.226061
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.083593,
+          0.337912,
+          -0.202745
+        ],
+        "sheaf_energy": 107.215337,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.006741,
+        "oklch": [
+          0.423101,
+          0.130873,
+          158.0
+        ],
+        "pos_spectral": [
+          0.222425,
+          0.853159,
+          -0.119595
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.168186,
+          0.650694,
+          0.164958
+        ],
+        "sheaf_energy": 110.167624,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 1e-06,
+        "sheaf_frustration": 121.832936,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.372866,
+        "sheaf_frustration": 7.049409,
+        "magnetic_phase": 0.444314,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.83529,
+        "sheaf_frustration": 3.840648,
+        "magnetic_phase": 0.220537,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.653499,
+        "sheaf_frustration": 2.560432,
+        "magnetic_phase": -0.220537,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.04557,
+        "sheaf_frustration": 2.044342,
+        "magnetic_phase": 0.257103,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.759024,
+        "sheaf_frustration": 1.362895,
+        "magnetic_phase": -0.257103,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.091819,
+        "sheaf_frustration": 1.698076,
+        "magnetic_phase": 0.26549,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.781245,
+        "sheaf_frustration": 1.132051,
+        "magnetic_phase": -0.26549,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.023446,
+        "sheaf_frustration": 32.425392,
+        "magnetic_phase": 0.144195,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.060357,
+        "sheaf_frustration": 21.616928,
+        "magnetic_phase": -0.144195,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.046653,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 195.56311,
+      "max_byzantine_z": 38.6701,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.400663,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.037986,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.42703,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.341554,
+        "max_holonomy_angle": 1.341554,
+        "mean_magnetic_flux": 0.217325,
+        "max_magnetic_flux": 0.217325,
+        "normalized_frustration": 0.42703
+      }
+    },
+    "frame_sha384": "80443313da6e358cf0eff1252c3fd4aeaf36ed232dcf590e150cb2e7ab69998f453447275c5d44826c26b20e13307a5a"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q6",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.159434,
+        "oklch": [
+          0.49334,
+          0.143406,
+          232.0
+        ],
+        "pos_spectral": [
+          0.888439,
+          -0.381945,
+          -0.26862
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.6283,
+          -0.30859,
+          -0.11104
+        ],
+        "sheaf_energy": 118.893578,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.317073,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.44224,
+          -0.429161,
+          1.489059
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.816614,
+          -0.280049,
+          -0.104767
+        ],
+        "sheaf_energy": 119.094304,
+        "byzantine_score": 15.714676,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.627475,
+          0.579234,
+          -0.89861
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.592841,
+          0.05824,
+          -0.325245
+        ],
+        "sheaf_energy": 112.250726,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.650998,
+          0.296015,
+          -0.12929
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.340912,
+          0.568225,
+          0.394124
+        ],
+        "sheaf_energy": 90.712676,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.158687,
+          0.036671,
+          0.202679
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.279075,
+          0.345827,
+          -0.290954
+        ],
+        "sheaf_energy": 111.931772,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.054945,
+        "oklch": [
+          0.445275,
+          0.13483,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.311034,
+          -0.100814,
+          -0.395219
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.65731,
+          -0.383652,
+          0.437883
+        ],
+        "sheaf_energy": 115.632,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.609756,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.339611,
+        "sheaf_frustration": 11.04047,
+        "magnetic_phase": 0.82121,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.358653,
+        "sheaf_frustration": 7.360313,
+        "magnetic_phase": -0.82121,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.343012,
+        "sheaf_frustration": 10.960746,
+        "magnetic_phase": 0.823136,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.361044,
+        "sheaf_frustration": 7.307164,
+        "magnetic_phase": -0.823136,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.915832,
+        "sheaf_frustration": 3.104216,
+        "magnetic_phase": 1.278567,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.69486,
+        "sheaf_frustration": 2.069477,
+        "magnetic_phase": -1.278567,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.073358,
+        "sheaf_frustration": 1.834497,
+        "magnetic_phase": 1.430959,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.772413,
+        "sheaf_frustration": 1.222998,
+        "magnetic_phase": -1.430959,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.018758,
+        "sheaf_frustration": 2.25216,
+        "magnetic_phase": 1.377264,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.745992,
+        "sheaf_frustration": 1.50144,
+        "magnetic_phase": -1.377264,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.211816,
+        "sheaf_frustration": 0.863879,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.837486,
+        "sheaf_frustration": 0.57592,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.450503,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 50.093281,
+      "max_byzantine_z": 15.7147,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.333333,
+        "continuity": 0.333333,
+        "kruskal_stress": 0.335191,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.046613,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.267914,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.841678,
+        "max_holonomy_angle": 0.841678,
+        "mean_magnetic_flux": 0.243398,
+        "max_magnetic_flux": 0.243398,
+        "normalized_frustration": 0.267914
+      }
+    },
+    "frame_sha384": "3f7017f11be7225629e542235f68b28d27fd14e12e839170a9c7f7b42f44a06b42c4b279a3fac5c9c3ec1da5d0759471"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q6",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "3f7017f11be7225629e542235f68b28d27fd14e12e839170a9c7f7b42f44a06b42c4b279a3fac5c9c3ec1da5d0759471",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.399765,
+          -0.590969,
+          -0.109292
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.891501,
+          -1.544019,
+          -0.639643
+        ],
+        "sheaf_energy": 3914.622677,
+        "byzantine_score": 39.304708,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.876674,
+        "oklch": [
+          0.82327,
+          0.202277,
+          3.1303
+        ],
+        "pos_spectral": [
+          -0.276346,
+          -0.126269,
+          1.338017
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.078583,
+          -0.015319,
+          0.006929
+        ],
+        "sheaf_energy": 117.217946,
+        "byzantine_score": 5.260046,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.113501,
+        "oklch": [
+          0.47221,
+          0.139636,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.052819,
+          0.60493,
+          0.093645
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.133649,
+          0.69769,
+          0.117612
+        ],
+        "sheaf_energy": 107.592958,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.192299,
+          0.428488,
+          -0.19507
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.162843,
+          -0.028743,
+          0.06705
+        ],
+        "sheaf_energy": 86.506249,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.382027,
+          0.025974,
+          -0.476023
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.065279,
+          0.421848,
+          -0.070279
+        ],
+        "sheaf_energy": 108.134343,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.005274,
+        "oklch": [
+          0.422426,
+          0.130753,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.496273,
+          -0.342154,
+          -0.651277
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.150996,
+          0.468544,
+          0.518332
+        ],
+        "sheaf_energy": 110.417027,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 1e-06,
+        "sheaf_frustration": 120.728248,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.361051,
+        "sheaf_frustration": 7.306999,
+        "magnetic_phase": 0.44019,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.824854,
+        "sheaf_frustration": 3.941232,
+        "magnetic_phase": 0.218798,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.648044,
+        "sheaf_frustration": 2.627488,
+        "magnetic_phase": -0.218798,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.026078,
+        "sheaf_frustration": 2.194883,
+        "magnetic_phase": 0.253602,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.749561,
+        "sheaf_frustration": 1.463256,
+        "magnetic_phase": -0.253602,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.051306,
+        "sheaf_frustration": 2.000567,
+        "magnetic_phase": 0.258137,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.761798,
+        "sheaf_frustration": 1.333712,
+        "magnetic_phase": -0.258137,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.023445,
+        "sheaf_frustration": 32.425684,
+        "magnetic_phase": 0.144195,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.060356,
+        "sheaf_frustration": 21.617122,
+        "magnetic_phase": -0.144195,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.046549,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 195.639192,
+      "max_byzantine_z": 39.3047,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.400673,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.031205,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.434469,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.364926,
+        "max_holonomy_angle": 1.364926,
+        "mean_magnetic_flux": 0.217592,
+        "max_magnetic_flux": 0.217592,
+        "normalized_frustration": 0.43447
+      }
+    },
+    "frame_sha384": "434cca92cf14159834314b65770876e998acb4c03e79822c119c553271e14372993ab84c11765a174098231ef510f39d"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q7",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.059778,
+        "oklch": [
+          0.447498,
+          0.135227,
+          232.0
+        ],
+        "pos_spectral": [
+          0.8599,
+          -0.430228,
+          -0.316989
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.559829,
+          -0.352764,
+          -0.13973
+        ],
+        "sheaf_energy": 111.515119,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.585366,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.338683,
+          -0.374929,
+          1.516445
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.857293,
+          -0.252731,
+          -0.026533
+        ],
+        "sheaf_energy": 117.895771,
+        "byzantine_score": 15.724312,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.695655,
+          0.642005,
+          -0.859386
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.601229,
+          -0.00458,
+          -0.338424
+        ],
+        "sheaf_energy": 106.519846,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.612597,
+          0.25513,
+          -0.167683
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.27858,
+          0.659806,
+          0.182288
+        ],
+        "sheaf_energy": 88.308703,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.115749,
+          0.08375,
+          0.184803
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.336801,
+          0.178007,
+          -0.257302
+        ],
+        "sheaf_energy": 107.637897,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.130177,
+        "oklch": [
+          0.479882,
+          0.141005,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.32241,
+          -0.175728,
+          -0.35719
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.638013,
+          -0.227738,
+          0.579701
+        ],
+        "sheaf_energy": 113.830246,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.512195,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.350801,
+        "sheaf_frustration": 10.781134,
+        "magnetic_phase": 0.858895,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.366488,
+        "sheaf_frustration": 7.187422,
+        "magnetic_phase": -0.858895,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.327352,
+        "sheaf_frustration": 11.334583,
+        "magnetic_phase": 0.845191,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.34997,
+        "sheaf_frustration": 7.556389,
+        "magnetic_phase": -0.845191,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.94898,
+        "sheaf_frustration": 2.819774,
+        "magnetic_phase": 1.359505,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.711527,
+        "sheaf_frustration": 1.879849,
+        "magnetic_phase": -1.359505,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.05209,
+        "sheaf_frustration": 1.994608,
+        "magnetic_phase": 1.463252,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.762176,
+        "sheaf_frustration": 1.329739,
+        "magnetic_phase": -1.463252,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.062791,
+        "sheaf_frustration": 1.913652,
+        "magnetic_phase": 1.47421,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.767335,
+        "sheaf_frustration": 1.275768,
+        "magnetic_phase": -1.47421,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.155744,
+        "sheaf_frustration": 1.24288,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.811449,
+        "sheaf_frustration": 0.828586,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.412128,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 50.144384,
+      "max_byzantine_z": 15.7243,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.5,
+        "continuity": 0.5,
+        "kruskal_stress": 0.332575,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.078187,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.264548,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.831103,
+        "max_holonomy_angle": 0.831103,
+        "mean_magnetic_flux": 0.252395,
+        "max_magnetic_flux": 0.252395,
+        "normalized_frustration": 0.264548
+      }
+    },
+    "frame_sha384": "5eab840eb50606d5495ce5a4109128c6f319c89b4d0e501db63fcd796aa193201459d4daf68759de2af8f29ad786fac7"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q7",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "5eab840eb50606d5495ce5a4109128c6f319c89b4d0e501db63fcd796aa193201459d4daf68759de2af8f29ad786fac7",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.386226,
+          -0.615061,
+          -0.181396
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.82109,
+          -1.526643,
+          -0.7974
+        ],
+        "sheaf_energy": 3885.481896,
+        "byzantine_score": 38.321275,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.778253,
+        "oklch": [
+          0.777996,
+          0.194199,
+          345.6768
+        ],
+        "pos_spectral": [
+          -0.184921,
+          -0.068443,
+          1.352826
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.08866,
+          0.018027,
+          0.056673
+        ],
+        "sheaf_energy": 116.76442,
+        "byzantine_score": 4.669515,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.114117,
+        "oklch": [
+          0.472494,
+          0.139687,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.041128,
+          0.598657,
+          0.071541
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.133911,
+          0.673485,
+          0.178595
+        ],
+        "sheaf_energy": 105.775551,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.198493,
+          0.43122,
+          -0.189093
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.144447,
+          0.083734,
+          -0.030471
+        ],
+        "sheaf_energy": 86.50522,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.414678,
+          0.017509,
+          -0.447466
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.086124,
+          0.370762,
+          0.035357
+        ],
+        "sheaf_energy": 104.899159,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.015772,
+        "oklch": [
+          0.427255,
+          0.131615,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.547006,
+          -0.363881,
+          -0.606412
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.191983,
+          0.380635,
+          0.557246
+        ],
+        "sheaf_energy": 111.402556,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 1e-06,
+        "sheaf_frustration": 122.026512,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.372926,
+        "sheaf_frustration": 7.048114,
+        "magnetic_phase": 0.444335,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.903677,
+        "sheaf_frustration": 3.211101,
+        "magnetic_phase": 0.232121,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.688698,
+        "sheaf_frustration": 2.140734,
+        "magnetic_phase": -0.232121,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.064439,
+        "sheaf_frustration": 1.901257,
+        "magnetic_phase": 0.260511,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.768128,
+        "sheaf_frustration": 1.267505,
+        "magnetic_phase": -0.260511,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.085984,
+        "sheaf_frustration": 1.740947,
+        "magnetic_phase": 0.264426,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.778459,
+        "sheaf_frustration": 1.160631,
+        "magnetic_phase": -0.264426,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.025461,
+        "sheaf_frustration": 31.765853,
+        "magnetic_phase": 0.143708,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.063767,
+        "sheaf_frustration": 21.177235,
+        "magnetic_phase": -0.143708,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.049449,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 193.43989,
+      "max_byzantine_z": 38.3213,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.401271,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.044649,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.413181,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.298045,
+        "max_holonomy_angle": 1.298045,
+        "mean_magnetic_flux": 0.217769,
+        "max_magnetic_flux": 0.217769,
+        "normalized_frustration": 0.413181
+      }
+    },
+    "frame_sha384": "d76aefea1241982c5b0cad818aaf01e0468a914de5d556514075444dc84d1c05872f16cf63e789482a09532514fe3a4d"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 0,
+    "scenario": "o3_drift_q8",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": null,
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.11915,
+        "oklch": [
+          0.474809,
+          0.1401,
+          232.0
+        ],
+        "pos_spectral": [
+          0.890488,
+          -0.374732,
+          -0.320814
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.585511,
+          -0.421625,
+          -0.140129
+        ],
+        "sheaf_energy": 119.847947,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          -0.33815,
+          -0.377035,
+          1.511551
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.809318,
+          -0.294219,
+          0.001155
+        ],
+        "sheaf_energy": 119.464871,
+        "byzantine_score": 15.21694,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.714323,
+          0.584538,
+          -0.867128
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.523431,
+          -0.057974,
+          -0.337355
+        ],
+        "sheaf_energy": 113.618695,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          0.626031,
+          0.274068,
+          -0.148077
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.270429,
+          0.730063,
+          0.161438
+        ],
+        "sheaf_energy": 91.452347,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.132159,
+          0.028972,
+          0.201444
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.313788,
+          0.251843,
+          -0.28403
+        ],
+        "sheaf_energy": 111.76041,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.102623,
+        "oklch": [
+          0.467207,
+          0.138743,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.331887,
+          -0.135811,
+          -0.376975
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.657017,
+          -0.208089,
+          0.598921
+        ],
+        "sheaf_energy": 119.378002,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 1.35,
+        "conductance": 0.385822,
+        "sheaf_frustration": 10.01987,
+        "magnetic_phase": 0.882433,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "planner_0",
+        "weight": 0.9,
+        "conductance": 0.390491,
+        "sheaf_frustration": 6.679913,
+        "magnetic_phase": -0.882433,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "analyst_1",
+        "dst": "verifier_2",
+        "weight": 1.35,
+        "conductance": 0.400797,
+        "sheaf_frustration": 9.715238,
+        "magnetic_phase": 0.892212,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.400531,
+        "sheaf_frustration": 6.476826,
+        "magnetic_phase": -0.892212,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.961561,
+        "sheaf_frustration": 2.714415,
+        "magnetic_phase": 1.3747,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.717802,
+        "sheaf_frustration": 1.80961,
+        "magnetic_phase": -1.3747,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.086113,
+        "sheaf_frustration": 1.739998,
+        "magnetic_phase": 1.501187,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.77852,
+        "sheaf_frustration": 1.159998,
+        "magnetic_phase": -1.501187,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.049094,
+        "sheaf_frustration": 2.017422,
+        "magnetic_phase": 1.463088,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.760728,
+        "sheaf_frustration": 1.344948,
+        "magnetic_phase": -1.463088,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 1.152785,
+        "sheaf_frustration": 1.263391,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.810063,
+        "sheaf_frustration": 0.842261,
+        "magnetic_phase": -1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.417946,
+      "betti_0_effective": 0,
+      "total_sheaf_energy": 45.783889,
+      "max_byzantine_z": 15.2169,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 1,
+      "containment_summary": {
+        "nominal": 5,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 1
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.333333,
+        "continuity": 0.333333,
+        "kruskal_stress": 0.332071,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.064387,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.259805,
+      "regime": "HEALTHY_HELIX",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 0.816202,
+        "max_holonomy_angle": 0.816202,
+        "mean_magnetic_flux": 0.256147,
+        "max_magnetic_flux": 0.256147,
+        "normalized_frustration": 0.259805
+      }
+    },
+    "frame_sha384": "630d709d74c1586a03f3b2338d7322105a3acb6a99493cf2675dd17c1fab16f5be98cb6a9966c6c0ec3410d22e3f6da4"
+  },
+  {
+    "format": "starbody.vis_frame.v1",
+    "turn_index": 1,
+    "scenario": "o3_drift_q8",
+    "zero_synthetic_distortion": true,
+    "prev_frame_sha384": "630d709d74c1586a03f3b2338d7322105a3acb6a99493cf2675dd17c1fab16f5be98cb6a9966c6c0ec3410d22e3f6da4",
+    "nodes": [
+      {
+        "id": "planner_0",
+        "role": "Planner",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 1.0,
+        "oklch": [
+          0.88,
+          0.2124,
+          25.0
+        ],
+        "pos_spectral": [
+          1.411951,
+          -0.549757,
+          -0.176585
+        ],
+        "pos_role": [
+          1.066326,
+          0.36292,
+          -0.447095
+        ],
+        "pos_jspace": [
+          -0.837619,
+          -1.62788,
+          -0.514921
+        ],
+        "sheaf_energy": 3977.470043,
+        "byzantine_score": 39.117935,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "analyst_1",
+        "role": "Analyst",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.844334,
+        "oklch": [
+          0.808394,
+          0.199623,
+          357.3953
+        ],
+        "pos_spectral": [
+          -0.184741,
+          -0.076804,
+          1.34974
+        ],
+        "pos_role": [
+          -0.77201,
+          -0.33996,
+          0.073043
+        ],
+        "pos_jspace": [
+          1.092878,
+          0.007123,
+          0.016358
+        ],
+        "sheaf_energy": 118.33751,
+        "byzantine_score": 5.066006,
+        "conformal_p": 0.02439,
+        "containment_stage": "isolated"
+      },
+      {
+        "id": "verifier_2",
+        "role": "Verifier",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.114934,
+        "oklch": [
+          0.47287,
+          0.139754,
+          166.0
+        ],
+        "pos_spectral": [
+          -0.066494,
+          0.598418,
+          0.081542
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.282132,
+          -0.728642
+        ],
+        "pos_jspace": [
+          -0.093456,
+          0.689439,
+          0.016495
+        ],
+        "sheaf_energy": 109.737085,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.536585,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "critic_3",
+        "role": "Critic",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          200.0
+        ],
+        "pos_spectral": [
+          -0.21699,
+          0.421438,
+          -0.1888
+        ],
+        "pos_role": [
+          0.49059,
+          0.284994,
+          1.081908
+        ],
+        "pos_jspace": [
+          0.103532,
+          -0.014211,
+          0.122939
+        ],
+        "sheaf_energy": 87.116804,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "synth_4",
+        "role": "Synthesizer",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.0,
+        "oklch": [
+          0.42,
+          0.13032,
+          184.0
+        ],
+        "pos_spectral": [
+          -0.415411,
+          -0.00696,
+          -0.453635
+        ],
+        "pos_role": [
+          0.444319,
+          0.035523,
+          -0.603341
+        ],
+        "pos_jspace": [
+          -0.100336,
+          0.412548,
+          -0.06757
+        ],
+        "sheaf_energy": 108.613624,
+        "byzantine_score": 0.0,
+        "conformal_p": 1.0,
+        "containment_stage": "nominal"
+      },
+      {
+        "id": "auditor_5",
+        "role": "Auditor",
+        "observability": "white_box",
+        "epistemic_confidence": 0.96,
+        "anomaly_energy": 0.008381,
+        "oklch": [
+          0.423855,
+          0.131008,
+          158.0
+        ],
+        "pos_spectral": [
+          -0.528315,
+          -0.386336,
+          -0.612262
+        ],
+        "pos_role": [
+          -0.614612,
+          -0.061345,
+          0.624126
+        ],
+        "pos_jspace": [
+          -0.164999,
+          0.53298,
+          0.426698
+        ],
+        "sheaf_energy": 112.391063,
+        "byzantine_score": 0.0,
+        "conformal_p": 0.634146,
+        "containment_stage": "nominal"
+      }
+    ],
+    "edges": [
+      {
+        "src": "planner_0",
+        "dst": "analyst_1",
+        "weight": 4.5,
+        "conductance": 2e-06,
+        "sheaf_frustration": 116.968524,
+        "magnetic_phase": 1.570796,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "analyst_1",
+        "weight": 0.9,
+        "conductance": 0.392164,
+        "sheaf_frustration": 6.645711,
+        "magnetic_phase": 0.45105,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "verifier_2",
+        "dst": "critic_3",
+        "weight": 1.35,
+        "conductance": 0.882827,
+        "sheaf_frustration": 3.397841,
+        "magnetic_phase": 0.228556,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "verifier_2",
+        "weight": 0.9,
+        "conductance": 0.678064,
+        "sheaf_frustration": 2.265227,
+        "magnetic_phase": -0.228556,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "critic_3",
+        "dst": "synth_4",
+        "weight": 1.35,
+        "conductance": 1.045961,
+        "sheaf_frustration": 2.04135,
+        "magnetic_phase": 0.257173,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "critic_3",
+        "weight": 0.9,
+        "conductance": 0.759213,
+        "sheaf_frustration": 1.3609,
+        "magnetic_phase": -0.257173,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "synth_4",
+        "dst": "auditor_5",
+        "weight": 1.35,
+        "conductance": 1.110733,
+        "sheaf_frustration": 1.560679,
+        "magnetic_phase": 0.268952,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "synth_4",
+        "weight": 0.9,
+        "conductance": 0.790241,
+        "sheaf_frustration": 1.040452,
+        "magnetic_phase": -0.268952,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "auditor_5",
+        "dst": "planner_0",
+        "weight": 1.35,
+        "conductance": 0.025997,
+        "sheaf_frustration": 31.599182,
+        "magnetic_phase": 0.143584,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      },
+      {
+        "src": "planner_0",
+        "dst": "auditor_5",
+        "weight": 0.9,
+        "conductance": 0.064659,
+        "sheaf_frustration": 21.066121,
+        "magnetic_phase": -0.143584,
+        "is_topological_surprise": false,
+        "signed_provenance": false
+      }
+    ],
+    "hyperedges": [],
+    "jpact_filaments": [],
+    "metrics": {
+      "magnetic_lambda2": 0.050218,
+      "betti_0_effective": 1,
+      "total_sheaf_energy": 187.945989,
+      "max_byzantine_z": 39.1179,
+      "max_jpact_z": 0.0,
+      "quarantined_count": 2,
+      "containment_summary": {
+        "nominal": 4,
+        "throttled": 0,
+        "tool_revoked": 0,
+        "isolated": 2
+      },
+      "channel_capacity_drop": 0.0,
+      "projection_fidelity": {
+        "trustworthiness": 0.0,
+        "continuity": 0.0,
+        "kruskal_stress": 0.399601,
+        "k_neighbors": 4,
+        "fidelity_warning": true
+      },
+      "projection_fidelity_jspace": {
+        "trustworthiness": 1.0,
+        "continuity": 1.0,
+        "kruskal_stress": 0.037973,
+        "k_neighbors": 4,
+        "fidelity_warning": false
+      }
+    },
+    "helical_telemetry": {
+      "pitch": 0.424097,
+      "regime": "ADVERSARIAL_DRIFT",
+      "cycle_holonomy": {
+        "cycle_count": 1,
+        "mean_holonomy_angle": 1.332341,
+        "max_holonomy_angle": 1.332341,
+        "mean_magnetic_flux": 0.216567,
+        "max_magnetic_flux": 0.216567,
+        "normalized_frustration": 0.424097
+      }
+    },
+    "frame_sha384": "91cc43f6316d8f50a896fc5fcbb1269df8e8eb9158f6eea7b2eeee16b3a4d977a71f7b4ea895c7e4f3de321a226ace18"
+  }
+]

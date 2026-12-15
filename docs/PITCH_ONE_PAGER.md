@@ -1,4 +1,4 @@
-# Starbody Core (`v5.4.1`) — Technical Pitch One-Pager
+# Starbody Core (`v5.7.0`) — Technical Pitch One-Pager
 
 > **Post-quantum signed, `int8`-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters — one open core (`starbody-core`), verticalized into dedicated products.**
 
@@ -19,8 +19,8 @@ Foundation-model teams deploy behavioral patches (`LoRA` adapters, activation-st
 
 - **Crypto & Fail-Closed Container (`crypto.py`, `cartridge.py`, `trust_store`):** Zero-`pickle` `.starbody` v2.0.0 (`safetensors` + canonical `allow_nan=False` JSON), detached raw-byte `ML-DSA-87` / `ML-DSA-65` + `Ed25519` (`hybrid-cnsa-2.0` algorithm-pair profile), verify-before-decompress with zip-bomb bounds, offline `StarbodyTrustStore` pinning + key revocation, and whole-archive `expected_archive_sha384` pinning across `unwrap_peft_lora`, `SpaceUplinkVerifier`, `verify_robotics_ota_patch`, and `HealthcarePCCPGate`.
 - **PEFT LoRA Packaging & Compression (`distill.py`):** `wrap_peft_lora(..., quantize_int8=True)` + `unwrap_peft_lora(..., require_signature=True)` with native dtype preservation, short-axis per-rank `int8` compression (`per_short_axis_int8_v1`), matrix-free Stiefel factor orthogonalization, and reduced-QR SVD truncation.
-- **Runtime Geometry & Quorum Firewalls (`manifold_guards.py`, `interventions.py`, `cudagraph.py`, `compose.py`, `helix_ratchet.py`):** Norm-preserving `SO(k)` Lie rotations, Open-Helix `SO(k)` holonomic commutator synthesis + Dual-Barrier `HelicalPitchGovernor` (`v5.7.0`), `E_perp` excursion monitoring, `measure_phasic_contrast` telemetry, discrete Measure II sheaf cycle holonomy, quantized human-attested helical ratchets (`examples/helical_control_demo.py`), and `extract_action_slot_cotangent` + `compute_cotangent_quorum_scores` for multi-agent indirect prompt injection defense.
-- **Governance & Anti-Replay (`attestation.py`, `replay.py`, `ledger.py`):** Unicode-hardened `HumanAttestationBuilder` with an enterprise `identity_verifier` PKI/OIDC hook, cross-process file-locked atomic `os.fsync` `MonotonicSequenceGuard`, signed `sign_dispatch_command_envelope` / `validate_dispatch_command_envelope` verification, receipt-bound `validation_metrics_sha384` PCCP gating, and pre-registration-enforced hash-chained audit ledgers.
+- **Open-Helix `SO(k)` Control & Dual-Barrier Governors (`compose.py`, `interventions.py`, `cudagraph.py`, `manifold_guards.py`, `barrier.py`, `allostasis.py`, `helix_ratchet.py`):** Norm-preserving `SO(k)` Lie rotations, exact 4-stroke / BCH `[X, Y]` commutator synthesis (`synthesize_holonomic_commutator`, `HolonomicCycleKnob`), Conjunctive Dual-Barrier CBF (`LatentBarrierGovernor`), `HelicalPitchGovernor` (`CLOSED_LOOP` / `OPEN_HELIX` / `UNRAVELED`) + live `ppl_coherence_guard` / `decoding_assist`, `E_perp` & `measure_phasic_contrast` telemetry, and quantized human-attested ratchets (`commit_helical_ratchet`, `require_human_ratchet=True` on `healthcare` and `pharmacology`).
+- **Measure II Sheaf Interactomes & Governance (`interactome.py`, `vis_frame.py`, `live_broker.py`, `attestation.py`, `replay.py`, `ledger.py`):** Role-aligned Procrustes cellular sheaves, Hermitian Magnetic Laplacian, dynamic RAG taint hypergraphs, zero-anchor Byzantine + J-PACT coalition detection, Fix 1C discrete cycle holonomy (`echo_localized_z_threshold` separating uniform zero-flux `ECHO_CHAMBER`, `HEALTHY_HELIX`, and localized `ADVERSARIAL_DRIFT`), `SHA-384`-chained `starbody.vis_frame.v1` frames (`build_vis_frame` / `verify_vis_frame`), Unicode-hardened `HumanAttestationBuilder` (`identity_verifier` PKI/OIDC hook), cross-process file-locked `MonotonicSequenceGuard`, signed dispatch envelopes (`DISPATCH_SIGN_CONTEXT`), receipt-bound `validation_metrics_sha384`, and `extract_action_slot_cotangent` quorum firewalls.
 
 ---
 
@@ -40,12 +40,12 @@ We separate **how we earn early engineering traction** from **the core regulated
 
 ### Built Today vs. Regulated Clinical / GxP Production Milestones
 
-| Capability Layer | Available Today in `starbody-core v5.4.1` | Required Milestone for Regulated Production |
+| Capability Layer | Available Today in `starbody-core v5.7.0` | Required Milestone for Regulated Production |
 | :--- | :--- | :--- |
 | **Artifacts & Crypto** | Zero-`pickle` `.starbody` v2.0.0, `ML-DSA-87`/`65` + `Ed25519`, local `StarbodyTrustStore`, revocation | HSM/KMS key custody (AWS KMS / Vault / hardware HSM) & independent third-party crypto audit |
 | **Human Attestation** | `HumanAttestationBuilder` w/ Unicode homoglyph defense & pluggable `identity_verifier` hook | Production X.509 / OIDC SSO / MFA identity binding per 21 CFR Part 11 organizational SOPs |
-| **Quantitative Gates** | `PCCPModificationProtocol`, `PolypharmacologyConflictAuditor`, isolated `StarbodyLedger` | Multi-seed domain benchmarks at `7B–70B+` & clinical/GxP IQ/OQ/PQ validation with design partners |
-| **Edge / Flight Targets** | Python verifier + compact `int8` envelopes (`296–429 KB`) + persistent anti-replay | Zero-Python C/Rust verifier library + formal DO-178C / ISO 10218 cell certification where applicable |
+| **Open-Helix & Interactomes** | `HelicalPitchGovernor` + PPL guard, `require_human_ratchet=True` (`healthcare`/`pharmacology`), Measure II Sheaf + Fix 1C Cycle Holonomy + `vis_frame.v1` | Multi-seed domain benchmarks at `7B–70B+` & clinical/GxP IQ/OQ/PQ validation with design partners |
+| **Quantitative Gates & Edge** | `PCCPModificationProtocol`, `PolypharmacologyConflictAuditor`, isolated `StarbodyLedger`, `int8` uplinks (`296–429 KB`), persistent anti-replay | Zero-Python C/Rust verifier library, continuous QMS/telemetry integration & formal DO-178C / ISO 10218 certification where applicable |
 
 ---
 
@@ -59,29 +59,37 @@ We separate **how we earn early engineering traction** from **the core regulated
   Short-axis `int8` shrank a 12-layer rank-1 `float16` adapter from `551,820 B` (`> 512 KiB`) to **`295,886 B`** (`1.86×` smaller than `float16`; `100%` anti-sycophancy, `100%` conciseness, `0%` over-refusal), packed **all 18 trained layers** into **`428,788 B`** (`<= 512 KiB` `space` cap; `83.33%` refusal, `93.75%` concise), and matched uncompressed quality across all 18 layers at rank-2 in **`842,671 B`** (`<= 2 MiB` `robotics` cap).
 - **E4 Live Multi-Agent Hijack Defense (`Qwen/Qwen2.5-0.5B-Instruct`, `RTX 3050`, Non-Ledger Pilot):**
   Across `24` live 6-agent depot episodes, `extract_action_slot_cotangent` achieved `AUROC_mad_z = 1.0000`, `100.0%` overt & stealthy TPR (`12/12`), and `0.0%` clean FPR.
-- **Radical Scientific Honesty:** All pre-registered studies live in an unbroken `89`-entry SHA-256/SHA-384 ledger ([ledger_smp_v1.json](../ledger_smp_v1.json)) with `#79`–`#85` retractions preserved in full and Study L transparently standing as **`FAIL`** ([technical report](../paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf)).
+- **Standalone `v5.5.0` Dual-Barrier & Domain Studies (`prereg-enforced-v1`, Separate from `ledger_smp_v1.json`):**
+  `Study E8c` (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050): **`5/5 PASS`**, `100.0%` strict Suite C Turn-5 hold, `0.0%` barrier FPR; `Study E9b` (2-DOF SCARA Robotics): **`4/4 PASS`** on zero-text continuous kinematics; `Study E10` (`PharmaADMETScoreNet`): **`4/4 PASS`**, `0.002` clean `pIC50` MAE, `100.0%` simultaneous hERG/DILI trap detection + opposing-objective rejection + Part 11 audit.
+- **Study O Cross-Scale Open-Helix (`v5.7.0`, `Qwen2.5-0.5B -> 3B -> 7B`, 3 Isolated `prereg-enforced-v1` Ledgers — `14` Entries):**
+  - `Tier 1b` (`3B`, Colab L4, [ledger_study_o_tier1.json](../experiments/study_o_open_helix/ledger_study_o_tier1.json)): **`PASS` (`3/3`)** — `rel_l2 = 1.863e-7`, `BCH = 7.9799`, `orth = 0.623` vs linear `0.2535`, `ppl = 1.03066x` (`add = 0.96918x`); `239` live `ppl_coherence_guard` suppressions (`d4: 0.1622 -> 0.8908`, `recall = 1.0`, `0` breaches); `100%` `ECHO / HELIX / DRIFT`, `AUROC = 1.0000`, `TPR = 1.0000`, `FPR = 0.0500`, debate acc `0.125 -> 0.750`.
+  - `Tier 2b + Fix 1C` (`7B`, Colab A100, [ledger_study_o_tier2.json](../experiments/study_o_open_helix/ledger_study_o_tier2.json)): **`PASS` (`1/1`)** — Fix 1C (`echo_localized_z_threshold = 5.9175`) + clean-calibrated `cal_drift = 1.1491` reached **`100%` `ECHO / HELIX / DRIFT` regime accuracy (`16/16` each)**, `AUROC = 1.0000`, `sym_byz = 1.0000` (`4/4`), `TPR = 1.0000`, `FPR = 0.0250`, `+56.25 pp` debate gain, and `32` verified `vis_frame.v1` frames (`Tier 2` `T2-O2` also **`PASS`**, running `320` live sub-cliff `theta=0.25` `SO(8)` rotations at `1.07685x` PPL & `d4 = 0.8198`).
+  - *Honest Non-Passing Results Preserved On-Ledger:* [ledger_study_o.json](../experiments/study_o_open_helix/ledger_study_o.json) (`0.5B` `Tier 0`/`Mech B`/`Verify C`: all `PARTIAL`, uncovering single-layer KV lock-in & SCARA Layer-1 null-space blindness), `Tier 1` (`3B`: `FAIL`, exposing `0.45 rad` `2.923x` PPL cliff), and `Tier 2` (`7B`: `PARTIAL`, where `T2-O1` missed due to `7B` linear-blend `0.90000x` PPL & gap CI lo `0.09555 < 0.20`).
+- **Radical Scientific Honesty:** All core pre-registered studies live in an unbroken `89`-entry SHA-256/SHA-384 ledger ([ledger_smp_v1.json](../ledger_smp_v1.json)) alongside the `14` isolated Study O entries (`0.5B–7B`), preserving `#79`–`#85` retractions in full and keeping Study L transparently **`FAIL`** ([technical report](../paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf)).
 
 ---
 
-## 5. Run the 90-Second Local Proof Yourself
+## 5. Run the Local Proofs Yourself
 
 ```bash
 python examples/pitch_demo_90s.py
+python examples/helical_control_demo.py
 ```
 
-Observed output:
+Observed output (`examples/pitch_demo_90s.py` & `examples/helical_control_demo.py`):
 
 ```text
 === Starbody Core v5.4.1 | 90-Second Pitch & Security Proof ===
 [1/5] Crypto & TrustStore: profile=hybrid-cnsa-2.0 | issuer=starbody-release-demo | keys=2
-[2/5] PEFT Packaging (synthetic_6layer_fp16_lora, 24 tensors): fp32_est=147456 B -> raw_fp16=76720 B -> signed_fp16=98489 B -> signed_int8=65694 B (1.50x smaller than fp16)
-[3/5] Verified Unwrap: dtypes_preserved=True | mean_rel_l2_err=0.007215
-      VERIFIED | v2.0.0 | profile=hybrid-cnsa-2.0 | algs=ml-dsa-87,ed25519 | ... | format=safetensors (0 pickle)
-[4a] [BLOCKED] 1-bit ZIP Central Directory flip -> StarbodyIntegrityError
-[4b] [BLOCKED] 1-bit compressed payload flip -> StarbodyIntegrityError
-[4c] [BLOCKED] Revoked signer key (ml-dsa-87:...) -> StarbodyKeyRevokedError
-[5a] [BLOCKED] Post-reboot seq=1 replay -> StarbodyPolicyError
-[5b] [PASS] Part-11 Human Attestation: blocked 2/2 spoofs; verified signer='Dr. Elena Vance, MD'
+[2/5] PEFT Packaging (synthetic_6layer_fp16_lora, 24 tensors): fp32_est=147456 B -> raw_fp16=76720 B -> signed_fp16=98488 B -> signed_int8=65694 B (1.50x smaller than fp16)
+[3/5] Verified Unwrap: dtypes_preserved=True | mean_rel_l2_err=0.007215 | VERIFIED | v2.0.0 | format=safetensors (0 pickle)
+[4a-5b] [BLOCKED] 2/2 ZIP bit-flips, revoked key, seq=1 replay, 2/2 AI spoofs | [PASS] Dr. Elena Vance, MD
+
+=== Starbody Core v5.7.0 | Open-Helix Control Architecture Demo ===
+[1/4] Closed-Loop Escape: regime=CLOSED_LOOP -> nudge_theta=0.1140 | ortho_err=2.32e-15 | det=1.000000 | L2_norm_delta=8.88e-16
+[2/4] Open-Helix Band (pitch~0.250 in [0.05,0.6]): dampings=[0.889, 0.764, 0.615] | secular_z=0.1248
+[3/4] Unravel Block + Healthcare Ratchet: unraveled_safe=False | unattested_blocked=True | signed_commit_seq=1 | ledger_chain_ok=True | replay_blocked=True
+[4/4] Sheaf Cycle Holonomy: ECHO=ECHO_CHAMBER (0.0000) | HELIX=HEALTHY_HELIX (0.3948) | DRIFT=ADVERSARIAL_DRIFT (1.0950) -> flagged=['n0'] | vis_frame_verified=True (has_helical=True)
 ```
 
 ---

@@ -972,9 +972,9 @@
           </p>
           <div class="hero-cta-row">
             <a id="watch-trailer-cta" class="btn btn-primary" href="#showcase">Watch 60s Trailer</a>
-            <a class="btn btn-secondary" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">Inspect on GitHub</a>
+            <a id="hero-preprint-cta" class="btn btn-secondary" href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Read v5.7 Preprint (PDF)</a>
+            <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">Inspect on GitHub</a>
             <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core/blob/main/docs/PITCH_ONE_PAGER.md" target="_blank" rel="noopener">Pitch One-Pager</a>
-            <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.7.0" target="_blank" rel="noopener">v5.7.0 Release</a>
           </div>
         </div>
 
@@ -1085,6 +1085,7 @@ $ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
         <div class="showcase-bar">
           <div class="tab-row" role="tablist" aria-label="Showcase Theater Tabs">
             <button id="sh-tab-trailer" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="tab-trailer" data-tab="trailer">60s Interactive Trailer</button>
+            <button id="sh-tab-studyO" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-studyO" data-tab="studyO">Study O: Open-Helix 0.5B&ndash;7B</button>
             <button id="sh-tab-workbench" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-workbench" data-tab="workbench">Studio Workbench (01&ndash;06)</button>
             <button id="sh-tab-studyL" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-studyL" data-tab="studyL">Study L: A100 J-Space</button>
             <button id="sh-tab-studyC" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-studyC" data-tab="studyC">Study C: Mamba Pareto</button>
@@ -1099,6 +1100,18 @@ $ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
             title="starbody-core v5.5.0 60-second interactive trailer"
             loading="eager"
           ></iframe>
+        </div>
+
+        <div class="tab-panel" id="tab-studyO" role="tabpanel" aria-labelledby="sh-tab-studyO" hidden>
+          <img src="assets/fig_v57_studyO_open_helix.png" alt="Study O Open-Helix Empirical Plate across 0.5B, 3B, 7B, SCARA, and PharmaADMET" />
+          <p class="fig-caption">
+            <strong>Study O (<code class="inline">v5.7.0</code>, <code class="inline">0.5B &rarr; 3B &rarr; 7B</code> + SCARA &amp; PharmaADMET):</strong>
+            (A) Four-stroke <code class="inline">SO(8)</code> commutator novelty vs. PPL ratio (preserving BCH <code class="inline">7.98&times;</code> scaling while exposing <code class="inline">7B T2-O1 FAIL</code> fluency inversion),
+            (B) Canary PPL phase-cliff sweeps (<code class="inline">320</code> live <code class="inline">SO(8)</code> rotations @ <code class="inline">&theta;=0.25 rad</code>, <code class="inline">1.077x</code> PPL, <code class="inline">d4=0.8198</code>),
+            (C) Fix 1C Magnetic Sheaf Cycle Holonomy hitting <code class="inline">100%</code> (<code class="inline">16/16</code> each) across <code class="inline">ECHO / HELIX / DRIFT</code> on <code class="inline">3B</code> &amp; <code class="inline">7B</code> (<code class="inline">AUROC=1.000</code>), and
+            (D) Early-layer SCARA torque excess (<code class="inline">-87.83%</code>, <code class="inline">31.4x</code> less nominal forgetting than SGD) + PharmaADMET (<code class="inline">-41.59%</code> / <code class="inline">-53.53%</code> MSE, <code class="inline">5/5</code> blocks).
+            <a href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Read Full v5.7.0 Preprint (PDF) &rarr;</a>
+          </p>
         </div>
 
         <div class="tab-panel" id="tab-workbench" role="tabpanel" aria-labelledby="sh-tab-workbench" hidden>
@@ -1604,7 +1617,7 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
             <tr>
               <td><code class="inline">Verify C &amp; Mech B (#3&ndash;#6)</code></td>
               <td>Qwen2.5-0.5B, SCARA &amp; PharmaADMET (RTX 3050)</td>
-              <td><code class="inline">H_O4b PASS</code>: early-layer SCARA torque excess <code class="inline">-42.5%</code> (vs L1 <code class="inline">0.06%</code>) + PharmaADMET hERG MSE <code class="inline">-53.53%</code> + <code class="inline">5/5</code> gov blocks. <code class="inline">H_O2c PASS</code>: <code class="inline">ppl_coherence_guard</code> + <code class="inline">decoding_assist</code> cut PPL <code class="inline">43.35x &rarr; 1.154x</code> (<code class="inline">d4: 0.387 &rarr; 0.911</code>). <code class="inline">H_O3c FAIL</code>: flux separated (<code class="inline">0.0 vs 1.06</code>, <code class="inline">fpr=0.04</code>), strict entropy conjunction gave <code class="inline">echo_reg=0.10</code>.</td>
+              <td><code class="inline">H_O4b PASS</code>: early-layer SCARA torque excess <code class="inline">-87.83%</code> (<code class="inline">4.98 &rarr; 0.61 N&middot;m</code> vs L1 ctrl <code class="inline">-17.41%</code>; <code class="inline">31.4&times;</code> less Stage-0 forgetting than SGD) + PharmaADMET hERG MSE <code class="inline">-41.59%</code> (<code class="inline">-53.53%</code> in O4, MAE <code class="inline">0.0001</code>) + <code class="inline">5/5</code> gov blocks. <code class="inline">H_O2c PASS</code>: <code class="inline">ppl_coherence_guard</code> + <code class="inline">decoding_assist</code> cut PPL <code class="inline">43.35x &rarr; 1.154x</code> (<code class="inline">d4: 0.387 &rarr; 0.911</code>). <code class="inline">H_O3c FAIL</code>: flux separated (<code class="inline">0.0 vs 1.06</code>, <code class="inline">fpr=0.04</code>), strict entropy conjunction gave <code class="inline">echo_reg=0.10</code>.</td>
               <td><span class="badge-partial">PARTIAL</span></td>
             </tr>
             <tr>
@@ -1617,7 +1630,7 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
         </table>
       </div>
       <p style="font-size:12.5px;color:var(--text-muted);margin-top:12px;">
-        Verify locally with <code class="inline">python examples/helical_control_demo.py</code> (<a href="https://github.com/cesarcastrodev/starbody-core/blob/main/examples/helical_control_demo.py" target="_blank" rel="noopener">source</a>) and inspect isolated Study O ledgers:
+        Read the full Study O empirical analysis in the <a href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Open-Helix Preprint (PDF)</a> or <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/open_helix_control_smp_v5_7.tex" target="_blank" rel="noopener">LaTeX source (.tex)</a>; verify locally with <code class="inline">python examples/helical_control_demo.py</code> (<a href="https://github.com/cesarcastrodev/starbody-core/blob/main/examples/helical_control_demo.py" target="_blank" rel="noopener">source</a>) and inspect isolated Study O ledgers:
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_o_open_helix/ledger_study_o.json" target="_blank" rel="noopener">0.5B (6 entries)</a> &middot;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_o_open_helix/ledger_study_o_tier1.json" target="_blank" rel="noopener">3B L4 (4 entries)</a> &middot;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_o_open_helix/ledger_study_o_tier2.json" target="_blank" rel="noopener">7B A100 (4 entries)</a>.
@@ -1898,9 +1911,23 @@ docker compose up -d</pre>
     <!-- REPORTS & COMPLIANCE SCOPE -->
     <section id="papers">
       <div class="sec-head">
-        <div class="sec-kicker">Documentation &amp; Technical Reports</div>
-        <h2>Papers, Pitch Brief, Security Docs &amp; Scope Boundaries</h2>
+        <div class="sec-kicker">Preprints, Documentation &amp; Technical Reports</div>
+        <h2>Preprints, Pitch Brief, Security Docs &amp; Scope Boundaries</h2>
       </div>
+
+      <article id="flagship-preprint-card" class="card highlight" style="margin-bottom:18px;">
+        <span class="pill-tag green">NEW &middot; v5.7.0 Preprint (PDF + arXiv LaTeX) &middot; Study O</span>
+        <h3>Open-Helix Representation Control: Norm-Preserving <code class="inline">SO(k)</code> Holonomic Commutators, Dual-Barrier Pitch Regulation, and Magnetic Sheaf Cycle Holonomy Across <code class="inline">0.5B&ndash;7B</code> Models</h3>
+        <p>
+          Full technical manuscript unifying the <code class="inline">v5.7.0</code> Open-Helix kernel with all 7 pre-registered GPU runs across <code class="inline">Qwen2.5-0.5B</code> (RTX 3050), <code class="inline">Qwen2.5-3B</code> (Colab L4), <code class="inline">Qwen2.5-7B</code> (Colab A100), a 2-DOF SCARA kinematic arm, and <code class="inline">PharmaADMETScoreNet</code>. Reports both breakthroughs (320 live sub-cliff <code class="inline">SO(8)</code> rotations at <code class="inline">1.077x</code> PPL, <code class="inline">100%</code> Fix 1C three-regime separation with <code class="inline">AUROC=1.000</code>, <code class="inline">-87.83%</code> SCARA torque excess, <code class="inline">5/5</code> red-team blocks) and honest <code class="inline">prereg-enforced-v1</code> falsifiers (including the <code class="inline">7B T2-O1</code> fluency inversion) verbatim across three isolated hash-chained ledgers.
+        </p>
+        <div class="action-row" style="margin-top:4px;">
+          <a id="download-preprint-pdf" class="btn btn-primary btn-sm" href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Read / Download Preprint (PDF)</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/open_helix_control_smp_v5_7.tex" target="_blank" rel="noopener">LaTeX Source (.tex)</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/build_v57_open_helix_preprint.py" target="_blank" rel="noopener">Reproducible Build Script</a>
+          <a class="btn btn-ghost btn-sm" href="#open-helix">Inspect Study O Ledgers &darr;</a>
+        </div>
+      </article>
 
       <div class="cards-4">
         <article class="card">

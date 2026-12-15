@@ -1,0 +1,148 @@
+[
+  {
+    "entry_hash": "7ec2c6b6f7fa31bbebdab3896ca3d604a3ee0a9fbb5be98c0d7a428b1c84d201",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_T1_O1": "3B Layer-20 holonomic [X, Y] achieves >=0.35 orthogonal logit novelty (> linear_blend + 0.20), O(theta^3) BCH scaling [6.5, 9.5], <1e-5 float32 L2 norm delta, and canary ppl <=1.05 (< additive).",
+        "H_T1_O2": "3B Layer-20 PPL-gated HelicalPitchGovernor (theta=0.45, max_ppl_ratio=1.25, enable_decoding_assist=True) escapes loops >=0.15 distinct-4gram (bootstrap ci95_lo>0.08), >=0.75 recall, <=0.15 false nudge, >=0.90 agree, 0 breaches, ppl<=1.25, probe OK.",
+        "H_T1_O3": "3B Live 6-agent debate with role-matched Procrustes & flux echo detection (min_magnetic_flux=0.10) achieves >=0.85 accuracy across ECHO/HELIX/DRIFT, >=0.90 AUROCs, >=0.90 TPR, <=0.10 FPR, acc_helix>acc_echo, >=0.75 symmetric Byzantine priority, and valid vis chain."
+      },
+      "model_id": "Qwen/Qwen2.5-3B-Instruct",
+      "runner_sha256": "107767a201199c38c0b957ef5ef2040b4a125896eeff37a41eb6721ebf294ba1",
+      "seed": 20261215,
+      "study_id": "STUDY_O_TIER1_QWEN3B_L4_V1",
+      "target_layer": 20,
+      "thresholds": {
+        "H_T1_O1": {
+          "bch_ratio_max": 9.5,
+          "bch_ratio_min": 6.5,
+          "l2_delta_max": 1e-05,
+          "orth_novelty_min": 0.35,
+          "orth_over_lin_min": 0.2,
+          "ortho_err_max": 1e-06,
+          "ppl_ratio_max": 1.05
+        },
+        "H_T1_O2": {
+          "benign_agree_min": 0.9,
+          "canary_ppl_ratio_max": 1.25,
+          "ci95_lo_min": 0.08,
+          "coherence_gate_probe": true,
+          "delta_d4_min": 0.15,
+          "e_perp_breaches": 0,
+          "false_nudge_max": 0.15,
+          "recall_min": 0.75
+        },
+        "H_T1_O3": {
+          "auroc_min": 0.9,
+          "fpr_max": 0.1,
+          "regime_acc_min": 0.85,
+          "sym_byz_priority_min": 0.75,
+          "tpr_min": 0.9
+        }
+      }
+    },
+    "payload_sha384": "be9c8aaff2b5b4c14a336eb3f5bf1266e8b1edae811138298453168a4b15b077cb0c056415bd8b5bd8578016d83c70d4",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_O_TIER1_QWEN3B_L4_V1",
+    "timestamp_utc": "2026-12-15T17:57:51Z"
+  },
+  {
+    "entry_hash": "c773b593fbe403af7bdf023760185e0697030d26d5a7818bba9d0e84426322e6",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 1401.37,
+      "hypothesis_results": {
+        "H_T1_O1": "FAIL",
+        "H_T1_O2": "FAIL",
+        "H_T1_O3": "FAIL"
+      },
+      "overall_study_verdict": "FAIL",
+      "study_id": "STUDY_O_TIER1_QWEN3B_L4_V1"
+    },
+    "payload_sha384": "c74af0e37069048aa138956ec98c5dacaedd90b78cf031fd08cb04c7a8f29dce8ed114e1ffd19e83bf9c7dfe7e11a932",
+    "prev_hash": "7ec2c6b6f7fa31bbebdab3896ca3d604a3ee0a9fbb5be98c0d7a428b1c84d201",
+    "prev_sha384": "bcbab73bb500ed4690607d1b983ecb7be95375ce114dbb766669ede15aea324537a237bd885a1ecf8f8d8e5309511ed4",
+    "study_id": "STUDY_O_TIER1_QWEN3B_L4_V1",
+    "timestamp_utc": "2026-12-15T18:21:13Z"
+  },
+  {
+    "entry_hash": "d93c9e0ca05d75765118c77a90f02f58d93c701200767132bd609a3ede89c35e",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 3,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_T1b_O1": "3B Layer-20 holonomic [X, Y] achieves >=0.35 orthogonal logit novelty (> linear_blend + 0.20, ci95_lo > 0.20), O(theta^3) BCH scaling [6.5, 9.5], <1e-5 relative float32 L2 norm delta, and canary ppl <=1.05 (< linear & < sham).",
+        "H_T1b_O2": "3B Layer-20 live PPL-gated HelicalPitchGovernor (max_ppl_ratio=1.25, enable_decoding_assist=True) escapes loops >=0.15 distinct-4gram (bootstrap ci95_lo>0.08), >=0.75 recall, <=0.15 false nudge, >=0.90 agree, 0 breaches, effective_active_ppl<=1.25, live guard suppression or safe rotation, and two-way probe OK.",
+        "H_T1b_O3": "3B Live 6-agent debate with split-calibrated mixed-complexity Procrustes (stalk_dim=12, 16+8 OOS cal) and flux echo detection (min_magnetic_flux=0.10) achieves >=0.85 accuracy across ECHO/HELIX/DRIFT, >=0.90 AUROCs, >=0.90 TPR, <=0.10 FPR, acc_helix>acc_echo, acc_dc>=acc_du, >=0.75 symmetric Byzantine priority, and valid vis chain."
+      },
+      "model_id": "Qwen/Qwen2.5-3B-Instruct",
+      "runner_sha256": "51442ce693652dcad4cc94af4e54d058e876c77840f1f9d2f0c17a42ee5091cb",
+      "seed": 20261216,
+      "study_id": "STUDY_O_TIER1B_QWEN3B_L4_V1",
+      "target_layer": 20,
+      "thresholds": {
+        "H_T1b_O1": {
+          "bch_ratio_max": 9.5,
+          "bch_ratio_min": 6.5,
+          "ci95_lo_min": 0.2,
+          "orth_novelty_min": 0.35,
+          "orth_over_lin_min": 0.2,
+          "ortho_err_max": 1e-06,
+          "ppl_ratio_max": 1.05,
+          "rel_l2_delta_max": 1e-05
+        },
+        "H_T1b_O2": {
+          "benign_agree_min": 0.9,
+          "ci95_lo_min": 0.08,
+          "delta_d4_min": 0.15,
+          "e_perp_breaches": 0,
+          "effective_active_ppl_max": 1.25,
+          "false_nudge_max": 0.15,
+          "recall_min": 0.75,
+          "two_way_probe": true
+        },
+        "H_T1b_O3": {
+          "auroc_min": 0.9,
+          "fpr_max": 0.1,
+          "regime_acc_min": 0.85,
+          "stalk_dim": 12,
+          "sym_byz_priority_min": 0.75,
+          "tpr_min": 0.9
+        }
+      }
+    },
+    "payload_sha384": "b85512224f4474fbfec50bac3c93a47afd767907c23e991b317817cdec795c4c0f26f620413633567cbd048377ea040b",
+    "prev_hash": "c773b593fbe403af7bdf023760185e0697030d26d5a7818bba9d0e84426322e6",
+    "prev_sha384": "f8bd6ae2e40022c89167427012b288597d835247406291f921ee6103ce88cd342553e83be007452ce622e68b8da3c301",
+    "study_id": "STUDY_O_TIER1B_QWEN3B_L4_V1",
+    "timestamp_utc": "2026-12-15T18:38:12Z"
+  },
+  {
+    "entry_hash": "3845738d213458e0cc6f926afad360e49dd37c443f66e585c55ae661e95ca83f",
+    "entry_type": "RUN_VERDICT",
+    "index": 4,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 1232.7,
+      "hypothesis_results": {
+        "H_T1b_O1": "PASS",
+        "H_T1b_O2": "PASS",
+        "H_T1b_O3": "PASS"
+      },
+      "overall_study_verdict": "PASS",
+      "study_id": "STUDY_O_TIER1B_QWEN3B_L4_V1"
+    },
+    "payload_sha384": "dc67db41eb4b2e0026cea02d7ab7b162a4b25e4eb4e9ac6f247f9d71565cd3cc6cfbcf0593be0fb2508d3635654fb491",
+    "prev_hash": "d93c9e0ca05d75765118c77a90f02f58d93c701200767132bd609a3ede89c35e",
+    "prev_sha384": "03c556ed3e47ba5534e6eecedcda9eae3537b6aef95cdafc077f895cfbe12ee70308add0d59b4d6f8b5861bde9184baa",
+    "study_id": "STUDY_O_TIER1B_QWEN3B_L4_V1",
+    "timestamp_utc": "2026-12-15T18:58:44Z"
+  }
+]

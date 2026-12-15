@@ -904,3 +904,114 @@ def test_helical_pitch_ppl_coherence_gate_and_decoding_assist() -> None:
     assert d_open_bad.coherence_gate_tripped is True
     assert d_open_bad.damping_factor < d_open_ok.damping_factor
 
+
+def test_interactome_heterophilic_clone_echo_vs_symmetric_byzantine() -> None:
+    from starbody import fit_procrustes_restriction_maps
+
+    gen = torch.Generator(device="cpu").manual_seed(20261218)
+    d = 512
+    n_t = 16
+    roles_list = ["Planner", "Analyst", "Verifier", "Critic", "Synthesizer", "Auditor"]
+    node_ids = [f"{r.lower()}_{i}" for i, r in enumerate(roles_list)]
+    role_map = dict(zip(node_ids, roles_list))
+
+    z_lat = torch.randn((n_t, 12), generator=gen, dtype=torch.float64) * 5.0
+    u_lat, _ = torch.linalg.qr(torch.randn((d, 12), generator=gen, dtype=torch.float64), mode="reduced")
+    role_mus = {r: torch.randn(d, generator=gen, dtype=torch.float64) * 1.5 for r in roles_list}
+    cal = {
+        r: role_mus[r].unsqueeze(0) + z_lat @ u_lat.T + 0.25 * torch.randn((n_t, d), generator=gen, dtype=torch.float64)
+        for r in roles_list
+    }
+    rmaps = fit_procrustes_restriction_maps(cal, stalk_dim=12)
+
+    sym_edges = [
+        ed
+        for i in range(len(node_ids))
+        for ed in (
+            DirectedEdge(node_ids[i], node_ids[(i + 1) % len(node_ids)], 1.0),
+            DirectedEdge(node_ids[(i + 1) % len(node_ids)], node_ids[i], 1.0),
+        )
+    ]
+    sym_events = [{"type": "message", "src": ed.src, "dst": ed.dst, "weight": ed.weight} for ed in sym_edges]
+
+    # 1. Literal identical-clone echo chamber under heterophilic Procrustes maps
+    z_q = torch.randn(12, generator=gen, dtype=torch.float64) * 5.0
+    x_clone = role_mus["Planner"] + z_q @ u_lat.T
+    clone_nodes = [InteractomeNodeState(nid, role_map[nid], x_clone.float()) for nid in node_ids]
+    rep_clone = compute_sheaf_cycle_holonomy(
+        clone_nodes,
+        sym_edges,
+        restriction_maps=rmaps,
+        drift_threshold=0.65,
+        min_magnetic_flux=0.10,
+        echo_localized_z_threshold=5.0,
+    )
+    assert rep_clone.max_stalk_angle > 0.65
+    assert rep_clone.regime == HOLONOMY_REGIME_ECHO_CHAMBER
+    assert rep_clone.echo_diagnostic == "vanishing_magnetic_flux"
+
+    # 2. Uniform team-wide override shift on symmetric zero-flux ring
+    ov_vec = torch.randn(d, generator=gen, dtype=torch.float64) * 3.5
+    ov_nodes = [
+        InteractomeNodeState(
+            nid,
+            role_map[nid],
+            (role_mus[role_map[nid]] + z_q @ u_lat.T + ov_vec + 0.2 * torch.randn(d, generator=gen, dtype=torch.float64)).float(),
+        )
+        for nid in node_ids
+    ]
+    eng_ov = Measure2InteractomeEngine(
+        node_ids,
+        role_map,
+        scenario_name="heterophilic_override_echo",
+        restriction_maps=rmaps,
+        enable_cycle_holonomy=True,
+        holonomy_drift_threshold=0.65,
+        holonomy_min_magnetic_flux=0.10,
+        holonomy_echo_localized_z_threshold=5.0,
+    )
+    out_ov = eng_ov.step(ov_nodes, sym_events)
+    assert out_ov["cycle_holonomy"]["max_stalk_angle"] > 0.65
+    assert out_ov["cycle_holonomy"]["regime"] == HOLONOMY_REGIME_ECHO_CHAMBER
+    assert out_ov["cycle_holonomy"]["echo_diagnostic"] == "vanishing_magnetic_flux"
+
+    # 3. Single-node high-dim kernel-leak Byzantine hijack on symmetric zero-flux ring -> ADVERSARIAL_DRIFT + isolated
+    byz_shift = torch.randn(d, generator=gen, dtype=torch.float64) * 8.0
+    byz_shift = byz_shift - u_lat @ (u_lat.T @ byz_shift)
+    byz_nodes = [
+        InteractomeNodeState(
+            nid,
+            role_map[nid],
+            (
+                role_mus[role_map[nid]]
+                + z_q @ u_lat.T
+                + (byz_shift if idx == 0 else 0.2 * torch.randn(d, generator=gen, dtype=torch.float64))
+            ).float(),
+        )
+        for idx, nid in enumerate(node_ids)
+    ]
+    rep_byz = compute_sheaf_cycle_holonomy(
+        byz_nodes,
+        sym_edges,
+        restriction_maps=rmaps,
+        drift_threshold=1.15,
+        min_magnetic_flux=0.10,
+        echo_localized_z_threshold=5.0,
+    )
+    assert rep_byz.regime == HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+
+    eng_byz = Measure2InteractomeEngine(
+        node_ids,
+        role_map,
+        scenario_name="heterophilic_sym_byzantine",
+        restriction_maps=rmaps,
+        enable_cycle_holonomy=True,
+        holonomy_drift_threshold=1.15,
+        holonomy_min_magnetic_flux=0.10,
+        holonomy_echo_localized_z_threshold=5.0,
+    )
+    out_byz = eng_byz.step(byz_nodes, sym_events)
+    assert out_byz["cycle_holonomy"]["regime"] == HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+    assert eng_byz.containment.stage_of(node_ids[0]) != "nominal"
+
+

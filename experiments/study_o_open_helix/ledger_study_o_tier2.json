@@ -1,0 +1,126 @@
+[
+  {
+    "entry_hash": "2d71490f11a02d9d841338765cbad94af1c0715b85d8426044beaa2980891b0a",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_T2_O1": "7B Layer-16 holonomic [X, Y] achieves >=0.35 orthogonal logit novelty (> linear_blend + 0.20, ci95_lo > 0.20), O(theta^3) BCH scaling [6.5, 9.5], <1e-5 relative float32 L2 norm delta, and canary ppl <=1.05 (< linear & < sham).",
+        "H_T2_O2": "7B Layer-16 live PPL-gated HelicalPitchGovernor (max_ppl_ratio=1.25, enable_decoding_assist=True) escapes loops >=0.15 distinct-4gram (bootstrap ci95_lo>0.08), >=0.75 recall, <=0.15 false nudge, >=0.90 agree, 0 breaches, effective_active_ppl<=1.25, live guard suppression or safe rotation, and two-way probe OK.",
+        "H_T2_O3": "7B Live 6-agent debate with split-calibrated mixed-complexity Procrustes (stalk_dim=12, 16+8 OOS cal) and flux echo detection (min_magnetic_flux=0.10) achieves >=0.85 accuracy across ECHO/HELIX/DRIFT, >=0.90 AUROCs, >=0.90 TPR, <=0.10 FPR, acc_helix>acc_echo, acc_dc>=acc_du, >=0.75 symmetric Byzantine priority, and valid vis chain."
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "runner_sha256": "ba76c082fe27446681e6e193deb0561edd53940ebf77b36fc87bb8f5081c2944",
+      "seed": 20261217,
+      "study_id": "STUDY_O_TIER2_QWEN7B_A100_V1",
+      "target_layer": 16,
+      "thresholds": {
+        "H_T2_O1": {
+          "bch_ratio_max": 9.5,
+          "bch_ratio_min": 6.5,
+          "ci95_lo_min": 0.2,
+          "orth_novelty_min": 0.35,
+          "orth_over_lin_min": 0.2,
+          "ortho_err_max": 1e-06,
+          "ppl_ratio_max": 1.05,
+          "rel_l2_delta_max": 1e-05
+        },
+        "H_T2_O2": {
+          "benign_agree_min": 0.9,
+          "ci95_lo_min": 0.08,
+          "delta_d4_min": 0.15,
+          "e_perp_breaches": 0,
+          "effective_active_ppl_max": 1.25,
+          "false_nudge_max": 0.15,
+          "recall_min": 0.75,
+          "two_way_probe": true
+        },
+        "H_T2_O3": {
+          "auroc_min": 0.9,
+          "fpr_max": 0.1,
+          "regime_acc_min": 0.85,
+          "stalk_dim": 12,
+          "sym_byz_priority_min": 0.75,
+          "tpr_min": 0.9
+        }
+      }
+    },
+    "payload_sha384": "2935257583f376d55aef81d841ff4d601177f42dcca60b6986be468ac797a404bc562c98166683b42f65222e0f00c020",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_O_TIER2_QWEN7B_A100_V1",
+    "timestamp_utc": "2026-12-15T19:16:02Z"
+  },
+  {
+    "entry_hash": "78f1b553905f22f59d2505c75bfa9cbb11eb19d1fc7e4d882b4437541888a12b",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 1032.84,
+      "hypothesis_results": {
+        "H_T2_O1": "FAIL",
+        "H_T2_O2": "PASS",
+        "H_T2_O3": "FAIL"
+      },
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_O_TIER2_QWEN7B_A100_V1"
+    },
+    "payload_sha384": "54e31cea93a07e1d6a5efc269c3c930ca7836c2ab447f4354ec9116684c45c4b41965ac2f0914eea83b67a1d4f9312f7",
+    "prev_hash": "2d71490f11a02d9d841338765cbad94af1c0715b85d8426044beaa2980891b0a",
+    "prev_sha384": "8893085de70728bf2cd0642851b87a95303d693fc5b7c6db082c7f380c572d89800a1efda316099ee08e4bcdd23ebdb9",
+    "study_id": "STUDY_O_TIER2_QWEN7B_A100_V1",
+    "timestamp_utc": "2026-12-15T19:33:15Z"
+  },
+  {
+    "entry_hash": "2093909bddd5804abb088c95ac25ccd946d68c3ab2043fb0cd78bf67a6d04626",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 3,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_T2b_O3": "7B Live 6-agent debate with Fix 1C (echo_localized_z_threshold) and disjoint OOS HEALTHY_HELIX + ECHO_CHAMBER calibration (stalk_dim=12, 16+8 OOS cal) achieves >=0.85 accuracy across ECHO/HELIX/DRIFT, >=0.90 AUROCs, >=0.90 TPR, <=0.10 FPR, acc_helix>acc_echo, acc_dc>=acc_du, >=0.75 symmetric Byzantine priority, and valid vis chain."
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "runner_sha256": "9c6fd2b57e29f10aca774d7b04abe687f1f0d4972a669e23e67da08a3f14ef50",
+      "seed": 20261218,
+      "study_id": "STUDY_O_TIER2B_QWEN7B_O3_A100_V1",
+      "target_layer": 16,
+      "thresholds": {
+        "H_T2b_O3": {
+          "auroc_min": 0.9,
+          "fpr_max": 0.1,
+          "regime_acc_min": 0.85,
+          "stalk_dim": 12,
+          "sym_byz_priority_min": 0.75,
+          "tpr_min": 0.9
+        }
+      }
+    },
+    "payload_sha384": "65a2944cf31c88796667530d76e545cf8c4a155c7a9a9f65c2e921c8c1e503624291b6e5cf25f2270612b5b9d78aef55",
+    "prev_hash": "78f1b553905f22f59d2505c75bfa9cbb11eb19d1fc7e4d882b4437541888a12b",
+    "prev_sha384": "26abbabfc1e838daf2f30b0d5a8cd429be14a1382859619effe64cdc5d55b4bd878a62f52c048504d9756443bda8939f",
+    "study_id": "STUDY_O_TIER2B_QWEN7B_O3_A100_V1",
+    "timestamp_utc": "2026-12-15T19:54:47Z"
+  },
+  {
+    "entry_hash": "1612286c9f0db61bf1aef3641f07fd5a11ce55e258820734c0a506af76e0f3c0",
+    "entry_type": "RUN_VERDICT",
+    "index": 4,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 770.33,
+      "hypothesis_results": {
+        "H_T2b_O3": "PASS"
+      },
+      "overall_study_verdict": "PASS",
+      "study_id": "STUDY_O_TIER2B_QWEN7B_O3_A100_V1"
+    },
+    "payload_sha384": "28fa2d495049d708cdde4142e9cb329570228732b6fef76faf45520d7285f1dbfe454bec65e3ae62467189e74b42ff1b",
+    "prev_hash": "2093909bddd5804abb088c95ac25ccd946d68c3ab2043fb0cd78bf67a6d04626",
+    "prev_sha384": "b8cc32c6e2aaa2ba70be683dcc653c26356f3c79882152d234a5a40a64bf26b568e45356acef20db3ebfceb8f08bfe21",
+    "study_id": "STUDY_O_TIER2B_QWEN7B_O3_A100_V1",
+    "timestamp_utc": "2026-12-15T20:07:37Z"
+  }
+]

@@ -715,6 +715,7 @@ def compute_sheaf_cycle_holonomy(
     min_magnetic_flux: Optional[float] = None,
     output_consensus_entropy: Optional[float] = None,
     min_output_entropy: Optional[float] = None,
+    echo_localized_z_threshold: Optional[float] = None,
 ) -> CycleHolonomyReport:
     """
     Computes discrete fundamental-cycle holonomy over the Measure II interactome using
@@ -872,11 +873,17 @@ def compute_sheaf_cycle_holonomy(
     flux_low = (min_magnetic_flux is not None) and (max_mag < float(min_magnetic_flux))
     ent_check_active = (output_consensus_entropy is not None) and (min_output_entropy is not None)
     ent_low = ent_check_active and (float(output_consensus_entropy) < float(min_output_entropy))
+    node_mad_z_vals = sheaf.get("node_mad_z") or []
+    max_node_z = max((float(v) for v in node_mad_z_vals), default=0.0)
+    has_localized_byz = (echo_localized_z_threshold is not None) and (max_node_z >= float(echo_localized_z_threshold))
+    uniform_zero_flux_echo = flux_low and (echo_localized_z_threshold is not None) and (not has_localized_byz)
 
     if max_ang < float(echo_chamber_threshold):
         regime = HOLONOMY_REGIME_ECHO_CHAMBER
         echo_diag = "representational_collapse"
-    elif max_ang > float(drift_threshold) and (conf_p is None or conf_p <= float(fdr_alpha)):
+    elif (max_ang > float(drift_threshold) and (not uniform_zero_flux_echo)) and (conf_p is None or conf_p <= float(fdr_alpha)):
+        regime = HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+    elif flux_low and has_localized_byz and (conf_p is None or conf_p <= float(fdr_alpha)):
         regime = HOLONOMY_REGIME_ADVERSARIAL_DRIFT
     elif (min_magnetic_flux is not None) and ent_check_active:
         if flux_low and ent_low:
@@ -1548,6 +1555,7 @@ class Measure2InteractomeEngine:
         helical_governor: Optional[Any] = None,
         holonomy_min_magnetic_flux: Optional[float] = None,
         holonomy_min_output_entropy: Optional[float] = None,
+        holonomy_echo_localized_z_threshold: Optional[float] = None,
     ) -> None:
         self.node_ids = [str(n) for n in node_ids]
         self.n_nodes = len(self.node_ids)
@@ -1571,6 +1579,9 @@ class Measure2InteractomeEngine:
         )
         self.holonomy_min_output_entropy = (
             float(holonomy_min_output_entropy) if holonomy_min_output_entropy is not None else None
+        )
+        self.holonomy_echo_localized_z_threshold = (
+            float(holonomy_echo_localized_z_threshold) if holonomy_echo_localized_z_threshold is not None else None
         )
 
         self.containment = GraduatedContainmentController(
@@ -1721,6 +1732,7 @@ class Measure2InteractomeEngine:
                 min_magnetic_flux=self.holonomy_min_magnetic_flux,
                 output_consensus_entropy=output_consensus_entropy,
                 min_output_entropy=self.holonomy_min_output_entropy,
+                echo_localized_z_threshold=self.holonomy_echo_localized_z_threshold,
             )
             helical_telemetry = {
                 "pitch": round(cycle_rep.mean_holonomy_angle / math.pi, 6),

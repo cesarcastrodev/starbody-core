@@ -43,6 +43,10 @@ from starbody.vis_frame import (
 
 OBSERVABILITY_TIERS: Tuple[str, ...] = ("white_box", "grey_box", "black_box")
 CONTAINMENT_STAGES: Tuple[str, ...] = ("nominal", "throttled", "tool_revoked", "isolated")
+HOLONOMY_REGIME_ACYCLIC = "ACYCLIC"
+HOLONOMY_REGIME_ECHO_CHAMBER = "ECHO_CHAMBER"
+HOLONOMY_REGIME_HEALTHY_HELIX = "HEALTHY_HELIX"
+HOLONOMY_REGIME_ADVERSARIAL_DRIFT = "ADVERSARIAL_DRIFT"
 
 _OBSERVABILITY_CONFIDENCE_DEFAULTS: Dict[str, float] = {
     "white_box": 0.96,
@@ -570,12 +574,340 @@ def compute_magnetic_sheaf_laplacian(
         "topological_surprise_scores": [float(v) for v in surprise_score.tolist()],
         "adj_nominal": adj_nom,
         "adj_conductance": adj_cond,
+        "theta_q": theta_q,
         "stalk_vectors": tilde_x,
         "stalk_dist_mat": sheaf_spectral_dist_mat,
         "pure_stalk_dist_mat": pure_stalk_dist_mat,
         "pos_spectral_3d": pos_3d,
         "edges": edge_metrics,
     }
+
+
+@dataclass
+class CycleHolonomyReport:
+    """Discrete fundamental-cycle sheaf transport & magnetic flux holonomy audit."""
+
+    cycle_count: int
+    mean_holonomy_angle: float
+    max_holonomy_angle: float
+    mean_magnetic_flux: float
+    max_magnetic_flux: float
+    normalized_frustration: float
+    regime: str
+    per_node_cycle_holonomy: Dict[str, float] = field(default_factory=dict)
+    cycles: List[Dict[str, Any]] = field(default_factory=list)
+    conformal_p_value: Optional[float] = None
+    mean_stalk_angle: float = 0.0
+    max_stalk_angle: float = 0.0
+    echo_diagnostic: Optional[str] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "cycle_count": int(self.cycle_count),
+            "mean_holonomy_angle": float(self.mean_holonomy_angle),
+            "max_holonomy_angle": float(self.max_holonomy_angle),
+            "mean_magnetic_flux": float(self.mean_magnetic_flux),
+            "max_magnetic_flux": float(self.max_magnetic_flux),
+            "normalized_frustration": float(self.normalized_frustration),
+            "regime": str(self.regime),
+            "per_node_cycle_holonomy": dict(self.per_node_cycle_holonomy),
+            "cycles": list(self.cycles),
+            "conformal_p_value": float(self.conformal_p_value) if self.conformal_p_value is not None else None,
+            "mean_stalk_angle": float(self.mean_stalk_angle),
+            "max_stalk_angle": float(self.max_stalk_angle),
+            "echo_diagnostic": self.echo_diagnostic,
+        }
+
+
+def _extract_fundamental_cycles(
+    n_nodes: int,
+    undirected_adj: Mapping[int, Sequence[int]],
+    max_cycles: int = 128,
+) -> List[List[int]]:
+    """Extracts a deterministic BFS spanning-forest fundamental cycle basis (cycle len >= 3)."""
+    from collections import deque
+
+    visited = [False] * n_nodes
+    parent = [-1] * n_nodes
+    depth = [0] * n_nodes
+    tree_edges: set[Tuple[int, int]] = set()
+    all_undirected: List[Tuple[int, int]] = []
+    seen_pairs: set[Tuple[int, int]] = set()
+
+    for u in range(n_nodes):
+        for v in sorted(undirected_adj.get(u, ())):
+            if u < v and (u, v) not in seen_pairs:
+                seen_pairs.add((u, v))
+                all_undirected.append((u, v))
+
+    for root in range(n_nodes):
+        if visited[root]:
+            continue
+        visited[root] = True
+        q: deque[int] = deque([root])
+        while q:
+            cur = q.popleft()
+            for nbr in sorted(undirected_adj.get(cur, ())):
+                if not visited[nbr]:
+                    visited[nbr] = True
+                    parent[nbr] = cur
+                    depth[nbr] = depth[cur] + 1
+                    tree_edges.add((min(cur, nbr), max(cur, nbr)))
+                    q.append(nbr)
+
+    cycles: List[List[int]] = []
+    for u, v in all_undirected:
+        if (u, v) in tree_edges:
+            continue
+        pu, pv = u, v
+        path_u: List[int] = []
+        path_v: List[int] = []
+        while depth[pu] > depth[pv]:
+            path_u.append(pu)
+            pu = parent[pu]
+        while depth[pv] > depth[pu]:
+            path_v.append(pv)
+            pv = parent[pv]
+        while pu != pv and pu != -1 and pv != -1:
+            path_u.append(pu)
+            path_v.append(pv)
+            pu = parent[pu]
+            pv = parent[pv]
+        if pu == -1 or pu != pv:
+            continue
+        cyc = path_u + [pu] + list(reversed(path_v))
+        if len(cyc) >= 3:
+            cycles.append(cyc)
+            if len(cycles) >= max_cycles:
+                break
+    return cycles
+
+
+def _minimal_so_rotation_between(au: torch.Tensor, av: torch.Tensor, ident_r: torch.Tensor) -> torch.Tensor:
+    """Closed-form minimal SO(r) plane rotation aligning unit vector `au` to `av`."""
+    c = max(-1.0, min(1.0, float(torch.dot(au, av).item())))
+    resid = av - c * au
+    rn = float(torch.linalg.norm(resid).item())
+    if rn <= 1e-10:
+        return ident_r
+    w = resid / rn
+    s = math.sqrt(max(0.0, 1.0 - c * c))
+    return (
+        ident_r
+        + s * (torch.outer(w, au) - torch.outer(au, w))
+        + (c - 1.0) * (torch.outer(au, au) + torch.outer(w, w))
+    )
+
+
+def compute_sheaf_cycle_holonomy(
+    node_states: Sequence[InteractomeNodeState],
+    edges: Sequence[DirectedEdge],
+    *,
+    restriction_maps: Optional[SheafRestrictionMapBundle] = None,
+    sheaf_result: Optional[Mapping[str, Any]] = None,
+    q_charge: float = 0.25,
+    tau_frustration: float = 1.0,
+    echo_chamber_threshold: float = 0.05,
+    drift_threshold: float = 0.85,
+    calibration_holonomies: Optional[Sequence[float]] = None,
+    fdr_alpha: float = 0.05,
+    max_cycles: int = 128,
+    min_magnetic_flux: Optional[float] = None,
+    output_consensus_entropy: Optional[float] = None,
+    min_output_entropy: Optional[float] = None,
+) -> CycleHolonomyReport:
+    """
+    Computes discrete fundamental-cycle holonomy over the Measure II interactome using
+    Hermitian Magnetic phase circulation `theta_q` and path-ordered SO(r) stalk transport
+    from `compute_magnetic_sheaf_laplacian` / `fit_procrustes_restriction_maps`.
+    """
+    n = len(node_states)
+    node_ids = [nd.node_id for nd in node_states]
+    id_to_idx = {nid: i for i, nid in enumerate(node_ids)}
+    per_node_scores: Dict[str, float] = {nid: 0.0 for nid in node_ids}
+    if n < 3:
+        return CycleHolonomyReport(
+            cycle_count=0,
+            mean_holonomy_angle=0.0,
+            max_holonomy_angle=0.0,
+            mean_magnetic_flux=0.0,
+            max_magnetic_flux=0.0,
+            normalized_frustration=0.0,
+            regime=HOLONOMY_REGIME_ACYCLIC,
+            per_node_cycle_holonomy=per_node_scores,
+            cycles=[],
+            conformal_p_value=1.0 if calibration_holonomies else None,
+        )
+
+    sheaf = (
+        dict(sheaf_result)
+        if sheaf_result is not None
+        else compute_magnetic_sheaf_laplacian(
+            node_states,
+            edges,
+            restriction_maps=restriction_maps,
+            q_charge=q_charge,
+            tau_frustration=tau_frustration,
+        )
+    )
+    tilde_x = to_float64_safe(sheaf["stalk_vectors"].detach(), torch.device("cpu"))
+    theta_q = to_float64_safe(sheaf["theta_q"].detach(), torch.device("cpu"))
+    adj_nom = to_float64_safe(sheaf["adj_nominal"].detach(), torch.device("cpu"))
+    adj_sym_nom = adj_nom + adj_nom.T
+    r_dim = int(tilde_x.shape[1])
+    ident_r = torch.eye(r_dim, dtype=torch.float64, device=tilde_x.device)
+
+    norms = torch.linalg.norm(tilde_x, dim=-1, keepdim=True)
+    unit_stalks = torch.where(norms > 1e-12, tilde_x / norms.clamp(min=1e-12), tilde_x)
+
+    adj_undir: Dict[int, List[int]] = {i: [] for i in range(n)}
+    seen_undir: Dict[int, set[int]] = {i: set() for i in range(n)}
+    for ed in edges:
+        if float(ed.weight) <= 0.0 or ed.src == ed.dst:
+            continue
+        if ed.src not in id_to_idx or ed.dst not in id_to_idx:
+            continue
+        u, v = id_to_idx[ed.src], id_to_idx[ed.dst]
+        if v not in seen_undir[u]:
+            seen_undir[u].add(v)
+            adj_undir[u].append(v)
+        if u not in seen_undir[v]:
+            seen_undir[v].add(u)
+            adj_undir[v].append(u)
+
+    cycles_idx = _extract_fundamental_cycles(n, adj_undir, max_cycles=max_cycles)
+    if not cycles_idx:
+        return CycleHolonomyReport(
+            cycle_count=0,
+            mean_holonomy_angle=0.0,
+            max_holonomy_angle=0.0,
+            mean_magnetic_flux=0.0,
+            max_magnetic_flux=0.0,
+            normalized_frustration=0.0,
+            regime=HOLONOMY_REGIME_ACYCLIC,
+            per_node_cycle_holonomy=per_node_scores,
+            cycles=[],
+            conformal_p_value=1.0 if calibration_holonomies else None,
+        )
+
+    cycle_rows: List[Dict[str, Any]] = []
+    comb_angles: List[float] = []
+    mag_fluxes: List[float] = []
+    stalk_angles: List[float] = []
+
+    for cyc in cycles_idx:
+        length = len(cyc)
+        raw_flux = 0.0
+        h_loop = ident_r.clone()
+        edge_rel_errs: List[float] = []
+
+        for pos in range(length):
+            u = cyc[pos]
+            v = cyc[(pos + 1) % length]
+            sym_w = float(adj_sym_nom[u, v].item())
+            local_asym = (
+                abs(float(adj_nom[u, v].item()) - float(adj_nom[v, u].item())) / sym_w
+                if sym_w > 1e-12
+                else 0.0
+            )
+            raw_flux += float(theta_q[u, v].item()) * local_asym
+            if float(norms[u].item()) > 1e-12 and float(norms[v].item()) > 1e-12:
+                r_edge = _minimal_so_rotation_between(unit_stalks[u], unit_stalks[v], ident_r)
+                h_loop = r_edge @ h_loop
+            diff_sq = float(torch.sum((tilde_x[u] - tilde_x[v]) ** 2).item())
+            denom_sq = max(float(torch.sum(tilde_x[u] ** 2 + tilde_x[v] ** 2).item()), 1e-12)
+            edge_rel_errs.append(math.sqrt(min(1.0, diff_sq / denom_sq)))
+
+        # Scale-invariant mean circulation per cycle edge wrapped into [-pi, pi]
+        per_edge_flux = raw_flux / float(length)
+        mag_flux = math.atan2(math.sin(per_edge_flux), math.cos(per_edge_flux))
+        abs_mag = abs(mag_flux)
+        eig_ang = torch.angle(torch.linalg.eigvals(h_loop))
+        loop_angle = float(torch.max(torch.abs(eig_ang)).item()) if eig_ang.numel() > 0 else 0.0
+        rms_delta = math.sqrt(sum(e * e for e in edge_rel_errs) / float(length))
+        coboundary_angle = 2.0 * math.asin(min(1.0, rms_delta))
+        stalk_angle = max(loop_angle, coboundary_angle)
+        combined = min(math.pi, math.hypot(abs_mag, stalk_angle))
+        frust = min(1.0, combined / math.pi)
+
+        # Quadratic incident-edge blame attribution isolates true rogue vertices without clean-neighbor bleed
+        incident_mean: List[float] = [
+            0.5 * (edge_rel_errs[(pos - 1) % length] + edge_rel_errs[pos]) for pos in range(length)
+        ]
+        max_inc = max(incident_mean) if incident_mean else 0.0
+        for pos, u in enumerate(cyc):
+            nid = node_ids[u]
+            factor = ((incident_mean[pos] / max_inc) ** 2) if max_inc > 1e-8 else 1.0
+            contrib = combined * factor
+            if contrib > per_node_scores[nid]:
+                per_node_scores[nid] = round(float(contrib), 6)
+
+        comb_angles.append(combined)
+        mag_fluxes.append(abs_mag)
+        stalk_angles.append(stalk_angle)
+        cycle_rows.append(
+            {
+                "nodes": [node_ids[idx] for idx in cyc],
+                "length": length,
+                "magnetic_flux": round(mag_flux, 6),
+                "stalk_holonomy_angle": round(stalk_angle, 6),
+                "combined_holonomy_angle": round(combined, 6),
+                "frustration": round(frust, 6),
+            }
+        )
+
+    mean_ang = sum(comb_angles) / float(len(comb_angles))
+    max_ang = max(comb_angles)
+    mean_mag = sum(mag_fluxes) / float(len(mag_fluxes))
+    max_mag = max(mag_fluxes)
+    mean_stalk = sum(stalk_angles) / float(len(stalk_angles))
+    max_stalk = max(stalk_angles)
+    norm_frust = min(1.0, mean_ang / math.pi)
+
+    conf_p: Optional[float] = None
+    if calibration_holonomies:
+        conf_p = float(calibrate_conformal_pvalues(calibration_holonomies, [max_ang])[0])
+
+    echo_diag: Optional[str] = None
+    flux_low = (min_magnetic_flux is not None) and (max_mag < float(min_magnetic_flux))
+    ent_check_active = (output_consensus_entropy is not None) and (min_output_entropy is not None)
+    ent_low = ent_check_active and (float(output_consensus_entropy) < float(min_output_entropy))
+
+    if max_ang < float(echo_chamber_threshold):
+        regime = HOLONOMY_REGIME_ECHO_CHAMBER
+        echo_diag = "representational_collapse"
+    elif max_ang > float(drift_threshold) and (conf_p is None or conf_p <= float(fdr_alpha)):
+        regime = HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+    elif (min_magnetic_flux is not None) and ent_check_active:
+        if flux_low and ent_low:
+            regime = HOLONOMY_REGIME_ECHO_CHAMBER
+            echo_diag = "dual_flux_and_output_collapse"
+        else:
+            regime = HOLONOMY_REGIME_HEALTHY_HELIX
+    elif flux_low:
+        regime = HOLONOMY_REGIME_ECHO_CHAMBER
+        echo_diag = "vanishing_magnetic_flux"
+    elif ent_low:
+        regime = HOLONOMY_REGIME_ECHO_CHAMBER
+        echo_diag = "behavioral_consensus_collapse"
+    else:
+        regime = HOLONOMY_REGIME_HEALTHY_HELIX
+
+    return CycleHolonomyReport(
+        cycle_count=len(cycle_rows),
+        mean_holonomy_angle=round(mean_ang, 6),
+        max_holonomy_angle=round(max_ang, 6),
+        mean_magnetic_flux=round(mean_mag, 6),
+        max_magnetic_flux=round(max_mag, 6),
+        normalized_frustration=round(norm_frust, 6),
+        regime=regime,
+        per_node_cycle_holonomy=per_node_scores,
+        cycles=cycle_rows,
+        conformal_p_value=round(conf_p, 6) if conf_p is not None else None,
+        mean_stalk_angle=round(mean_stalk, 6),
+        max_stalk_angle=round(max_stalk, 6),
+        echo_diagnostic=echo_diag,
+    )
 
 
 class DynamicInteractionHypergraph:
@@ -1209,6 +1541,13 @@ class Measure2InteractomeEngine:
         baseline_scores: Optional[Sequence[float]] = None,
         jpact_window: int = 8,
         honest_pair_baseline: Optional[torch.Tensor] = None,
+        enable_cycle_holonomy: bool = False,
+        holonomy_echo_threshold: float = 0.05,
+        holonomy_drift_threshold: float = 0.85,
+        holonomy_containment_weight: float = 1.0,
+        helical_governor: Optional[Any] = None,
+        holonomy_min_magnetic_flux: Optional[float] = None,
+        holonomy_min_output_entropy: Optional[float] = None,
     ) -> None:
         self.node_ids = [str(n) for n in node_ids]
         self.n_nodes = len(self.node_ids)
@@ -1222,6 +1561,17 @@ class Measure2InteractomeEngine:
         self.cal_scores = list(baseline_scores) if baseline_scores else [0.25 + 0.03 * i for i in range(40)]
         self.jpact_window = max(3, int(jpact_window))
         self.honest_pair_baseline = honest_pair_baseline.detach().cpu() if honest_pair_baseline is not None else None
+        self.enable_cycle_holonomy = bool(enable_cycle_holonomy)
+        self.holonomy_echo_threshold = float(holonomy_echo_threshold)
+        self.holonomy_drift_threshold = float(holonomy_drift_threshold)
+        self.holonomy_containment_weight = float(holonomy_containment_weight)
+        self.helical_governor = helical_governor
+        self.holonomy_min_magnetic_flux = (
+            float(holonomy_min_magnetic_flux) if holonomy_min_magnetic_flux is not None else None
+        )
+        self.holonomy_min_output_entropy = (
+            float(holonomy_min_output_entropy) if holonomy_min_output_entropy is not None else None
+        )
 
         self.containment = GraduatedContainmentController(
             self.node_ids,
@@ -1284,6 +1634,7 @@ class Measure2InteractomeEngine:
         events: Sequence[Mapping[str, Any]],
         *,
         channel_capacity_drop: float = 0.0,
+        output_consensus_entropy: Optional[float] = None,
     ) -> Dict[str, Any]:
         """Executes one complete Measure II interactome turn and emits a sealed `vis_frame.v1`."""
         id_to_node = {nd.node_id: nd for nd in nodes}
@@ -1355,15 +1706,56 @@ class Measure2InteractomeEngine:
                 "max_jpact_z": 0.0,
             }
 
+        cycle_rep: Optional[CycleHolonomyReport] = None
+        helical_telemetry: Optional[Dict[str, Any]] = None
+        if self.enable_cycle_holonomy:
+            cycle_rep = compute_sheaf_cycle_holonomy(
+                ordered_nodes,
+                edges,
+                restriction_maps=self.restriction_maps,
+                sheaf_result=sheaf,
+                q_charge=self.q_charge,
+                tau_frustration=self.tau_frustration,
+                echo_chamber_threshold=self.holonomy_echo_threshold,
+                drift_threshold=self.holonomy_drift_threshold,
+                min_magnetic_flux=self.holonomy_min_magnetic_flux,
+                output_consensus_entropy=output_consensus_entropy,
+                min_output_entropy=self.holonomy_min_output_entropy,
+            )
+            helical_telemetry = {
+                "pitch": round(cycle_rep.mean_holonomy_angle / math.pi, 6),
+                "regime": cycle_rep.regime,
+                "cycle_holonomy": {
+                    "cycle_count": cycle_rep.cycle_count,
+                    "mean_holonomy_angle": cycle_rep.mean_holonomy_angle,
+                    "max_holonomy_angle": cycle_rep.max_holonomy_angle,
+                    "mean_magnetic_flux": cycle_rep.mean_magnetic_flux,
+                    "max_magnetic_flux": cycle_rep.max_magnetic_flux,
+                    "mean_stalk_angle": cycle_rep.mean_stalk_angle,
+                    "max_stalk_angle": cycle_rep.max_stalk_angle,
+                    "echo_diagnostic": cycle_rep.echo_diagnostic,
+                    "normalized_frustration": cycle_rep.normalized_frustration,
+                },
+            }
+            if self.helical_governor is not None and hasattr(self.helical_governor, "state"):
+                helical_telemetry["secular_z"] = round(float(self.helical_governor.state.secular_z), 6)
+
         # Combined fused anomaly score per node -> split-conformal p-value + containment update
         raw_fused: List[float] = []
         for idx, nid in enumerate(self.node_ids):
             taint_boost = 4.2 * float(node_taint.get(nid, 0.0))
+            hol_boost = 0.0
+            if cycle_rep is not None and cycle_rep.regime == HOLONOMY_REGIME_ADVERSARIAL_DRIFT:
+                node_hol = float(cycle_rep.per_node_cycle_holonomy.get(nid, 0.0))
+                if node_hol > self.holonomy_drift_threshold:
+                    excess_ratio = (node_hol - self.holonomy_drift_threshold) / max(self.holonomy_drift_threshold, 1e-6)
+                    hol_boost = self.holonomy_containment_weight * (max(self.containment.throttle_thresh + 0.3, 2.8) + 2.5 * excess_ratio)
             fused = max(
                 float(sheaf["node_mad_z"][idx]),
                 float(byz["mad_z_scores"][idx]),
                 float(jpact["node_jpact_scores"][idx]),
                 taint_boost,
+                hol_boost,
             )
             raw_fused.append(fused)
 
@@ -1454,12 +1846,13 @@ class Measure2InteractomeEngine:
             jpact_filaments=vis_filaments,
             metrics=metrics_bundle,
             prev_frame_sha384=self._prev_frame_sha384,
+            helical_telemetry=helical_telemetry,
         )
         self._prev_frame_sha384 = frame["frame_sha384"]
         self._last_frame = frame
         self._turn_idx += 1
 
-        return {
+        step_res: Dict[str, Any] = {
             "frame": frame,
             "fused_scores": score_map,
             "conformal_p_values": {nid: p_vals[i] for i, nid in enumerate(self.node_ids)},
@@ -1467,6 +1860,9 @@ class Measure2InteractomeEngine:
             "jpact_coalitions": [[self.node_ids[i] for i in grp] for grp in jpact["coalitions"]],
             "surprise_edges": hg["surprise_edges"],
         }
+        if cycle_rep is not None:
+            step_res["cycle_holonomy"] = cycle_rep.to_dict()
+        return step_res
 
     def readmit_node_and_emit_frame(
         self,
@@ -1745,8 +2141,13 @@ def run_measure2_scenario(
 
 __all__ = [
     "CONTAINMENT_STAGES",
+    "HOLONOMY_REGIME_ACYCLIC",
+    "HOLONOMY_REGIME_ADVERSARIAL_DRIFT",
+    "HOLONOMY_REGIME_ECHO_CHAMBER",
+    "HOLONOMY_REGIME_HEALTHY_HELIX",
     "OBSERVABILITY_TIERS",
     "ActiveChannelAuditor",
+    "CycleHolonomyReport",
     "DirectedEdge",
     "DynamicInteractionHypergraph",
     "GraduatedContainmentController",
@@ -1759,6 +2160,7 @@ __all__ = [
     "compute_byzantine_quorum_scores",
     "compute_jpact_coalition_scores",
     "compute_magnetic_sheaf_laplacian",
+    "compute_sheaf_cycle_holonomy",
     "fit_procrustes_restriction_maps",
     "run_measure2_scenario",
 ]

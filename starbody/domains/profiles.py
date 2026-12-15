@@ -65,6 +65,9 @@ class DomainProfile:
     max_interference_cos: float
     required_metadata: Tuple[str, ...]
     boundary_disclaimer: str
+    min_pitch: float = 0.05
+    max_pitch: float = 0.85
+    require_human_ratchet: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -80,6 +83,9 @@ class DomainProfile:
             "max_interference_cos": self.max_interference_cos,
             "required_metadata": list(self.required_metadata),
             "boundary_disclaimer": self.boundary_disclaimer,
+            "min_pitch": self.min_pitch,
+            "max_pitch": self.max_pitch,
+            "require_human_ratchet": self.require_human_ratchet,
         }
 
 
@@ -126,6 +132,9 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
             "Governs OTA behavioral adapters and supervisory E_perp/kinematic envelopes only; "
             "does NOT replace hardware safety PLCs, STO relays, force-torque interlocks, or ISO 10218 cell certification."
         ),
+        min_pitch=0.05,
+        max_pitch=0.60,
+        require_human_ratchet=False,
     ),
     "logistics": DomainProfile(
         domain_id="logistics",
@@ -148,6 +157,9 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
             "Detects multi-agent cotangent hijack anomalies and enforces command provenance firewalls; "
             "does NOT replace DOT/IATA hazardous-materials transport licensing or physical depot access controls."
         ),
+        min_pitch=0.05,
+        max_pitch=0.75,
+        require_human_ratchet=False,
     ),
     "space": DomainProfile(
         domain_id="space",
@@ -170,6 +182,9 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
             "Provides compact PQC-signed delta updates, replay sequence checks, and telemetry rollbacks; "
             "does NOT constitute rad-hard SEU scrubbing hardware or formal DO-178C / NPR 7150.2D Class-A flight qualification."
         ),
+        min_pitch=0.03,
+        max_pitch=0.50,
+        require_human_ratchet=False,
     ),
     "healthcare": DomainProfile(
         domain_id="healthcare",
@@ -192,6 +207,9 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
             "Automates quantitative PCCP boundary gating and QMS ledger linkage inside local workflows; "
             "does NOT grant FDA 510(k)/PMA/De Novo clearance or practice-of-medicine clinical oversight."
         ),
+        min_pitch=0.02,
+        max_pitch=0.35,
+        require_human_ratchet=True,
     ),
     "pharmacology": DomainProfile(
         domain_id="pharmacology",
@@ -214,6 +232,9 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
             "Organizes ALCOA+/Part-11 record bindings and measures multi-objective Lie generator conflicts; "
             "human electronic signature authority and wet-lab toxicology validation remain mandatory."
         ),
+        min_pitch=0.03,
+        max_pitch=0.45,
+        require_human_ratchet=True,
     ),
 }
 
@@ -241,6 +262,15 @@ def register_domain_profile(profile: DomainProfile, *, overwrite: bool = False) 
     if not math.isfinite(profile.max_interference_cos) or not (0.0 < profile.max_interference_cos <= 1.0):
         raise ValueError(
             f"max_interference_cos must be in (0, 1], got {profile.max_interference_cos}."
+        )
+    if (
+        not math.isfinite(profile.min_pitch)
+        or not math.isfinite(profile.max_pitch)
+        or profile.min_pitch < 0.0
+        or profile.min_pitch >= profile.max_pitch
+    ):
+        raise ValueError(
+            f"Invalid helical pitch bounds: min_pitch={profile.min_pitch}, max_pitch={profile.max_pitch}."
         )
     if key in DOMAIN_PROFILES and not overwrite:
         raise StarbodyPolicyError(

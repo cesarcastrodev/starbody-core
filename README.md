@@ -1,7 +1,7 @@
-# starbody-core v5.6.0
+# starbody-core v5.7.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.6.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.6.0)
+[![Release](https://img.shields.io/badge/release-v5.7.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.7.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.6.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.7.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -61,7 +61,14 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## What's New in `v5.6.0`
+## What's New in `v5.7.0` — Open-Helix Control Architecture
+
+- **Holonomic `SO(k)` Commutator Actuator (`starbody/compose.py`, `starbody/interventions.py`):** Turns non-commuting `[X, Y] != 0` generators into a bounded second-order actuator via `synthesize_holonomic_commutator` (exact 4-stroke micro-cycle `R_A R_B R_A^T R_B^T` and BCH-calibrated `exp(alpha * theta_a * theta_b * [X, Y])`), `compose_holonomic_cartridges`, and `HolonomicCycleKnob`, enforcing strict `||R^T R - I||_F < 1e-6`, `det(R) = +1`, exact L2 activation norm preservation, and `DomainProfile.max_e_perp_budget` clamping/rejection.
+- **Dual-Barrier Helical Pitch Governor (`starbody/manifold_guards.py`, `smp_core.py`, `starbody/allostasis.py`):** `HelicalPitchGovernor` regulates dimensionless `pitch = |delta_z| / max(|delta_theta|, eps)` between upper `E_perp` safety (`h_upper >= 0`) and lower anti-collapse (`h_lower >= 0` using `measure_phasic_contrast`), classifying `CLOSED_LOOP` / `OPEN_HELIX` / `UNRAVELED`, damping pitch under uncertainty/stress, injecting bounded `SO(k)` anti-collapse nudges only when `h_upper` has margin (or gating via `max_ppl_ratio` and emitting structured `decoding_assist`), and tracking secular progression `z` externally without inflating activation L2 norms.
+- **Discrete Sheaf Cycle Holonomy & `vis_frame.v1` Telemetry (`starbody/interactome.py`, `starbody/vis_frame.py`):** `compute_sheaf_cycle_holonomy` extracts fundamental cycles and measures scale-invariant magnetic flux circulation + path-ordered `SO(r)` stalk transport holonomy (with optional `min_magnetic_flux` and `output_consensus_entropy` sycophancy checks) to separate `ECHO_CHAMBER`, `HEALTHY_HELIX`, and `ADVERSARIAL_DRIFT` (opt-in containment routing via `Measure2InteractomeEngine(..., enable_cycle_holonomy=True)`). `starbody.vis_frame.v1` gains optional, backward-compatible `helical_telemetry` sealed inside `frame_sha384`.
+- **Quantized Human-Attested Ratchets (`starbody/domains/profiles.py`, `starbody/helix_ratchet.py`, `starbody_cli.py`, `examples/helical_control_demo.py`):** Appends backward-compatible `min_pitch`, `max_pitch`, and `require_human_ratchet` (`True` on `healthcare` and `pharmacology`) to `DomainProfile`; `commit_helical_ratchet` + `starbody helix simulate|audit-cycles|ratchet` gate discrete `.starbody` v2.0.0 deltas behind `HumanAttestationBuilder`, `MonotonicSequenceGuard`, and isolated `StarbodyLedger` commits (`python examples/helical_control_demo.py`).
+
+### Earlier in `v5.6.0`
 
 - **Measure II Interactome Auditing Kernel (`starbody/interactome.py`):** Upgrades multi-agent telemetry with role-aligned Procrustes cellular sheaf restriction maps (`fit_procrustes_restriction_maps`), the Hermitian Magnetic Cellular Sheaf Laplacian (`compute_magnetic_sheaf_laplacian`), dynamic typed shared-memory/RAG taint hypergraphs (`DynamicInteractionHypergraph`), zero-anchor Byzantine consensus (`compute_byzantine_quorum_scores`, Multi-Krum + Weiszfeld `f < N/3`), pairwise covert coalition detection (`compute_jpact_coalition_scores`), active semantic-preserving channel perturbation + split-conformal/BH-FDR control (`ActiveChannelAuditor`, `calibrate_conformal_pvalues`, `bh_fdr_select`), and 3-stage reversible containment with human-signed attestation re-admission (`GraduatedContainmentController`, `readmit_node_and_emit_frame`).
 - **Tamper-Evident Visual Fidelity Frame Contract (`starbody/vis_frame.py`):** Emits and verifies canonical `SHA-384` hash-chained `starbody.vis_frame.v1` frames (`build_vis_frame`, `verify_vis_frame`) with perceptually uniform `OKLCH` + VSUP encoding and Venna-Kaski `T_k`/`C_k`/Kruskal stress honesty bounds (`compute_projection_fidelity`, zero synthetic distortion).

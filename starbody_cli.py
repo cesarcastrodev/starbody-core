@@ -1120,17 +1120,30 @@ def cmd_domain(args: argparse.Namespace) -> int:
         if getattr(args, "json_out", False):
             print(json.dumps({"domains": profiles}, indent=2))
         else:
-            print(f"{'DOMAIN':<14} {'MAX_SIZE':>10} {'E_PERP':>8} {'MODE':<32} STANDARDS")
-            print("-" * 100)
-            for row in profiles:
-                stds = ", ".join(row["standards"])
-                print(
-                    f"{row['domain_id']:<14} "
-                    f"{row['max_cartridge_bytes']:>10} "
-                    f"{row['max_e_perp_budget']:>8.3f} "
-                    f"{row['recommended_deployment_mode']:<32} "
-                    f"{stds}"
-                )
+            if getattr(args, "helical", False):
+                print(f"{'DOMAIN':<14} {'MIN_PITCH':>10} {'MAX_PITCH':>10} {'HUMAN_RATCHET':>14} {'E_PERP':>8} MODE")
+                print("-" * 100)
+                for row in profiles:
+                    print(
+                        f"{row['domain_id']:<14} "
+                        f"{row['min_pitch']:>10.3f} "
+                        f"{row['max_pitch']:>10.3f} "
+                        f"{str(row['require_human_ratchet']):>14} "
+                        f"{row['max_e_perp_budget']:>8.3f} "
+                        f"{row['recommended_deployment_mode']}"
+                    )
+            else:
+                print(f"{'DOMAIN':<14} {'MAX_SIZE':>10} {'E_PERP':>8} {'MODE':<32} STANDARDS")
+                print("-" * 100)
+                for row in profiles:
+                    stds = ", ".join(row["standards"])
+                    print(
+                        f"{row['domain_id']:<14} "
+                        f"{row['max_cartridge_bytes']:>10} "
+                        f"{row['max_e_perp_budget']:>8.3f} "
+                        f"{row['recommended_deployment_mode']:<32} "
+                        f"{stds}"
+                    )
         return 0
 
     if action == "audit":
@@ -1183,6 +1196,213 @@ def cmd_domain(args: argparse.Namespace) -> int:
             print(f"Starbody Domain Simulations (signing_profile={out['signing_profile']}):")
             for dom, metrics in out["domains"].items():
                 print(f"  - {dom}: {json.dumps(metrics)}")
+        return 0
+
+    return 1
+
+
+def cmd_helix(args: argparse.Namespace) -> int:
+    import math
+    import torch
+    from starbody.crypto import StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError, strict_json_loads
+    from starbody.domains import get_domain_profile
+    from starbody.helix_ratchet import commit_helical_ratchet
+    from starbody.interactome import (
+        InteractomeNodeState,
+        Measure2InteractomeEngine,
+    )
+    from starbody.manifold_guards import (
+        HelicalPitchConfig,
+        HelicalPitchGovernor,
+    )
+    from starbody.replay import MonotonicSequenceGuard
+
+    action = str(args.helix_action)
+
+    if action == "simulate":
+        try:
+            prof = get_domain_profile(args.domain)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+
+        n_steps = max(4, int(args.steps))
+        cfg = HelicalPitchConfig.from_domain_profile(prof)
+        gov = HelicalPitchGovernor(cfg)
+        gen_x = torch.zeros((4, 4), dtype=torch.float64)
+        gen_y = torch.zeros((4, 4), dtype=torch.float64)
+        gen_x[0, 1], gen_x[1, 0] = 1.0, -1.0
+        gen_y[1, 2], gen_y[2, 1] = 1.0, -1.0
+
+        mid_pitch = 0.5 * (cfg.min_pitch + cfg.max_pitch)
+        decisions = []
+        nudge_hol = None
+        for s_idx in range(n_steps):
+            if s_idx < 2:
+                d_theta, d_z, e_obs, unc = 0.25, 0.0, 0.20 * cfg.e_perp_cap, 0.05
+            elif s_idx == n_steps - 1:
+                d_theta, d_z, e_obs, unc = 0.20, 0.05, 1.40 * cfg.e_perp_cap, 0.85
+            else:
+                d_theta = 0.20
+                d_z = mid_pitch * d_theta
+                e_obs = (0.35 + 0.05 * (s_idx - 2)) * cfg.e_perp_cap
+                unc = 0.15 * (s_idx - 2)
+            dec = gov.step(
+                delta_theta=d_theta,
+                delta_z=d_z,
+                e_perp_observed=e_obs,
+                uncertainty=unc,
+                generator_x=gen_x,
+                generator_y=gen_y,
+            )
+            decisions.append(dec.to_dict())
+            if dec.inject_holonomic_nudge and nudge_hol is None:
+                nudge_hol = dec.nudge_report
+
+        summary = {
+            "domain": prof.domain_id,
+            "min_pitch": cfg.min_pitch,
+            "max_pitch": cfg.max_pitch,
+            "e_perp_cap": cfg.e_perp_cap,
+            "require_human_ratchet": prof.require_human_ratchet,
+            "final_secular_z": round(gov.state.secular_z, 6),
+            "regimes_observed": [d["regime"] for d in decisions],
+            "holonomic_nudge_report": nudge_hol,
+            "steps": decisions,
+        }
+        if getattr(args, "json_out", False):
+            print(json.dumps(summary, indent=2))
+        else:
+            print(
+                f"HELIX SIMULATE domain={prof.domain_id} pitch=[{cfg.min_pitch:.2f},{cfg.max_pitch:.2f}] "
+                f"e_perp_cap={cfg.e_perp_cap:.4f} require_human_ratchet={prof.require_human_ratchet}"
+            )
+            for row in decisions:
+                print(
+                    f"  step={row['step_index']} regime={row['regime']:<11} pitch={row['pitch']:.4f} "
+                    f"h_upper={row['h_upper']:+.5f} h_lower={row['h_lower']:+.5f} "
+                    f"damp={row['damping_factor']:.3f} nudge={row['inject_holonomic_nudge']} safe={row['safe']}"
+                )
+        return 0
+
+    if action == "audit-cycles":
+        regime_req = str(args.regime).strip().lower()
+        n = max(4, int(args.nodes))
+        node_ids = [f"agent_{i}" for i in range(n)]
+        roles = {nid: ("Planner" if i == 0 else "Worker") for i, nid in enumerate(node_ids)}
+        engine = Measure2InteractomeEngine(
+            node_ids,
+            roles,
+            scenario_name=f"helix_cli_{regime_req}",
+            enable_cycle_holonomy=True,
+        )
+        base_dir = torch.zeros(16, dtype=torch.float64)
+        base_dir[0] = 1.0
+        orth_a = torch.zeros(16, dtype=torch.float64)
+        orth_a[1] = 1.0
+        orth_b = torch.zeros(16, dtype=torch.float64)
+        orth_b[2] = 1.0
+
+        states = []
+        events = []
+        for i, nid in enumerate(node_ids):
+            nxt = node_ids[(i + 1) % n]
+            if regime_req == "echo":
+                vec = base_dir.clone()
+                events.append({"type": "message", "src": nid, "dst": nxt, "weight": 1.0})
+                events.append({"type": "message", "src": nxt, "dst": nid, "weight": 1.0})
+            elif regime_req == "helix":
+                ang = 0.25 * math.sin(2.0 * math.pi * i / float(n))
+                vec = math.cos(ang) * base_dir + math.sin(ang) * orth_a
+                events.append({"type": "message", "src": nid, "dst": nxt, "weight": 1.4})
+                events.append({"type": "message", "src": nxt, "dst": nid, "weight": 0.9})
+            else:
+                vec = (base_dir + 2.4 * orth_b) if i == 0 else (base_dir + 0.08 * orth_a * i / float(n))
+                w_fwd = 4.5 if i == 0 else 1.0
+                w_rev = 0.1 if i == 0 else 1.0
+                events.append({"type": "message", "src": nid, "dst": nxt, "weight": w_fwd})
+                events.append({"type": "message", "src": nxt, "dst": nid, "weight": w_rev})
+                if i % 2 == 0 and i != 0:
+                    events.append({"type": "message", "src": nid, "dst": node_ids[0], "weight": 0.2})
+            states.append(InteractomeNodeState(node_id=nid, role=roles[nid], state_vec=vec.to(torch.float32)))
+
+        out = engine.step(states, events)
+        rep = out["cycle_holonomy"]
+        res = {
+            "requested": regime_req,
+            "cycle_holonomy": rep,
+            "containment": engine.containment.summary(),
+            "quarantined_nodes": [nd["id"] for nd in out["frame"]["nodes"] if nd["containment_stage"] != "nominal"],
+            "vis_frame_sha384": out["frame"]["frame_sha384"],
+        }
+        if getattr(args, "json_out", False):
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"HELIX AUDIT-CYCLES regime={rep['regime']} cycles={rep['cycle_count']} "
+                f"mean_hol={rep['mean_holonomy_angle']:.4f} max_hol={rep['max_holonomy_angle']:.4f} "
+                f"quarantined={res['quarantined_nodes']} frame={res['vis_frame_sha384'][:16]}"
+            )
+        return 0
+
+    if action == "ratchet":
+        try:
+            meta = _parse_metadata_json_arg(getattr(args, "metadata_json", None))
+            if meta is None:
+                raise ValueError("`--metadata-json` is required for `helix ratchet`.")
+            if getattr(args, "tensors_safetensors", None):
+                from safetensors.torch import load as sf_load
+
+                tensors = dict(sf_load(Path(args.tensors_safetensors).read_bytes()))
+            else:
+                gen = torch.Generator(device="cpu").manual_seed(20261117 + int(args.seq))
+                q, _ = torch.linalg.qr(torch.randn((32, 4), generator=gen, dtype=torch.float64), mode="reduced")
+                a = torch.zeros((4, 4), dtype=torch.float32)
+                a[0, 1], a[1, 0] = 0.15, -0.15
+                tensors = {"layer_4.u_parallel": q.to(torch.float32).contiguous(), "layer_4.a_skew": a}
+
+            att_rec = None
+            if getattr(args, "attestation_json", None):
+                att_rec = strict_json_loads(Path(args.attestation_json).read_bytes())
+
+            guard = MonotonicSequenceGuard(state_path=Path(args.state_path))
+            manifest_spec = {
+                "model_name": "starbody-helix-delta",
+                "d_model": int(next(iter(tensors.values())).shape[0]),
+                "hook_path": "model.layers",
+            }
+            rep = commit_helical_ratchet(
+                domain_id=args.domain,
+                scope_id=args.scope,
+                sequence_num=int(args.seq),
+                output_cartridge_path=args.output,
+                manifest_spec=manifest_spec,
+                tensors=tensors,
+                domain_metadata=meta,
+                sequence_guard=guard,
+                pitch=float(args.pitch),
+                e_perp_observed=float(args.e_perp),
+                secular_z=float(args.secular_z),
+                regime=str(args.regime),
+                signing_key=args.signing_key,
+                signing_profile=args.signing_profile,
+                attestation_record=att_rec,
+                attestation_public_key=args.attestation_pubkey,
+                ledger_path=args.ledger,
+                emit_vis_frame=bool(args.emit_vis_frame),
+            )
+        except (StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError, ValueError, FileNotFoundError) as exc:
+            print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+
+        if getattr(args, "json_out", False):
+            print(json.dumps(rep.to_dict(), indent=2))
+        else:
+            print(
+                f"RATCHET COMMITTED | domain={rep.domain_id} scope={rep.scope_id} seq={rep.sequence_num} "
+                f"pitch={rep.pitch:.4f} human_verified={rep.human_attestation_verified} "
+                f"cartridge={rep.cartridge_path} sha384={rep.cartridge_sha384[:16]}"
+            )
         return 0
 
     return 1
@@ -1444,7 +1664,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_dom.add_argument("--strict-pqc", action="store_true")
     p_dom.add_argument("--archive-sha384", type=str, default=None, help="Expected 96-hex whole-archive SHA-384 pin")
     p_dom.add_argument("--output-dir", type=str, default=None, help="Optional directory for `domain simulate` artifacts")
+    p_dom.add_argument("--helical", action="store_true", help="Display helical pitch bounds and ratchet policy in `domain list`")
     p_dom.add_argument("--json", dest="json_out", action="store_true")
+
+    p_helix = sub.add_parser("helix", help="Open-Helix pitch simulation, sheaf cycle holonomy, and regulated ratchets")
+    helix_sub = p_helix.add_subparsers(dest="helix_action", required=True)
+
+    p_hsim = helix_sub.add_parser("simulate", help="Simulate dual-barrier Open-Helix trajectory for a domain profile")
+    p_hsim.add_argument("--domain", type=str, default="robotics")
+    p_hsim.add_argument("--steps", type=int, default=8)
+    p_hsim.add_argument("--json", dest="json_out", action="store_true")
+
+    p_hcyc = helix_sub.add_parser("audit-cycles", help="Audit discrete cycle holonomy over a Measure II interactome graph")
+    p_hcyc.add_argument("--regime", choices=["echo", "helix", "drift"], default="helix")
+    p_hcyc.add_argument("--nodes", type=int, default=8)
+    p_hcyc.add_argument("--json", dest="json_out", action="store_true")
+
+    p_hrat = helix_sub.add_parser("ratchet", help="Execute a quantized fail-closed helical ratchet commit")
+    p_hrat.add_argument("--domain", type=str, required=True)
+    p_hrat.add_argument("--scope", type=str, required=True)
+    p_hrat.add_argument("--seq", type=int, required=True)
+    p_hrat.add_argument("--output", type=str, required=True)
+    p_hrat.add_argument("--state-path", type=str, required=True)
+    p_hrat.add_argument("--metadata-json", type=str, required=True, help="Inline JSON or @path with domain_metadata")
+    p_hrat.add_argument("--tensors-safetensors", type=str, default=None)
+    p_hrat.add_argument("--signing-key", type=str, default=None)
+    p_hrat.add_argument("--signing-profile", type=str, default=None)
+    p_hrat.add_argument("--attestation-json", type=str, default=None)
+    p_hrat.add_argument("--attestation-pubkey", type=str, default=None)
+    p_hrat.add_argument("--ledger", type=str, default=None)
+    p_hrat.add_argument("--pitch", type=float, default=0.15)
+    p_hrat.add_argument("--e-perp", type=float, default=0.01)
+    p_hrat.add_argument("--secular-z", type=float, default=0.15)
+    p_hrat.add_argument("--regime", type=str, default="OPEN_HELIX")
+    p_hrat.add_argument("--emit-vis-frame", action="store_true")
+    p_hrat.add_argument("--json", dest="json_out", action="store_true")
 
     p_wl = sub.add_parser("wrap-lora", help="Wrap a PEFT LoRA adapter directory into a zero-pickle signed .starbody cartridge")
     p_wl.add_argument("--adapter-dir", type=str, required=True, help="Directory holding adapter_model.safetensors")
@@ -1507,6 +1761,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_migrate(args)
     if args.command == "domain":
         return cmd_domain(args)
+    if args.command == "helix":
+        return cmd_helix(args)
     if args.command == "wrap-lora":
         return cmd_wrap_lora(args)
     if args.command == "unwrap-lora":

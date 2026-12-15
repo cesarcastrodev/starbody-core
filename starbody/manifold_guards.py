@@ -12,8 +12,9 @@ Provides strict float64 geometric operators without allocating d x d matrices:
 
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass, field
 import math
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import torch
 
@@ -474,4 +475,370 @@ def extract_action_slot_cotangent(
             p.requires_grad_(flag)
         if was_training:
             model.train()
+
+
+PITCH_REGIME_CLOSED_LOOP = "CLOSED_LOOP"
+PITCH_REGIME_OPEN_HELIX = "OPEN_HELIX"
+PITCH_REGIME_UNRAVELED = "UNRAVELED"
+
+
+@dataclass
+class HelicalPitchConfig:
+    """Dual-barrier bounds & damping policy for dimensionless Open-Helix pitch regulation."""
+
+    e_perp_cap: float = 0.03
+    min_pitch: float = 0.05
+    max_pitch: float = 0.85
+    min_phasic_contrast: float = 0.02
+    min_secular_progress: float = 1e-3
+    pitch_eps: float = 1e-6
+    upper_margin_for_nudge: float = 0.25
+    max_nudge_theta: float = 0.15
+    damping_gain: float = 0.50
+    closed_loop_patience: int = 2
+    max_ppl_ratio: Optional[float] = None
+    enable_decoding_assist: bool = False
+    decoding_temp_boost: float = 0.25
+    decoding_repetition_penalty: float = 1.18
+    decoding_kv_damping: float = 0.85
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_domain_profile(cls, profile: Union[str, Any], **overrides: Any) -> "HelicalPitchConfig":
+        from starbody.domains.profiles import DomainProfile, get_domain_profile
+
+        prof = profile if isinstance(profile, DomainProfile) else get_domain_profile(str(profile))
+        kwargs: Dict[str, Any] = {
+            "e_perp_cap": float(prof.max_e_perp_budget),
+            "min_pitch": float(prof.min_pitch),
+            "max_pitch": float(prof.max_pitch),
+        }
+        kwargs.update(overrides)
+        return cls(**kwargs)
+
+
+@dataclass
+class HelicalPitchState:
+    """Tracks scalar & per-layer secular progression without inflating residual-stream L2 norm."""
+
+    step_index: int = 0
+    secular_z: float = 0.0
+    secular_z_by_layer: Dict[int, float] = field(default_factory=dict)
+    lineage_counter: int = 0
+    consecutive_closed_loop: int = 0
+    last_pitch: float = 0.0
+    last_regime: str = PITCH_REGIME_OPEN_HELIX
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "step_index": int(self.step_index),
+            "secular_z": float(self.secular_z),
+            "secular_z_by_layer": {str(k): float(v) for k, v in sorted(self.secular_z_by_layer.items())},
+            "lineage_counter": int(self.lineage_counter),
+            "consecutive_closed_loop": int(self.consecutive_closed_loop),
+            "last_pitch": float(self.last_pitch),
+            "last_regime": str(self.last_regime),
+        }
+
+
+@dataclass
+class HelicalPitchDecision:
+    """Single-step dual-barrier decision and adaptive control telemetry from `HelicalPitchGovernor`."""
+
+    step_index: int
+    delta_theta: float
+    delta_z: float
+    applied_delta_z: float
+    pitch: float
+    e_perp_observed: float
+    e_perp_cap: float
+    h_upper: float
+    h_lower: float
+    phasic_contrast: float
+    regime: str
+    damping_factor: float
+    inject_holonomic_nudge: bool
+    nudge_theta: float
+    nudge_rotation: Optional[torch.Tensor]
+    nudge_report: Optional[Dict[str, Any]]
+    secular_z: float
+    lineage_counter: int
+    safe: bool
+    reasons: List[str] = field(default_factory=list)
+    ppl_ratio_observed: Optional[float] = None
+    coherence_gate_tripped: bool = False
+    decoding_assist: Optional[Dict[str, Any]] = None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "step_index": int(self.step_index),
+            "delta_theta": float(self.delta_theta),
+            "delta_z": float(self.delta_z),
+            "applied_delta_z": float(self.applied_delta_z),
+            "pitch": float(self.pitch),
+            "e_perp_observed": float(self.e_perp_observed),
+            "e_perp_cap": float(self.e_perp_cap),
+            "h_upper": float(self.h_upper),
+            "h_lower": float(self.h_lower),
+            "phasic_contrast": float(self.phasic_contrast),
+            "regime": str(self.regime),
+            "damping_factor": float(self.damping_factor),
+            "inject_holonomic_nudge": bool(self.inject_holonomic_nudge),
+            "nudge_theta": float(self.nudge_theta),
+            "has_nudge_rotation": self.nudge_rotation is not None,
+            "nudge_report": self.nudge_report,
+            "secular_z": float(self.secular_z),
+            "lineage_counter": int(self.lineage_counter),
+            "safe": bool(self.safe),
+            "reasons": list(self.reasons),
+            "ppl_ratio_observed": float(self.ppl_ratio_observed) if self.ppl_ratio_observed is not None else None,
+            "coherence_gate_tripped": bool(self.coherence_gate_tripped),
+            "decoding_assist": dict(self.decoding_assist) if self.decoding_assist is not None else None,
+        }
+
+
+class HelicalPitchGovernor:
+    """
+    Conjunctive Dual-Barrier regulator for dimensionless helical pitch:
+      pitch = |delta_z| / max(|delta_theta|, eps)
+    - Upper barrier `h_upper = e_perp_cap - e_perp_observed >= 0` prevents unraveling/drift.
+    - Lower barrier `h_lower >= 0` prevents zero-pitch homeostatic collapse & desensitization,
+      triggering a bounded SO(k) holonomic micro-perturbation only when `h_upper` has margin.
+    - Tracks secular progression `z` externally via scalar/layer accumulators and discrete
+      lineage counters, keeping activation L2 norm strictly invariant.
+    """
+
+    def __init__(
+        self,
+        config: Optional[HelicalPitchConfig] = None,
+        state: Optional[HelicalPitchState] = None,
+    ) -> None:
+        self.config = config or HelicalPitchConfig()
+        self.state = state or HelicalPitchState()
+        if not math.isfinite(self.config.e_perp_cap) or self.config.e_perp_cap <= 0.0:
+            raise ValueError(f"e_perp_cap must be finite and > 0, got {self.config.e_perp_cap}.")
+        if (
+            not math.isfinite(self.config.min_pitch)
+            or not math.isfinite(self.config.max_pitch)
+            or self.config.min_pitch < 0.0
+            or self.config.min_pitch >= self.config.max_pitch
+        ):
+            raise ValueError(
+                f"Invalid pitch bounds: min_pitch={self.config.min_pitch}, max_pitch={self.config.max_pitch}."
+            )
+        if not math.isfinite(self.config.pitch_eps) or self.config.pitch_eps <= 0.0:
+            raise ValueError(f"pitch_eps must be finite and > 0, got {self.config.pitch_eps}.")
+        if self.config.max_ppl_ratio is not None:
+            m_ppl = float(self.config.max_ppl_ratio)
+            if not math.isfinite(m_ppl) or m_ppl <= 1.0:
+                raise ValueError(f"max_ppl_ratio must be finite and > 1.0, got {self.config.max_ppl_ratio}.")
+
+    def record_ratchet_commit(self, lineage_seq: Optional[int] = None) -> int:
+        """Advances the discrete signed cartridge lineage counter after a verified ratchet commit."""
+        if lineage_seq is not None:
+            seq_i = int(lineage_seq)
+            if seq_i <= self.state.lineage_counter:
+                raise ValueError(
+                    f"Ratchet lineage sequence must increase strictly ({seq_i} <= {self.state.lineage_counter})."
+                )
+            self.state.lineage_counter = seq_i
+        else:
+            self.state.lineage_counter += 1
+        return self.state.lineage_counter
+
+    def step(
+        self,
+        *,
+        delta_theta: float,
+        delta_z: float,
+        e_perp_observed: float,
+        h_steered_seq: Optional[torch.Tensor] = None,
+        h_base_seq: Optional[torch.Tensor] = None,
+        phasic_contrast: Optional[float] = None,
+        uncertainty: float = 0.0,
+        stress: float = 0.0,
+        layer_idx: Optional[int] = None,
+        generator_x: Optional[torch.Tensor] = None,
+        generator_y: Optional[torch.Tensor] = None,
+        transverse_coupling: float = 0.0,
+        ppl_ratio_observed: Optional[float] = None,
+    ) -> HelicalPitchDecision:
+        dtheta = float(delta_theta)
+        dz = float(delta_z)
+        e_perp = float(e_perp_observed)
+        unc = float(uncertainty)
+        str_v = float(stress)
+        coup = float(transverse_coupling)
+        for name, val in (
+            ("delta_theta", dtheta),
+            ("delta_z", dz),
+            ("e_perp_observed", e_perp),
+            ("uncertainty", unc),
+            ("stress", str_v),
+            ("transverse_coupling", coup),
+        ):
+            if not math.isfinite(val):
+                raise ValueError(f"{name} must be finite, got {val!r}.")
+        if e_perp < 0.0:
+            raise ValueError(f"e_perp_observed must be >= 0.0, got {e_perp}.")
+        ppl_obs: Optional[float] = None
+        if ppl_ratio_observed is not None:
+            ppl_obs = float(ppl_ratio_observed)
+            if not math.isfinite(ppl_obs) or ppl_obs <= 0.0:
+                raise ValueError(f"ppl_ratio_observed must be finite and > 0.0, got {ppl_ratio_observed}.")
+
+        if h_steered_seq is not None and h_base_seq is not None:
+            pc_metrics = measure_phasic_contrast(h_steered_seq, h_base_seq)
+            phasic_val = float(pc_metrics["phasic_to_tonic_ratio"])
+        elif phasic_contrast is not None:
+            phasic_val = float(phasic_contrast)
+            if not math.isfinite(phasic_val):
+                raise ValueError(f"phasic_contrast must be finite, got {phasic_val!r}.")
+        else:
+            phasic_val = float(self.config.min_phasic_contrast)
+
+        pitch = abs(dz) / max(abs(dtheta), float(self.config.pitch_eps))
+        h_upper = float(self.config.e_perp_cap) - e_perp
+        h_lower = min(
+            phasic_val - float(self.config.min_phasic_contrast),
+            abs(dz) - float(self.config.min_secular_progress),
+            pitch - float(self.config.min_pitch),
+        )
+
+        reasons: List[str] = []
+        inject_nudge = False
+        nudge_theta = 0.0
+        nudge_rot: Optional[torch.Tensor] = None
+        nudge_rep: Optional[Dict[str, Any]] = None
+        coherence_tripped = False
+        decoding_assist_out: Optional[Dict[str, Any]] = None
+
+        if h_upper < 0.0 or pitch > float(self.config.max_pitch):
+            regime = PITCH_REGIME_UNRAVELED
+            safe = False
+            damping_factor = 0.0
+            applied_dz = 0.0
+            self.state.consecutive_closed_loop = 0
+            if h_upper < 0.0:
+                reasons.append(f"upper_barrier_breached(e_perp={e_perp:.5f}>{self.config.e_perp_cap:.5f})")
+            if pitch > float(self.config.max_pitch):
+                reasons.append(f"pitch_exceeds_max(pitch={pitch:.5f}>{self.config.max_pitch:.5f})")
+        else:
+            barrier_prox = max(0.0, 1.0 - h_upper / max(float(self.config.e_perp_cap), 1e-12))
+            pressure = max(0.0, unc) + max(0.0, str_v) + barrier_prox
+            damping_factor = max(0.1, min(1.0, 1.0 / (1.0 + float(self.config.damping_gain) * pressure)))
+
+            if pitch < float(self.config.min_pitch) or h_lower < 0.0:
+                regime = PITCH_REGIME_CLOSED_LOOP
+                safe = True
+                self.state.consecutive_closed_loop += 1
+                applied_dz = damping_factor * dz
+                if pitch < float(self.config.min_pitch):
+                    reasons.append(f"pitch_below_min(pitch={pitch:.5f}<{self.config.min_pitch:.5f})")
+                if abs(dz) < float(self.config.min_secular_progress):
+                    reasons.append("secular_stagnation")
+                if phasic_val < float(self.config.min_phasic_contrast):
+                    reasons.append("low_phasic_contrast")
+
+                nudge_floor = float(self.config.upper_margin_for_nudge) * float(self.config.e_perp_cap)
+                if self.state.consecutive_closed_loop >= int(self.config.closed_loop_patience) and h_upper >= nudge_floor:
+                    ppl_tripped = (
+                        self.config.max_ppl_ratio is not None
+                        and ppl_obs is not None
+                        and ppl_obs > float(self.config.max_ppl_ratio)
+                    )
+                    if ppl_tripped:
+                        coherence_tripped = True
+                        reasons.append("ppl_coherence_gate_suppressed_rotation")
+                        decoding_assist_out = {
+                            "active": True,
+                            "temperature_boost": round(float(self.config.decoding_temp_boost), 4),
+                            "repetition_penalty": round(float(self.config.decoding_repetition_penalty), 4),
+                            "kv_sink_damping": round(float(self.config.decoding_kv_damping), 4),
+                            "trigger": "ppl_coherence_guard",
+                        }
+                    else:
+                        inject_nudge = True
+                        headroom = 0.5 * h_upper
+                        nudge_theta = min(float(self.config.max_nudge_theta), math.sqrt(max(0.0, headroom)))
+                        reasons.append("holonomic_anti_collapse_nudge")
+                        if generator_x is not None and generator_y is not None:
+                            from starbody.compose import synthesize_holonomic_commutator
+
+                            nudge_rot, rep = synthesize_holonomic_commutator(
+                                generator_x,
+                                generator_y,
+                                nudge_theta,
+                                nudge_theta,
+                                mode="exact_4stroke",
+                                max_e_perp_budget=headroom,
+                                transverse_coupling=coup,
+                                clamp_to_budget=True,
+                                enforce_policy=True,
+                            )
+                            nudge_theta = float(rep.effective_theta_a)
+                            nudge_rep = rep.to_dict()
+                        if self.config.enable_decoding_assist:
+                            decoding_assist_out = {
+                                "active": True,
+                                "temperature_boost": round(float(self.config.decoding_temp_boost), 4),
+                                "repetition_penalty": round(float(self.config.decoding_repetition_penalty), 4),
+                                "kv_sink_damping": round(float(self.config.decoding_kv_damping), 4),
+                                "trigger": "closed_loop_hybrid",
+                            }
+                else:
+                    reasons.append("nudge_held_low_upper_margin" if h_upper < nudge_floor else "closed_loop_patience")
+            else:
+                regime = PITCH_REGIME_OPEN_HELIX
+                safe = True
+                self.state.consecutive_closed_loop = 0
+                if (
+                    self.config.max_ppl_ratio is not None
+                    and ppl_obs is not None
+                    and ppl_obs > float(self.config.max_ppl_ratio)
+                ):
+                    coherence_tripped = True
+                    damping_factor = max(0.1, 0.5 * damping_factor)
+                    reasons.append("ppl_coherence_damping")
+                else:
+                    reasons.append("open_helix_nominal")
+                applied_dz = damping_factor * dz
+
+            self.state.secular_z += applied_dz
+            if layer_idx is not None:
+                li = int(layer_idx)
+                self.state.secular_z_by_layer[li] = self.state.secular_z_by_layer.get(li, 0.0) + applied_dz
+
+        step_idx = int(self.state.step_index)
+        self.state.step_index += 1
+        self.state.last_pitch = float(pitch)
+        self.state.last_regime = regime
+
+        return HelicalPitchDecision(
+            step_index=step_idx,
+            delta_theta=dtheta,
+            delta_z=dz,
+            applied_delta_z=float(applied_dz),
+            pitch=float(pitch),
+            e_perp_observed=float(e_perp),
+            e_perp_cap=float(self.config.e_perp_cap),
+            h_upper=float(h_upper),
+            h_lower=float(h_lower),
+            phasic_contrast=float(phasic_val),
+            regime=regime,
+            damping_factor=float(damping_factor),
+            inject_holonomic_nudge=bool(inject_nudge),
+            nudge_theta=float(nudge_theta),
+            nudge_rotation=nudge_rot,
+            nudge_report=nudge_rep,
+            secular_z=float(self.state.secular_z),
+            lineage_counter=int(self.state.lineage_counter),
+            safe=bool(safe),
+            reasons=reasons,
+            ppl_ratio_observed=ppl_obs,
+            coherence_gate_tripped=bool(coherence_tripped),
+            decoding_assist=decoding_assist_out,
+        )
 

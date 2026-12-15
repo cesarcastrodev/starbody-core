@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.6.0"
+__version__ = "5.7.0"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -107,8 +107,11 @@ from starbody.cartridge import (
 )
 from starbody.compose import (
     ComposedCartridgeReport,
+    HolonomicCommutatorReport,
     compose,
     compose_cartridges,
+    compose_holonomic_cartridges,
+    synthesize_holonomic_commutator,
 )
 from starbody.connect import (
     StarbodyConnection,
@@ -144,6 +147,7 @@ from starbody.migrate import (
 from starbody.interventions import (
     AttachedController,
     GeodesicSOKKnob,
+    HolonomicCycleKnob,
     InterventionKnob,
     LinearPatchKnob,
     LoRAAlphaKnob,
@@ -184,6 +188,13 @@ from starbody.distill import (
     wrap_peft_lora,
 )
 from starbody.manifold_guards import (
+    PITCH_REGIME_CLOSED_LOOP,
+    PITCH_REGIME_OPEN_HELIX,
+    PITCH_REGIME_UNRAVELED,
+    HelicalPitchConfig,
+    HelicalPitchDecision,
+    HelicalPitchGovernor,
+    HelicalPitchState,
     apply_angle_norm_so_k,
     compute_cotangent_quorum_scores,
     extract_action_slot_cotangent,
@@ -191,6 +202,15 @@ from starbody.manifold_guards import (
     project_generator_onto_basis,
     project_subspace_orthogonal_complement,
     score_discriminative_layers,
+)
+from starbody.helix_ratchet import (
+    HELICAL_RATCHET_ATTESTATION_CONTEXT,
+    HELICAL_RATCHET_LEDGER_ENTRY_TYPE,
+    HELICAL_RATCHET_RECORD_FORMAT,
+    HelicalRatchetCommitReport,
+    build_ratchet_attestation_payload,
+    commit_helical_ratchet,
+    compute_tensors_sha384,
 )
 from starbody.registry import (
     StarbodyRegistry,
@@ -203,6 +223,7 @@ from starbody.serve import (
 )
 from starbody.vis_frame import (
     ROLE_BASE_HUES_DEG,
+    VALID_HELICAL_REGIMES,
     VIS_FRAME_FORMAT,
     build_vis_frame,
     compute_projection_fidelity,
@@ -212,8 +233,13 @@ from starbody.vis_frame import (
 )
 from starbody.interactome import (
     CONTAINMENT_STAGES,
+    HOLONOMY_REGIME_ACYCLIC,
+    HOLONOMY_REGIME_ADVERSARIAL_DRIFT,
+    HOLONOMY_REGIME_ECHO_CHAMBER,
+    HOLONOMY_REGIME_HEALTHY_HELIX,
     OBSERVABILITY_TIERS,
     ActiveChannelAuditor,
+    CycleHolonomyReport,
     DirectedEdge,
     DynamicInteractionHypergraph,
     GraduatedContainmentController,
@@ -226,6 +252,7 @@ from starbody.interactome import (
     compute_byzantine_quorum_scores,
     compute_jpact_coalition_scores,
     compute_magnetic_sheaf_laplacian,
+    compute_sheaf_cycle_holonomy,
     fit_procrustes_restriction_maps,
     run_measure2_scenario,
 )
@@ -495,4 +522,29 @@ __all__ = [
     "SQLiteRAGHyperedgeStore",
     "ToolCallRouter",
     "stream_frames_to_websocket",
+    "HELICAL_RATCHET_ATTESTATION_CONTEXT",
+    "HELICAL_RATCHET_LEDGER_ENTRY_TYPE",
+    "HELICAL_RATCHET_RECORD_FORMAT",
+    "HOLONOMY_REGIME_ACYCLIC",
+    "HOLONOMY_REGIME_ADVERSARIAL_DRIFT",
+    "HOLONOMY_REGIME_ECHO_CHAMBER",
+    "HOLONOMY_REGIME_HEALTHY_HELIX",
+    "PITCH_REGIME_CLOSED_LOOP",
+    "PITCH_REGIME_OPEN_HELIX",
+    "PITCH_REGIME_UNRAVELED",
+    "VALID_HELICAL_REGIMES",
+    "CycleHolonomyReport",
+    "HelicalPitchConfig",
+    "HelicalPitchDecision",
+    "HelicalPitchGovernor",
+    "HelicalPitchState",
+    "HelicalRatchetCommitReport",
+    "HolonomicCommutatorReport",
+    "HolonomicCycleKnob",
+    "build_ratchet_attestation_payload",
+    "commit_helical_ratchet",
+    "compose_holonomic_cartridges",
+    "compute_sheaf_cycle_holonomy",
+    "compute_tensors_sha384",
+    "synthesize_holonomic_commutator",
 ]

@@ -1,6 +1,6 @@
 # starbody-core
 
-> `starbody-core` (`v5.6.0`, MIT License) is a self-contained open reference implementation and architectural standard for Synergetic Manifold Pharmacology (SMP) and fail-closed AI weight adapter governance: norm-preserving `SO(k)` Lie activation rotations, drift and conjunctive dual-barrier metrology, Measure II multi-agent interactome auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), tamper-evident `starbody.vis_frame.v1` visual metrology, Phase 1A live LLM broker, post-quantum signed `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), `int8`-compressed PEFT LoRA packaging, pre-registration-enforced audit ledgers, and extensible `starbody.profiles` vertical plugins.
+> `starbody-core` (`v5.7.0`, MIT License) is a self-contained open reference implementation and architectural standard for Synergetic Manifold Pharmacology (SMP) and fail-closed AI weight adapter governance: norm-preserving `SO(k)` Lie activation rotations, Open-Helix holonomic commutator synthesis and Dual-Barrier pitch regulation, drift metrology, Measure II multi-agent interactome & cycle-holonomy auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), tamper-evident `starbody.vis_frame.v1` visual metrology, Phase 1A live LLM broker, post-quantum signed `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), quantized human-attested helical ratchets, `int8`-compressed PEFT LoRA packaging, pre-registration-enforced audit ledgers, and extensible `starbody.profiles` vertical plugins.
 
 ---
 
@@ -16,26 +16,27 @@
 
 ---
 
-## v5.6.0 Core Architecture Map
+## v5.7.0 Core Architecture Map
 
 ### Kernel Modules (`starbody/`)
 
-- [starbody/__init__.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/__init__.py) — Public kernel exports (`connect`, `compile_cartridge`, `verify_cartridge`, `apply_cartridge`, `wrap_peft_lora`, `unwrap_peft_lora`, crypto/trust-store, domains, allostasis, barrier, autopilot).
+- [starbody/__init__.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/__init__.py) — Public kernel exports (`connect`, `compile_cartridge`, `verify_cartridge`, `apply_cartridge`, `wrap_peft_lora`, `unwrap_peft_lora`, Open-Helix control primitives, crypto/trust-store, domains, allostasis, barrier, autopilot).
 - [starbody/crypto.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/crypto.py) — Crypto-agile FIPS 204 `ML-DSA-87`/`65` + `Ed25519` + `SHA-384` signing/verification, `mldsa-py` fallback probe, `StarbodyTrustStore`, and `0o600` seed-only keys.
 - [starbody/cartridge.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/cartridge.py) — Zero-`pickle` `.starbody` v2.0.0 compiler, verify-before-decompress loader, and canonical `safetensors` + UTF-8 JSON container validation.
-- [starbody/interventions.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/interventions.py) — Universal `InterventionKnob` (`SO(k)` Lie rotations, linear, SAE, CAST, LEACE) and `try...finally` forward-hook cleanup.
+- [starbody/interventions.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/interventions.py) — Universal `InterventionKnob` (`GeodesicSOKKnob`, `HolonomicCycleKnob`, linear, SAE, CAST, LEACE) and `try...finally` forward-hook cleanup.
 - [starbody/cudagraph.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/cudagraph.py) — CUDA-graph captured branchless 6th-order `taylor_so_k_exp` (scaling and squaring) and skew spectral-angle clamping.
 - [starbody/controllers.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/controllers.py) — Composable activation controllers (`ControllerPipelineKnob`, CAST, PID) for conditional steering and drift regulation.
 - [starbody/autopilot.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/autopilot.py) — Closed-loop `AutopilotGate`, spectral phase-wrap guard, and orthogonal-drift brake (`trace_autopilot_generation`).
 - [starbody/barrier.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/barrier.py) — Conjunctive dual-barrier CBF (`LatentBarrierGovernor`) pairing primary and disguised-prose subspaces with bounded Stage-1 scaling (`stage1_max_gain=1.15`).
-- [starbody/allostasis.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/allostasis.py) — Level-0 human-signed and Level-1 shadow-rehearsal `AllostaticLoopEngine` with canary null-space `SO(k)` synthesis and BCH composition.
-- [starbody/manifold_guards.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/manifold_guards.py) — Holistic manifold guards (`UH1`–`UH5`): `extract_action_slot_cotangent`, `compute_cotangent_quorum_scores`, and `measure_phasic_contrast`.
+- [starbody/allostasis.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/allostasis.py) — Level-0 human-signed and Level-1 shadow-rehearsal `AllostaticLoopEngine` with canary null-space `SO(k)` synthesis, BCH composition, and optional `HelicalPitchGovernor` coupling (`evaluate_helical_pitch`).
+- [starbody/manifold_guards.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/manifold_guards.py) — Holistic manifold guards (`UH1`–`UH5`) and Dual-Barrier Open-Helix `HelicalPitchGovernor` (`CLOSED_LOOP` / `OPEN_HELIX` / `UNRAVELED`) with optional `max_ppl_ratio` coherence gating and `decoding_assist` emission, `extract_action_slot_cotangent`, `compute_cotangent_quorum_scores`, and `measure_phasic_contrast`.
 - [starbody/adapters.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/adapters.py) — Universal `ModelAdapter` registry (`HuggingFaceAdapter`, `AgentProxyAdapter`, Transformers, Mamba/RWKV, PEFT, VLMs, quantized modules, continuous tensors).
-- [starbody/interactome.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/interactome.py) — Measure II interactome engine: Procrustes role restriction maps, Hermitian Magnetic Cellular Sheaf Laplacian (`L_{F,q}`), dynamic typed hypergraph, zero-anchor Byzantine Multi-Krum/Weiszfeld quorum (`f < N/3`), pairwise `J-PACT` coalition detection, active channel-perturbation conformal auditing, and 3-stage reversible containment.
-- [starbody/vis_frame.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/vis_frame.py) — Tamper-evident `starbody.vis_frame.v1` visual metrology exporter (`OKLCH` + VSUP encoding, Venna-Kaski `T_k`/`C_k`/Kruskal stress honesty checks, canonical `SHA-384` chaining).
+- [starbody/interactome.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/interactome.py) — Measure II interactome engine: Procrustes role restriction maps, Hermitian Magnetic Cellular Sheaf Laplacian (`L_{F,q}`), discrete fundamental-cycle holonomy (`compute_sheaf_cycle_holonomy` classifying `ECHO_CHAMBER` / `HEALTHY_HELIX` / `ADVERSARIAL_DRIFT` with optional `min_magnetic_flux` and `output_consensus_entropy` echo checks), dynamic typed hypergraph, zero-anchor Byzantine Multi-Krum/Weiszfeld quorum (`f < N/3`), pairwise `J-PACT`, conformal auditing, and 3-stage reversible containment.
+- [starbody/vis_frame.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/vis_frame.py) — Tamper-evident `starbody.vis_frame.v1` visual metrology exporter (`OKLCH` + VSUP encoding, Venna-Kaski `T_k`/`C_k`/Kruskal stress checks, optional backward-compatible `helical_telemetry`, canonical `SHA-384` chaining).
+- [starbody/helix_ratchet.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/helix_ratchet.py) — Quantized helical ratchet controller (`commit_helical_ratchet`) enforcing `DomainProfile` pitch/E_perp caps, `HumanAttestationBuilder` (`require_human_ratchet`), `MonotonicSequenceGuard`, and isolated `StarbodyLedger` commits.
 - [starbody/live_broker.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/live_broker.py) — Phase 1A local real-LLM multi-agent broker (`HuggingFaceHiddenStateBackend`, `DeterministicStubLLMBackend`, parameterized `SQLiteRAGHyperedgeStore`, capability-gated `ToolCallRouter`, WebSocket `vis_frame.v1` streamer).
 - [starbody/distill.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/distill.py) — Matrix-free Stiefel factor composition, reduced-QR SVD truncation, `wrap_peft_lora(..., quantize_int8=True)`, and fail-closed `unwrap_peft_lora`.
-- [starbody/compose.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/compose.py) — Multi-cartridge Grassmannian interference auditing and order-invariant BCH Lie composition (`compose_cartridges`).
+- [starbody/compose.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/compose.py) — Multi-cartridge Grassmannian interference auditing, order-invariant BCH Lie composition (`compose_cartridges`), and second-order holonomic `SO(k)` commutator synthesis (`synthesize_holonomic_commutator`, `compose_holonomic_cartridges`).
 - [starbody/assimilate.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/assimilate.py) — Endogenous weight assimilation (`mlp_down` weight fold, PEFT `lora_export`, and `self_distill`).
 - [starbody/migrate.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/migrate.py) — Zero-label cross-checkpoint and cross-architecture rectangular Stiefel orthogonal Procrustes cartridge migration.
 - [starbody/sae.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/sae.py) — Sparse Autoencoder (`from_sae`) latent sensor bridge and calibrated activation gating.
@@ -50,7 +51,7 @@
 ### Domain Adaptation Layer (`starbody/domains/`)
 
 - [starbody/domains/__init__.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/domains/__init__.py) — Exports built-in domain profiles (`robotics`, `logistics`, `space`, `healthcare`, `pharmacology`) and profile registry helpers.
-- [starbody/domains/profiles.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/domains/profiles.py) — `DomainProfile` schema, `importlib.metadata` loader for `starbody.profiles`, and fail-closed `audit_domain_cartridge`.
+- [starbody/domains/profiles.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/domains/profiles.py) — `DomainProfile` schema (including backward-compatible `min_pitch`, `max_pitch`, and `require_human_ratchet`), `importlib.metadata` loader for `starbody.profiles`, and fail-closed `audit_domain_cartridge`.
 - [starbody/domains/robotics.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/domains/robotics.py) — Robotics VLA OTA adapter (`ISO 10218-1/2:2025`, `ISO/TS 15066`) and `verify_robotics_ota_patch`.
 - [starbody/domains/logistics.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/domains/logistics.py) — Multi-agent EDI/BOL firewall (`OWASP ASI01`, `ISO 28000`) and signed `validate_dispatch_command_envelope`.
 - [starbody/domains/space.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/domains/space.py) — Spacecraft delta uplink adapter (`CCSDS 355.0-B`, `CNSA 2.0`, `NPR 7150.2D`) and `SpaceUplinkVerifier`.
@@ -59,9 +60,9 @@
 
 ### Top-Level Entry Points & Audit Files
 
-- [starbody_cli.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody_cli.py) — Unified CLI (`gate`, `demo-stream`, `keygen`, `studio`, `compose`, `eval`, `serve`, `inspect`, `verify`, `trust`, `diff`, `registry`, `ledger`, `assimilate`, `migrate`, `domain`, `wrap-lora`, `unwrap-lora`).
-- [smp_core.py](https://github.com/cesarcastrodev/starbody-core/blob/main/smp_core.py) — Core instrumentation audit, Hopfield/Interactome ODEs, and pre-registration enforcement policy.
-- [starbody_sdk.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody_sdk.py) — Hook context manager (`starbody.certify`) and WebSocket telemetry streamer.
+- [starbody_cli.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody_cli.py) — Unified CLI (`gate`, `demo-stream`, `keygen`, `studio`, `compose`, `eval`, `serve`, `inspect`, `verify`, `trust`, `diff`, `registry`, `ledger`, `assimilate`, `migrate`, `domain`, `helix`, `wrap-lora`, `unwrap-lora`).
+- [smp_core.py](https://github.com/cesarcastrodev/starbody-core/blob/main/smp_core.py) — Core instrumentation audit, Hopfield/Interactome ODEs, pre-registration enforcement policy, and `HelicalPitchGovernor` re-exports.
+- [starbody_sdk.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody_sdk.py) — Hook context manager (`starbody.certify`), `StarbodySession.step_helical_pitch`, Open-Helix SDK helpers, and WebSocket telemetry streamer.
 - [ledger_smp_v1.json](https://github.com/cesarcastrodev/starbody-core/blob/main/ledger_smp_v1.json) — Unbroken 89-entry SHA-256/SHA-384 experimental audit ledger (`78` legacy `#1`–`#78`, `11` enforced `#79`–`#89`).
 - [pyproject.toml](https://github.com/cesarcastrodev/starbody-core/blob/main/pyproject.toml) — Package definition, optional dependency extras (`pqc`, `pqc-verify`, `serve`, `dev`), and `starbody` script entry point.
 
@@ -77,6 +78,7 @@ pip install -e ".[pqc-verify,dev]"  # Pure-Python mldsa-py verification fallback
 pip install -e ".[pqc,serve,dev]"   # Add FastAPI / Uvicorn / PEFT proxy serving extras
 
 python examples/pitch_demo_90s.py
+python examples/helical_control_demo.py
 python smp_core.py
 python starbody_cli.py ledger verify --ledger ledger_smp_v1.json
 pytest -q
@@ -101,12 +103,15 @@ python starbody_cli.py ledger seal --ledger ledger_smp_v1.json --signing-key ./k
 python starbody_cli.py wrap-lora --adapter-dir ./peft_steer --output ./peft_steer.starbody --signing-key ./keys/starbody_hybrid.json --signing-profile hybrid-cnsa-2.0 --quantize-int8
 python starbody_cli.py unwrap-lora --cartridge ./peft_steer.starbody --output-dir ./verified_peft --public-key ./keys/starbody_hybrid_pub.json --policy hybrid-cnsa-2.0
 python starbody_cli.py domain list --json
+python starbody_cli.py domain list --helical
+python starbody_cli.py helix simulate --domain robotics --json
+python starbody_cli.py helix audit-cycles --regime helix --json
 python starbody_cli.py domain audit --domain space --cartridge ./peft_steer.starbody --public-key ./keys/starbody_hybrid_pub.json --archive-sha384 <96-hex>
 python starbody_cli.py assimilate --model HuggingFaceTB/SmolLM2-135M --cartridge composed.starbody --mode lora_export --output-dir ./peft_steer --dtype bfloat16 --local-only
 python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16 --cartridge policy=composed.starbody --public-key ./keys/starbody_mldsa87.pub.pem --require-signature --policy cnsa-2.0 --api-key "$STARBODY_API_KEY" --host 0.0.0.0 --port 8080
 ```
 
-All `starbody_cli.py` subcommands: `gate`, `demo-stream`, `keygen`, `studio`, `compose`, `eval`, `serve`, `inspect`, `verify`, `trust`, `diff`, `registry`, `ledger`, `assimilate`, `migrate`, `domain`, `wrap-lora`, `unwrap-lora`.
+All `starbody_cli.py` subcommands: `gate`, `demo-stream`, `keygen`, `studio`, `compose`, `eval`, `serve`, `inspect`, `verify`, `trust`, `diff`, `registry`, `ledger`, `assimilate`, `migrate`, `domain`, `helix`, `wrap-lora`, `unwrap-lora`.
 
 ---
 
@@ -130,7 +135,7 @@ External domain packages extend `starbody-core` without touching kernel source b
 my_vertical = "my_ramification:get_profile"
 ```
 
-- **Required `DomainProfile` Fields:** `domain_id`, `display_name`, `standards`, `recommended_deployment_mode`, `allowed_signing_profiles`, `require_signature`, `strict_pqc_recommended`, `max_cartridge_bytes`, `max_e_perp_budget`, `max_interference_cos`, `required_metadata`, `boundary_disclaimer`.
+- **Required `DomainProfile` Fields:** `domain_id`, `display_name`, `standards`, `recommended_deployment_mode`, `allowed_signing_profiles`, `require_signature`, `strict_pqc_recommended`, `max_cartridge_bytes`, `max_e_perp_budget`, `max_interference_cos`, `required_metadata`, `boundary_disclaimer`. Optional defaulted Open-Helix fields appended for `v5.7.0` backward compatibility: `min_pitch=0.05`, `max_pitch=0.85`, `require_human_ratchet=False` (`True` on `healthcare` and `pharmacology`).
 - **Discovery & Audit API:** Auto-discovered via `importlib.metadata` in `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, and `starbody_cli.py domain list|audit`, or managed dynamically via `starbody.register_domain_profile()` / `starbody.unregister_domain_profile()`.
 - **Starter Template:** See [examples/ramification_template/](https://github.com/cesarcastrodev/starbody-core/tree/main/examples/ramification_template) ([pyproject.toml](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/ramification_template/pyproject.toml), [__init__.py](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/ramification_template/starbody_ramification_template/__init__.py)).
 
@@ -150,6 +155,7 @@ my_vertical = "my_ramification:get_profile"
 - [paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md](https://github.com/cesarcastrodev/starbody-core/blob/main/paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md) — Pre-registered 0.5B–14.7B Transformer & 2.8B–7.3B Mamba SSM operator benchmark
 - [paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md](https://github.com/cesarcastrodev/starbody-core/blob/main/paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md) — Cross-substrate cotangent metrology position paper
 - [examples/pitch_demo_90s.py](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/pitch_demo_90s.py) — Standalone 90-second fail-closed cryptographic & packaging proof
+- [examples/helical_control_demo.py](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/helical_control_demo.py) — Self-contained v5.7.0 Open-Helix closed-loop escape, Dual-Barrier pitch regulation, human-attested ratchet, and sheaf cycle holonomy demo
 - [examples/live_measure2_llm_broker.py](https://github.com/cesarcastrodev/starbody-core/blob/main/examples/live_measure2_llm_broker.py) — Phase 1A Measure II live local LLM + SQLite RAG + WebSocket streaming CLI runner
 - [experiments/](https://github.com/cesarcastrodev/starbody-core/tree/main/experiments) — Pre-registered (`colab_v37`–`v53`) and pilot (`e1`–`e10`, `domain_pilots`) evaluation scripts
 - [tests/](https://github.com/cesarcastrodev/starbody-core/tree/main/tests) — Offline pytest verification suite

@@ -282,8 +282,8 @@ starbody-core/
 ├── examples/            # 90-second demo (`pitch_demo_90s.py`) & external `starbody.profiles` template
 ├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
 ├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e10)
-├── paper/               # LaTeX sources & compiled SMP v5.3 Technical Report (PDF)
-├── figures/             # Publication figures (Studies 1–3 & C–L)
+├── paper/               # LaTeX sources & compiled Technical Reports (`v5.3` & `v5.7` Open-Helix Preprint PDF)
+├── figures/             # Publication figures (Studies 1–3, C–L & Study O Open-Helix)
 ├── ledger_smp_v1.json   # Unbroken 89-entry SHA-256/SHA-384 experimental audit ledger (head #89)
 ├── smp_core.py          # Core instrumentation, Hopfield/Interactome ODEs & pre-registration policy
 ├── starbody_cli.py      # Unified CLI (gate, keygen, wrap-lora/unwrap-lora, domain, inspect, serve, etc.)
@@ -294,6 +294,7 @@ starbody-core/
 
 ## Technical Reports & Theoretical Bridges
 
+- [paper/Open_Helix_Control_SMP_v5_7_Preprint.pdf](paper/Open_Helix_Control_SMP_v5_7_Preprint.pdf) ([LaTeX](paper/open_helix_control_smp_v5_7.tex), [figure](figures/fig_v57_studyO_open_helix.png)) — **Open-Helix Representation Control (`SMP v5.7.0` / Study O):** Full preprint covering `SO(k)` holonomic commutators, Dual-Barrier pitch regulation (`320` live sub-cliff `7B` rotations @ `1.077x` PPL), Fix 1C Magnetic Sheaf Cycle Holonomy (`100%` regime accuracy on `3B`/`7B`, `AUROC=1.0000`), and SCARA (`-87.83%` torque excess) / `PharmaADMET` (`-41.59%` / `-53.53%` MSE) quantized ratchets across all isolated `PASS`/`PARTIAL`/`FAIL` ledgers.
 - [paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf](paper/Paracelsus_for_Machines_SMP_v5_3_Report.pdf) — **Paracelsus for Machines (`SMP v5.3`):** Full technical report covering Studies I–L (Colab Pro A100, Plato's Keys, Cotangent `J-Space` transfer, scaling interactomes, and P5 proprioception).
 - [paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md](paper/Paracelsus_for_Machines_SMP_v3_7_Scale.md) — **SMP v3.7 Scale & Operator Benchmark:** Pre-registered `0.5B`–`14.7B` Transformer and `2.8B`–`7.3B` Mamba SSM operator evaluations.
 - [paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md](paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md) — **Cotangent Metrology for Living and Synthetic Computation:** Interdisciplinary position paper bridging `SMP v5.3` silicon benchmarks with Dodig-Crnkovic's ICON, Levin's multiscale bioelectric agency, and Milinkovic & Aru's biological computationalism as a prospective cross-substrate research program.
@@ -322,7 +323,7 @@ starbody-core/
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.5.0},
+  version = {5.7.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

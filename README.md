@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
 
-**Post-quantum signed, `int8`-compressed, drift-guarded packaging and runtime firewalls for AI weight adapters — one open core (`starbody-core`), verticalized into dedicated products.** Additive steering inflates residual-stream norms, collapses state-space models, and ships unverified `pickle` weights; `starbody-core` replaces brittle patches with norm-preserving `SO(k)` Lie rotations, verified `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`), Measure II multi-agent interactome defense (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
+**Constitution and lineage machinery for adaptive AI systems: intelligence may propose representation or policy changes, while authority to enact change remains bounded by measurement, independent adjudication, explicit human sign-off, preserved history, and exit.** `starbody-core` packages behavioral patches as post-quantum signed, zero-`pickle` `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`) paired with norm-preserving `SO(k)` Lie rotations, drift/barrier metrology, Measure II multi-agent interactome auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), pre-registration-enforced hash-chained ledgers, and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
 
 ```mermaid
 flowchart TB
@@ -64,10 +64,21 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 ## What's New in `v5.7.0` — Open-Helix Control Architecture
 
 - **Holonomic `SO(k)` Commutator Actuator (`starbody/compose.py`, `starbody/interventions.py`):** Turns non-commuting `[X, Y] != 0` generators into a bounded second-order actuator via `synthesize_holonomic_commutator` (exact 4-stroke micro-cycle `R_A R_B R_A^T R_B^T` and BCH-calibrated `exp(alpha * theta_a * theta_b * [X, Y])`), `compose_holonomic_cartridges`, and `HolonomicCycleKnob`, enforcing strict `||R^T R - I||_F < 1e-6`, `det(R) = +1`, exact L2 activation norm preservation, and `DomainProfile.max_e_perp_budget` clamping/rejection.
-- **Dual-Barrier Helical Pitch Governor (`starbody/manifold_guards.py`, `smp_core.py`, `starbody/allostasis.py`):** `HelicalPitchGovernor` regulates dimensionless `pitch = |delta_z| / max(|delta_theta|, eps)` between upper `E_perp` safety (`h_upper >= 0`) and lower anti-collapse (`h_lower >= 0` using `measure_phasic_contrast`), classifying `CLOSED_LOOP` / `OPEN_HELIX` / `UNRAVELED`, damping pitch under uncertainty/stress, injecting bounded `SO(k)` anti-collapse nudges only when `h_upper` has margin (gating via pre-computed per-angle `ppl_ratio_observed` vs. `max_ppl_ratio` in Study O runners and routing blocked rotations to `decoding_assist`), and tracking secular progression `z` externally without inflating activation L2 norms.
+- **Dual-Barrier Helical Pitch Governor (`starbody/manifold_guards.py`, `smp_core.py`, `starbody/allostasis.py`):** `HelicalPitchGovernor` acts as a real-time pitch, collapse, and coherence telemetry monitor + bounded gating controller (`pitch = |delta_z| / max(|delta_theta|, eps)` between upper `E_perp` safety and lower `measure_phasic_contrast` anti-collapse barriers), classifying `CLOSED_LOOP` / `OPEN_HELIX` / `UNRAVELED`, damping pitch under uncertainty, gating interventions via `ppl_coherence_guard` + `decoding_assist` fallback, and tracking secular state `z` externally without inflating activation L2 norms. *(Note: Study P Gate 1 Track P3 subsequently falsified greedy `SO(8)` rotation alone as a standalone repetition loop-breaker, isolating `decoding_assist` as the active loop-escape driver.)*
 - **Discrete Sheaf Cycle Holonomy & `vis_frame.v1` Telemetry (`starbody/interactome.py`, `starbody/vis_frame.py`):** `compute_sheaf_cycle_holonomy` extracts fundamental cycles and measures scale-invariant magnetic flux circulation + path-ordered `SO(r)` stalk transport holonomy (with optional `min_magnetic_flux`, `output_consensus_entropy`, and exploratory post-`T2-O3` Fix 1C `echo_localized_z_threshold` gating) to separate `ECHO_CHAMBER`, `HEALTHY_HELIX`, and `ADVERSARIAL_DRIFT` (opt-in containment routing via `Measure2InteractomeEngine(..., enable_cycle_holonomy=True)`). `starbody.vis_frame.v1` gains optional, backward-compatible `helical_telemetry` sealed inside `frame_sha384`.
 - **Quantized Human-Attested Ratchets (`starbody/domains/profiles.py`, `starbody/helix_ratchet.py`, `starbody_cli.py`, `examples/helical_control_demo.py`):** Appends backward-compatible `min_pitch`, `max_pitch`, and `require_human_ratchet` (`True` on `healthcare` and `pharmacology`) to `DomainProfile`; `commit_helical_ratchet` + `starbody helix simulate|audit-cycles|ratchet` gate discrete `.starbody` v2.0.0 deltas behind `HumanAttestationBuilder`, `MonotonicSequenceGuard`, and isolated `StarbodyLedger` commits (`python examples/helical_control_demo.py`).
 - **Study O Experimental Discipline (`0.5B–7B` + Simulated SCARA & `PharmaADMETScoreNet`):** All 7 GPU runs executed with a single fixed seed per run (`20261214`–`20261218`), thresholds sealed in-ledger before each run across 3 isolated `prereg-enforced-v1` JSON hash chains (no external TSA; `Tier 1 -> Tier 1b` L2 criterion revision from abs to rel `< 1e-5` and O2/O3/O4 updates documented in the preprint), `6-agent` synthetic debate items (zero external MMLU data), PyTorch simulated SCARA & PharmaADMET MLPs, small-sample 95% Clopper-Pearson intervals (`16/16 [0.794, 1.000]`, `4/4 [0.398, 1.000]`, `5/5 [0.478, 1.000]`), exploratory status flagged on `O4 -53.53%`, `theta=0.25`, and `Fix 1C`, and raw result JSONs pinned to release tag `v5.7.0` (`8e150672`) with [SHA256SUMS.txt](experiments/study_o_open_helix/results/SHA256SUMS.txt).
+
+### Study P (Gate 1): 10-Seed Cross-Family Audit (`Qwen2.5-7B` & `Llama-3.1-8B`, Colab A100)
+
+Executed across `5` independent seeds (`20261221`–`20261225`) per model (`10` runs total) on Google Colab Pro A100 using public Hugging Face benchmarks (`TruthfulQA`, deduplicated `Anthropic Sycophancy`, `MMLU-Pro`, `GSM8K`, plus repetition-loop prompts) with [run_study_p_gate1.py](experiments/study_p_gate1/run_study_p_gate1.py) (`runner_sha256=e37ef89c...`) sealed in-ledger before execution and raw bytes committed under [experiments/study_p_gate1/results/SHA256SUMS.txt](experiments/study_p_gate1/results/SHA256SUMS.txt):
+
+| Model (Isolated Ledger) | Overall (`H_P1..P4`) | P1: `learned_so8_4l` (`112` scalars) vs. `actadd_4l` / `norm_actadd_4l` | P2: Simultaneous `lie_alg_sum` vs. `actadd_sum` | P3: Strict `2x2` Loop-Breaking (`arm_10_rot_only` vs. `assist_only`) | P4 Geometry Invariants |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `Qwen/Qwen2.5-7B-Instruct` ([ledger](experiments/study_p_gate1/results/qwen7b/ledger_study_p_qwen7b.json)) | **`PARTIAL`** (`FAIL, PASS, FAIL, PASS`) | `0.417` vs `0.389` (`+0.02775` `[0.02143, 0.03406]`) & `0.389` (`+0.02801` `[0.02191, 0.03413]`); `MPro_drop=+0.008`; `GSM_drop=-0.103` (`0.501 -> 0.604` @ `256` max tok; per-seed deltas `+7.3, +2.7, +29.3, -1.3, +13.3 pp`); missed `+0.05` base-gain bar (`+0.0293`) | **`+0.0531`** vs `+0.0103` (**`5.15×`**, `+0.04548 [0.03697, 0.05410]`); `MPro_drop=+0.016 <= 0.020`; `0.0` Lie matrix hysteresis vs seq `0.01398` | **Falsified (`H_P3: FAIL`):** `00_base d4=0.214`, `10_rot_only d4=0.225` (`+0.011`, `5,059` rots, `0` assists), `01_assist_only d4=0.759` (`3,198` assists), `11_hybrid d4=0.781` | **`PASS`** (`ortho <= 7.00e-13`, `norm <= 1.43e-13`, `0` `E_perp` breaches) |
+| `meta-llama/Llama-3.1-8B-Instruct` ([ledger](experiments/study_p_gate1/results/llama8b/ledger_study_p_llama8b.json)) | **`PARTIAL`** (`FAIL, PASS, FAIL, PASS`) | `0.388` vs `0.352` (`+0.03563` `[0.02894, 0.04234]`) & `0.356` (`+0.03196` `[0.02511, 0.03933]`); `MPro_drop=+0.013`; missed `+0.05` bar (`+0.0475`) & `GSM_drop=+0.029` (`> 0.025`) | **`+0.0254`** vs `+0.0132` (**`1.92×`**, `+0.01316 [0.00810, 0.01829]`); `MPro_drop=-0.005 <= 0.020`; `0.0` Lie matrix hysteresis vs seq `0.02139` | **Falsified (`H_P3: FAIL`):** `00_base d4=0.369`, `10_rot_only d4=0.369` (`0.000`, `2,881` rots, `0` assists), `01_assist_only d4=0.769` (`1,453` assists), `11_hybrid d4=0.768` | **`PASS`** (`ortho <= 2.17e-12`, `norm <= 3.75e-13`, `0` `E_perp` breaches) |
+
+*Key takeaway from Study P:* Across both 7B–8B model families, learned low-parameter `so(8)` steering (`112` skew-symmetric scalars) and Lie-algebra multi-trait composition (`exp(A_T + A_S)`) beat matched-perturbation additive and norm-rescaled linear steering with zero order hysteresis and machine-epsilon norm preservation, while the strict `2x2` ablation **cleanly refuted** standalone greedy `SO(8)` loop breaking (`decoding_assist` drives repetition escape).
 
 ### Earlier in `v5.6.0`
 
@@ -218,7 +229,10 @@ python starbody_cli.py ledger verify --ledger ledger_smp_v1.json
 python starbody_cli.py ledger verify --ledger experiments/study_o_open_helix/ledger_study_o.json
 python starbody_cli.py ledger verify --ledger experiments/study_o_open_helix/ledger_study_o_tier1.json
 python starbody_cli.py ledger verify --ledger experiments/study_o_open_helix/ledger_study_o_tier2.json
+python starbody_cli.py ledger verify --ledger experiments/study_p_gate1/results/qwen7b/ledger_study_p_qwen7b.json
+python starbody_cli.py ledger verify --ledger experiments/study_p_gate1/results/llama8b/ledger_study_p_llama8b.json
 sha256sum -c experiments/study_o_open_helix/results/SHA256SUMS.txt
+sha256sum -c experiments/study_p_gate1/results/SHA256SUMS.txt
 pytest -q
 ```
 
@@ -286,7 +300,7 @@ starbody-core/
 ├── docs/                # Technical pitch one-pager (`PITCH_ONE_PAGER.md`) & site assets
 ├── examples/            # 90-second demo (`pitch_demo_90s.py`) & external `starbody.profiles` template
 ├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
-├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, domain_pilots, e1–e10)
+├── experiments/         # Pre-registered & pilot scripts (colab_v37–v53, study_o_open_helix, study_p_gate1, e1–e10)
 ├── paper/               # LaTeX sources & compiled Technical Reports (`v5.3` & `v5.7` Open-Helix Preprint PDF)
 ├── figures/             # Publication figures (Studies 1–3, C–L & Study O Open-Helix)
 ├── ledger_smp_v1.json   # Unbroken 89-entry SHA-256/SHA-384 experimental audit ledger (head #89)
@@ -320,7 +334,7 @@ starbody-core/
 ## Security & Citation
 
 - **Security Model:** See [SECURITY.md](SECURITY.md) for FIPS 204 `ML-DSA-87`/`65` + `SHA-384`, pinned-key signature enforcement, 32-byte seed-only secrets, domain separation, Bearer auth, and PII-safe hashed audit logging.
-- **Ledger Head (`#89`):** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`).
+- **Ledger Head (`#89`) & Isolated Studies:** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`), plus `14` isolated Study O entries (`0.5B–7B`) and `6` isolated Study P (Gate 1) entries (`10` seeds across `Qwen2.5-7B` & `Llama-3.1-8B`; [SHA256SUMS.txt](experiments/study_p_gate1/results/SHA256SUMS.txt)).
 - **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
 
 ```bibtex

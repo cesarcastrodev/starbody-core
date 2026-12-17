@@ -1,3 +1,7 @@
 experiments/colab_v54/study_m_holistic_manifold.py text eol=lf
 experiments/study_o_open_helix/results/*.json -text
 experiments/study_o_open_helix/results/SHA256SUMS.txt text eol=lf
+experiments/study_p_gate1/run_study_p_gate1.py text eol=lf
+experiments/study_p_gate1/results/qwen7b/*.json -text
+experiments/study_p_gate1/results/llama8b/*.json -text
+experiments/study_p_gate1/results/SHA256SUMS.txt text eol=lf

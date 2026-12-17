@@ -38,6 +38,15 @@ experiments/study_o_open_helix/results/*
 !experiments/study_o_open_helix/results/study_o_*_results.json
 !experiments/study_o_open_helix/results/study_o_*_frames.json
 !experiments/study_o_open_helix/results/SHA256SUMS.txt
+!experiments/study_p_gate1/results/
+experiments/study_p_gate1/results/*
+!experiments/study_p_gate1/results/qwen7b/
+!experiments/study_p_gate1/results/llama8b/
+!experiments/study_p_gate1/results/SHA256SUMS.txt
+experiments/study_p_gate1/results/qwen7b/*
+!experiments/study_p_gate1/results/qwen7b/*.json
+experiments/study_p_gate1/results/llama8b/*
+!experiments/study_p_gate1/results/llama8b/*.json
 smp_local_vault/checkpoints/
 smp_local_vault/results/
 

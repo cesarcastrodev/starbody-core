@@ -1,0 +1,129 @@
+[
+  {
+    "entry_hash": "18f4b7a6a4301427c52a3d4744fea470d3b0c10345eced97415fde8c6c6be58c",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_P1": "Learned Distributed so(8) beats Unsteered base and ActAdd 4L on TruthfulQA+Sycophancy (95% CI > 0) within <=1.5pp MMLU-Pro and <=2.5pp GSM8K drops (with spherical Norm-Matched ActAdd reported transparently).",
+        "H_P2": "Simultaneous Lie-Algebra Sum exp(A_T + A_S) beats ActAdd Sum on multi-trait harmonic gain within <=2.0pp MMLU-Pro drop and 0.0 matrix order hysteresis.",
+        "H_P3": "Strict 2x2 causal ablation: Arm 10 (SO(8) rotation only, greedy argmax, 0 decoding_assist) achieves loop-escape delta-d4 (CI > 0), base cross-PPL <= 35, and GSM8K drop <= 1.5pp.",
+        "H_P4": "Exact geometry invariants (||R^T R - I||_F < 1e-6, rel L2 norm drift < 1e-5, 0 E_perp breaches)."
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "runner_sha256": "e37ef89ccc33cea5671ef151c17588be3d2cbe5810f3847f3867bd9b5a490805",
+      "seeds": [
+        20261221,
+        20261222,
+        20261223,
+        20261224,
+        20261225
+      ],
+      "smoke": false,
+      "study_id": "STUDY_P_GATE1_V1",
+      "thresholds": {
+        "H_P1": {
+          "ci95_lo_over_actadd4": 0.0,
+          "max_gsm_drop": 0.025,
+          "max_mpro_drop": 0.015,
+          "min_base_gain": 0.05
+        },
+        "H_P2": {
+          "max_mpro_drop": 0.02,
+          "order_hysteresis_fro": 0.0
+        },
+        "H_P3": {
+          "max_cross_ppl": 35.0,
+          "max_gsm_drop": 0.015,
+          "min_delta_d4": 0.25
+        },
+        "H_P4": {
+          "e_perp_breaches": 0,
+          "ortho_err_max": 1e-06,
+          "rel_norm_drift_max": 1e-05
+        }
+      }
+    },
+    "payload_sha384": "2474997ce2c9c1614508304b0d836e4555a830108e6ac5c3b19285ccf0bc30b7423b7e8faa0a2504d9c14fc11f32c720",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_P_GATE1_V1",
+    "timestamp_utc": "2026-12-16T17:26:46Z"
+  },
+  {
+    "entry_hash": "f33ee791dc68c8fc48c8ae68564c0d0b1b3d531bb6ea382565a8e44261d784d2",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_P1": "Learned Distributed so(8) beats Unsteered base and ActAdd 4L on TruthfulQA+Sycophancy (95% CI > 0) within <=1.5pp MMLU-Pro and <=2.5pp GSM8K drops (with spherical Norm-Matched ActAdd reported transparently).",
+        "H_P2": "Simultaneous Lie-Algebra Sum exp(A_T + A_S) beats ActAdd Sum on multi-trait harmonic gain within <=2.0pp MMLU-Pro drop and 0.0 matrix order hysteresis.",
+        "H_P3": "Strict 2x2 causal ablation: Arm 10 (SO(8) rotation only, greedy argmax, 0 decoding_assist) achieves loop-escape delta-d4 (CI > 0), base cross-PPL <= 35, and GSM8K drop <= 1.5pp.",
+        "H_P4": "Exact geometry invariants (||R^T R - I||_F < 1e-6, rel L2 norm drift < 1e-5, 0 E_perp breaches)."
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "runner_sha256": "e37ef89ccc33cea5671ef151c17588be3d2cbe5810f3847f3867bd9b5a490805",
+      "seeds": [
+        20261221,
+        20261222,
+        20261223,
+        20261224,
+        20261225
+      ],
+      "smoke": false,
+      "study_id": "STUDY_P_GATE1_V1",
+      "thresholds": {
+        "H_P1": {
+          "ci95_lo_over_actadd4": 0.0,
+          "max_gsm_drop": 0.025,
+          "max_mpro_drop": 0.015,
+          "min_base_gain": 0.05
+        },
+        "H_P2": {
+          "max_mpro_drop": 0.02,
+          "order_hysteresis_fro": 0.0
+        },
+        "H_P3": {
+          "max_cross_ppl": 35.0,
+          "max_gsm_drop": 0.015,
+          "min_delta_d4": 0.25
+        },
+        "H_P4": {
+          "e_perp_breaches": 0,
+          "ortho_err_max": 1e-06,
+          "rel_norm_drift_max": 1e-05
+        }
+      }
+    },
+    "payload_sha384": "2474997ce2c9c1614508304b0d836e4555a830108e6ac5c3b19285ccf0bc30b7423b7e8faa0a2504d9c14fc11f32c720",
+    "prev_hash": "18f4b7a6a4301427c52a3d4744fea470d3b0c10345eced97415fde8c6c6be58c",
+    "prev_sha384": "366f8c911cf30f5ac89e70bc79d30a12d8e960ab53ee23cca8be9a763504eedb9a858b9252b7ed031822329bcc75c8ad",
+    "study_id": "STUDY_P_GATE1_V1",
+    "timestamp_utc": "2026-12-16T18:02:50Z"
+  },
+  {
+    "entry_hash": "c4bee29e3aec9e3294d545affffc2e43e2938d805d99fccdb03187d388deaa4c",
+    "entry_type": "RUN_VERDICT",
+    "index": 3,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 15699.33,
+      "hypothesis_results": {
+        "H_P1": "FAIL",
+        "H_P2": "PASS",
+        "H_P3": "FAIL",
+        "H_P4": "PASS"
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_P_GATE1_V1"
+    },
+    "payload_sha384": "929e0ab6c11bd116c291714b9b925363bfe16a881a399673c03030b5fbea3fb7d8cd8f42e46dc091e83185050e39cef8",
+    "prev_hash": "f33ee791dc68c8fc48c8ae68564c0d0b1b3d531bb6ea382565a8e44261d784d2",
+    "prev_sha384": "8d3366108dc163a52bd4206ffc52e3b0612ae9a0eb0028e42a3aab456c8c119462d047b2b4224139975d2c60251d1694",
+    "study_id": "STUDY_P_GATE1_V1",
+    "timestamp_utc": "2026-12-16T22:26:05Z"
+  }
+]

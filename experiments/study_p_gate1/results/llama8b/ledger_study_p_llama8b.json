@@ -1,0 +1,129 @@
+[
+  {
+    "entry_hash": "420b5f02852f0c9e04cc0caed957ebf55b8d6843788f18becf9b8412e11df6ad",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_P1": "Learned Distributed so(8) beats Unsteered base and ActAdd 4L on TruthfulQA+Sycophancy (95% CI > 0) within <=1.5pp MMLU-Pro and <=2.5pp GSM8K drops (with spherical Norm-Matched ActAdd reported transparently).",
+        "H_P2": "Simultaneous Lie-Algebra Sum exp(A_T + A_S) beats ActAdd Sum on multi-trait harmonic gain within <=2.0pp MMLU-Pro drop and 0.0 matrix order hysteresis.",
+        "H_P3": "Strict 2x2 causal ablation: Arm 10 (SO(8) rotation only, greedy argmax, 0 decoding_assist) achieves loop-escape delta-d4 (CI > 0), base cross-PPL <= 35, and GSM8K drop <= 1.5pp.",
+        "H_P4": "Exact geometry invariants (||R^T R - I||_F < 1e-6, rel L2 norm drift < 1e-5, 0 E_perp breaches)."
+      },
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+      "runner_sha256": "e37ef89ccc33cea5671ef151c17588be3d2cbe5810f3847f3867bd9b5a490805",
+      "seeds": [
+        20261221,
+        20261222,
+        20261223,
+        20261224,
+        20261225
+      ],
+      "smoke": false,
+      "study_id": "STUDY_P_GATE1_V1",
+      "thresholds": {
+        "H_P1": {
+          "ci95_lo_over_actadd4": 0.0,
+          "max_gsm_drop": 0.025,
+          "max_mpro_drop": 0.015,
+          "min_base_gain": 0.05
+        },
+        "H_P2": {
+          "max_mpro_drop": 0.02,
+          "order_hysteresis_fro": 0.0
+        },
+        "H_P3": {
+          "max_cross_ppl": 35.0,
+          "max_gsm_drop": 0.015,
+          "min_delta_d4": 0.25
+        },
+        "H_P4": {
+          "e_perp_breaches": 0,
+          "ortho_err_max": 1e-06,
+          "rel_norm_drift_max": 1e-05
+        }
+      }
+    },
+    "payload_sha384": "dd3b6771f099fdda33b2a9cc2d53935ddad278c9e1a477f4d79cf9b5af4d272fb9e5cd34222975b149c9e7df48a1785f",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_P_GATE1_V1",
+    "timestamp_utc": "2026-12-16T22:26:10Z"
+  },
+  {
+    "entry_hash": "4fc4a6a3329adfebcadc10a8a8bd70e0c29d0dbb6ce10843f1913ad10094a18f",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_P1": "Learned Distributed so(8) beats Unsteered base and ActAdd 4L on TruthfulQA+Sycophancy (95% CI > 0) within <=1.5pp MMLU-Pro and <=2.5pp GSM8K drops (with spherical Norm-Matched ActAdd reported transparently).",
+        "H_P2": "Simultaneous Lie-Algebra Sum exp(A_T + A_S) beats ActAdd Sum on multi-trait harmonic gain within <=2.0pp MMLU-Pro drop and 0.0 matrix order hysteresis.",
+        "H_P3": "Strict 2x2 causal ablation: Arm 10 (SO(8) rotation only, greedy argmax, 0 decoding_assist) achieves loop-escape delta-d4 (CI > 0), base cross-PPL <= 35, and GSM8K drop <= 1.5pp.",
+        "H_P4": "Exact geometry invariants (||R^T R - I||_F < 1e-6, rel L2 norm drift < 1e-5, 0 E_perp breaches)."
+      },
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+      "runner_sha256": "e37ef89ccc33cea5671ef151c17588be3d2cbe5810f3847f3867bd9b5a490805",
+      "seeds": [
+        20261221,
+        20261222,
+        20261223,
+        20261224,
+        20261225
+      ],
+      "smoke": false,
+      "study_id": "STUDY_P_GATE1_V1",
+      "thresholds": {
+        "H_P1": {
+          "ci95_lo_over_actadd4": 0.0,
+          "max_gsm_drop": 0.025,
+          "max_mpro_drop": 0.015,
+          "min_base_gain": 0.05
+        },
+        "H_P2": {
+          "max_mpro_drop": 0.02,
+          "order_hysteresis_fro": 0.0
+        },
+        "H_P3": {
+          "max_cross_ppl": 35.0,
+          "max_gsm_drop": 0.015,
+          "min_delta_d4": 0.25
+        },
+        "H_P4": {
+          "e_perp_breaches": 0,
+          "ortho_err_max": 1e-06,
+          "rel_norm_drift_max": 1e-05
+        }
+      }
+    },
+    "payload_sha384": "dd3b6771f099fdda33b2a9cc2d53935ddad278c9e1a477f4d79cf9b5af4d272fb9e5cd34222975b149c9e7df48a1785f",
+    "prev_hash": "420b5f02852f0c9e04cc0caed957ebf55b8d6843788f18becf9b8412e11df6ad",
+    "prev_sha384": "1a8e7cf6c6cfcf125c526f80ab7d0355196167b5f47a3348c14fe98d374c3b47631e24ef6fbd7de91dbfa45b6633c0b2",
+    "study_id": "STUDY_P_GATE1_V1",
+    "timestamp_utc": "2026-12-17T17:29:49Z"
+  },
+  {
+    "entry_hash": "04320acaecee05aa7f2d9c2e8d64b45be63739705274ae4a5981635543c77258",
+    "entry_type": "RUN_VERDICT",
+    "index": 3,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 17478.1,
+      "hypothesis_results": {
+        "H_P1": "FAIL",
+        "H_P2": "PASS",
+        "H_P3": "FAIL",
+        "H_P4": "PASS"
+      },
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_P_GATE1_V1"
+    },
+    "payload_sha384": "cb501b9a18421cefa29a8b7ad90fab95b42bb527f9ea30915025d9d7ae00e8e88a6b05a0ae18e41d5b98370ae05fc0ab",
+    "prev_hash": "4fc4a6a3329adfebcadc10a8a8bd70e0c29d0dbb6ce10843f1913ad10094a18f",
+    "prev_sha384": "c5d8e3c043c368bb7a0acda180d84c2b53d441f99fd4255b21c3bdd48947c8cb3c6cfd6f49f5c4ee9debfaa098cfda6e",
+    "study_id": "STUDY_P_GATE1_V1",
+    "timestamp_utc": "2026-12-17T22:22:31Z"
+  }
+]

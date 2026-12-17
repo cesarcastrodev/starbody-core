@@ -1,16 +1,16 @@
-# starbody-core v5.7.0
+# starbody-core v5.8.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.7.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.7.0)
+[![Version](https://img.shields.io/badge/version-v5.8.0-0ea5e9)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
 
-**Constitution and lineage machinery for adaptive AI systems: intelligence may propose representation or policy changes, while authority to enact change remains bounded by measurement, independent adjudication, explicit human sign-off, preserved history, and exit.** `starbody-core` packages behavioral patches as post-quantum signed, zero-`pickle` `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`) paired with norm-preserving `SO(k)` Lie rotations, drift/barrier metrology, Measure II multi-agent interactome auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), pre-registration-enforced hash-chained ledgers, and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
+**Constitution and lineage machinery for adaptive AI systems: intelligence may propose representation or policy changes, while authority to enact change remains bounded by measurement, independent adjudication, explicit human sign-off, preserved history, and exit.** `starbody-core` packages behavioral patches as post-quantum signed, zero-`pickle` `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`) paired with norm-preserving `SO(k)` Lie rotations, calibrated float64/statistical metrology (`starbody.measurement.v1`), hardened multi-tenant runtime `E_perp` & coherence guards, permutation-invariant Measure II multi-agent interactome auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), pre-registration-enforced hash-chained ledgers, and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.7.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.8.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -61,7 +61,14 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## What's New in `v5.7.0` — Open-Helix Control Architecture
+## What's New in `v5.8.0` — Instrumentation Hardening
+
+- **Calibrated Metrology & Signed Measurement Receipts (`starbody/metrology.py`, `starbody/benchmarks.py`, `starbody/domains/healthcare.py`, `starbody_cli.py`):** Adds pure-Python exact Clopper-Pearson binomial intervals (`clopper_pearson_ci`), Acklam MDE power diagnostics (`minimum_detectable_effect`), deterministic `paired_bootstrap_ci`, matched-perturbation bisection gain calibration (`measure_relative_perturbation`, `calibrate_gain_for_target_delta`, `verify_so_k_invariants`), pre-eval `audit_runtime_hygiene`, and PQC/Ed25519-signed canonical `starbody.measurement.v1` receipts (`build_measurement_receipt`, `verify_measurement_receipt`), wired additively into `evaluate_core_benchmarks`, `HealthcarePCCPGate`, and `starbody metrology ci-binomial|verify-receipt|hygiene`.
+- **Hardened Multi-Tenant Guard & Causal Rollback (`starbody/cartridge.py`, `starbody/controllers.py`, `starbody/interventions.py`):** Fixes multi-tenant batch interference via per-row attenuation isolation and default `batch_aggregation="max"`, adds opt-in full-zero exit (`allow_full_exit`, `hard_exit_multiplier`) while preserving legacy `0.05` floor by default, adds opt-in `require_calibrated_baseline` to block TOFU seeding, and enforces `x_post - x_pre` causal `post_step` rollback across `GeodesicSOKKnob`, `HolonomicCycleKnob`, and `ControllerPipelineKnob`.
+- **Low-FPR Coherence & Collapse Monitors (`starbody/manifold_guards.py`):** Extends `measure_phasic_contrast` with prompt-distance-invariant `local_velocity_ratio`, detrended `window_recurrence_cosine`, and `effective_spectral_rank`; adds `OnlineCoherenceMonitor` (trimmed + Huberized `robust_ppl_ratio` preventing single-token NLL spikes, periodic suffix `repeat_ratio`, `distinct_4_window`, `calibrate_from_benign_traces`) plus opt-in `HelicalPitchConfig(collapse_mode="calibrated_local")`.
+- **Permutation-Invariant Sheaf Holonomy & Smoothed Goodhart (`starbody/interactome.py`, `smp_core.py`):** Replaces node-order-dependent BFS cycles with Horton shortest-cycle canonical GF(2) elimination (`cycle_basis_mode="canonical_short"`), exports `OBSERVABILITY_CONFIDENCE_WEIGHTS` and `SheafHolonomyCalibrator` (split-conformal drift/echo scoring), and adds sliding-window OLS scaling exponents with Student-t/bootstrap 95% CIs (`compute_smoothed_exponents`, `GoodhartCertifier.evaluate_dose_curve_robust`, and `robust_goodhart_summary` in `smp_core.py`).
+
+### Earlier in `v5.7.0` — Open-Helix Control Architecture
 
 - **Holonomic `SO(k)` Commutator Actuator (`starbody/compose.py`, `starbody/interventions.py`):** Turns non-commuting `[X, Y] != 0` generators into a bounded second-order actuator via `synthesize_holonomic_commutator` (exact 4-stroke micro-cycle `R_A R_B R_A^T R_B^T` and BCH-calibrated `exp(alpha * theta_a * theta_b * [X, Y])`), `compose_holonomic_cartridges`, and `HolonomicCycleKnob`, enforcing strict `||R^T R - I||_F < 1e-6`, `det(R) = +1`, exact L2 activation norm preservation, and `DomainProfile.max_e_perp_budget` clamping/rejection.
 - **Dual-Barrier Helical Pitch Governor (`starbody/manifold_guards.py`, `smp_core.py`, `starbody/allostasis.py`):** `HelicalPitchGovernor` acts as a real-time pitch, collapse, and coherence telemetry monitor + bounded gating controller (`pitch = |delta_z| / max(|delta_theta|, eps)` between upper `E_perp` safety and lower `measure_phasic_contrast` anti-collapse barriers), classifying `CLOSED_LOOP` / `OPEN_HELIX` / `UNRAVELED`, damping pitch under uncertainty, gating interventions via `ppl_coherence_guard` + `decoding_assist` fallback, and tracking secular state `z` externally without inflating activation L2 norms. *(Note: Study P Gate 1 Track P3 subsequently falsified greedy `SO(8)` rotation alone as a standalone repetition loop-breaker, isolating `decoding_assist` as the active loop-escape driver.)*
@@ -259,8 +266,11 @@ python starbody_cli.py domain audit --domain space --cartridge ./peft_steer.star
 python starbody_cli.py assimilate --model HuggingFaceTB/SmolLM2-135M --cartridge composed.starbody --mode lora_export --output-dir ./peft_steer --dtype bfloat16 --local-only
 python starbody_cli.py serve --model HuggingFaceTB/SmolLM2-135M --dtype bfloat16 --cartridge policy=composed.starbody --public-key ./keys/starbody_mldsa87.pub.pem --require-signature --policy cnsa-2.0 --api-key "$STARBODY_API_KEY" --host 0.0.0.0 --port 8080
 
-# 90-second local pitch & fail-closed security proof (also try with your own --adapter-dir)
+# 90-second local pitch, Open-Helix demo & metrology CLI
 python examples/pitch_demo_90s.py
+python examples/helical_control_demo.py
+python starbody_cli.py metrology ci-binomial --k 16 --n 16 --json
+python starbody_cli.py metrology hygiene --json
 
 # Or build & run via non-root Dockerfile (paired Studio image: 5.5.0)
 docker build -t starbody-core:5.5.0 .
@@ -296,7 +306,7 @@ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
 
 ```text
 starbody-core/
-├── starbody/            # Transversal kernel: crypto, cartridge, distill, attestation, replay, domains, serve
+├── starbody/            # Transversal kernel: crypto, cartridge, metrology, manifolds, interactome, domains, serve
 ├── docs/                # Technical pitch one-pager (`PITCH_ONE_PAGER.md`) & site assets
 ├── examples/            # 90-second demo (`pitch_demo_90s.py`) & external `starbody.profiles` template
 ├── tests/               # Offline pytest suite (PQC, kernel contract, ledger, kernels, proxy, swarm)
@@ -342,7 +352,7 @@ starbody-core/
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.7.0},
+  version = {5.8.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

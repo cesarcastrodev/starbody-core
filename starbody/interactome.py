@@ -53,6 +53,7 @@ _OBSERVABILITY_CONFIDENCE_DEFAULTS: Dict[str, float] = {
     "grey_box": 0.62,
     "black_box": 0.28,
 }
+OBSERVABILITY_CONFIDENCE_WEIGHTS: Dict[str, float] = dict(_OBSERVABILITY_CONFIDENCE_DEFAULTS)
 
 
 def _sym_median_1d(vec: torch.Tensor) -> torch.Tensor:
@@ -600,6 +601,8 @@ class CycleHolonomyReport:
     mean_stalk_angle: float = 0.0
     max_stalk_angle: float = 0.0
     echo_diagnostic: Optional[str] = None
+    magnetic_spectral_frustration: float = 0.0
+    cycle_basis_mode: str = "canonical_short"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -616,6 +619,8 @@ class CycleHolonomyReport:
             "mean_stalk_angle": float(self.mean_stalk_angle),
             "max_stalk_angle": float(self.max_stalk_angle),
             "echo_diagnostic": self.echo_diagnostic,
+            "magnetic_spectral_frustration": float(self.magnetic_spectral_frustration),
+            "cycle_basis_mode": str(self.cycle_basis_mode),
         }
 
 
@@ -683,6 +688,177 @@ def _extract_fundamental_cycles(
     return cycles
 
 
+def _canonicalize_cycle_ids(cyc: Sequence[str]) -> Tuple[str, ...]:
+    """Canonicalizes simple cycle representation up to cyclic shift and orientation reversal."""
+    c_list = [str(x) for x in cyc]
+    min_id = min(c_list)
+    min_idx = c_list.index(min_id)
+    rot = c_list[min_idx:] + c_list[:min_idx]
+    if len(rot) >= 3 and rot[-1] < rot[1]:
+        rot = [rot[0]] + list(reversed(rot[1:]))
+    return tuple(rot)
+
+
+def _extract_canonical_short_cycle_basis(
+    node_ids: Sequence[str],
+    undirected_adj: Mapping[int, Sequence[int]],
+    max_cycles: int = 128,
+) -> List[List[int]]:
+    """
+    Permutation-invariant minimum/short GF(2) cycle basis via Horton's shortest-cycle
+    candidates ordered canonically by `(length, sorted_node_id_tuple)` + XOR elimination.
+    """
+    from collections import deque
+
+    n = len(node_ids)
+    if n < 3 or int(max_cycles) <= 0:
+        return []
+
+    id_to_idx = {str(nid): i for i, nid in enumerate(node_ids)}
+    sorted_ids = sorted(id_to_idx.keys())
+    id_adj: Dict[str, List[str]] = {}
+    for nid in sorted_ids:
+        i = id_to_idx[nid]
+        nbrs = sorted({str(node_ids[nb]) for nb in undirected_adj.get(i, ()) if nb != i})
+        id_adj[nid] = nbrs
+
+    canon_edges: List[Tuple[str, str]] = sorted(
+        (u, v) for u in sorted_ids for v in id_adj[u] if u < v
+    )
+    m_edges = len(canon_edges)
+    if m_edges < 3:
+        return []
+
+    edge_bit: Dict[Tuple[str, str], int] = {ed: idx for idx, ed in enumerate(canon_edges)}
+
+    # Count connected components over sorted_ids to get exact cyclomatic rank M - N + C
+    comp_seen: set[str] = set()
+    n_comp = 0
+    for root in sorted_ids:
+        if root in comp_seen:
+            continue
+        n_comp += 1
+        comp_seen.add(root)
+        q_c: deque[str] = deque([root])
+        while q_c:
+            cur = q_c.popleft()
+            for nb in id_adj[cur]:
+                if nb not in comp_seen:
+                    comp_seen.add(nb)
+                    q_c.append(nb)
+
+    rank_target = min(int(max_cycles), max(0, m_edges - n + n_comp))
+    if rank_target <= 0:
+        return []
+
+    candidates: Dict[Tuple[str, ...], int] = {}
+    if n <= 64:
+        for root in sorted_ids:
+            path_from_x: Dict[str, Tuple[str, ...]] = {root: (root,)}
+            parent_x: Dict[str, str] = {}
+            q_bfs: deque[str] = deque([root])
+            while q_bfs:
+                cur = q_bfs.popleft()
+                for nb in id_adj[cur]:
+                    if nb not in path_from_x:
+                        parent_x[nb] = cur
+                        path_from_x[nb] = path_from_x[cur] + (nb,)
+                        q_bfs.append(nb)
+
+            for u, v in canon_edges:
+                if u not in path_from_x or v not in path_from_x:
+                    continue
+                if parent_x.get(v) == u or parent_x.get(u) == v:
+                    continue
+                pu = path_from_x[u]
+                pv = path_from_x[v]
+                if set(pu[1:]).intersection(pv[1:]):
+                    continue
+                raw_cyc = list(pu) + list(reversed(pv[1:]))
+                if len(raw_cyc) < 3:
+                    continue
+                canon_cyc = _canonicalize_cycle_ids(raw_cyc)
+                if canon_cyc in candidates:
+                    continue
+                mask = 0
+                c_len = len(canon_cyc)
+                for pos in range(c_len):
+                    a, b = canon_cyc[pos], canon_cyc[(pos + 1) % c_len]
+                    e_key = (a, b) if a < b else (b, a)
+                    mask |= 1 << edge_bit[e_key]
+                candidates[canon_cyc] = mask
+    else:
+        # Canonical sorted-node-ID BFS spanning forest fallback for large N
+        visited: set[str] = set()
+        parent_s: Dict[str, Optional[str]] = {}
+        depth_s: Dict[str, int] = {}
+        tree_edges: set[Tuple[str, str]] = set()
+        for root in sorted_ids:
+            if root in visited:
+                continue
+            visited.add(root)
+            parent_s[root] = None
+            depth_s[root] = 0
+            q_s: deque[str] = deque([root])
+            while q_s:
+                cur = q_s.popleft()
+                for nb in id_adj[cur]:
+                    if nb not in visited:
+                        visited.add(nb)
+                        parent_s[nb] = cur
+                        depth_s[nb] = depth_s[cur] + 1
+                        tree_edges.add((cur, nb) if cur < nb else (nb, cur))
+                        q_s.append(nb)
+        for u, v in canon_edges:
+            if (u, v) in tree_edges:
+                continue
+            pu_s: Optional[str] = u
+            pv_s: Optional[str] = v
+            path_u: List[str] = []
+            path_v: List[str] = []
+            while pu_s is not None and pv_s is not None and depth_s[pu_s] > depth_s[pv_s]:
+                path_u.append(pu_s)
+                pu_s = parent_s[pu_s]
+            while pu_s is not None and pv_s is not None and depth_s[pv_s] > depth_s[pu_s]:
+                path_v.append(pv_s)
+                pv_s = parent_s[pv_s]
+            while pu_s is not None and pv_s is not None and pu_s != pv_s:
+                path_u.append(pu_s)
+                path_v.append(pv_s)
+                pu_s = parent_s[pu_s]
+                pv_s = parent_s[pv_s]
+            if pu_s is None or pu_s != pv_s:
+                continue
+            raw_cyc = path_u + [pu_s] + list(reversed(path_v))
+            if len(raw_cyc) < 3:
+                continue
+            canon_cyc = _canonicalize_cycle_ids(raw_cyc)
+            mask = 0
+            c_len = len(canon_cyc)
+            for pos in range(c_len):
+                a, b = canon_cyc[pos], canon_cyc[(pos + 1) % c_len]
+                e_key = (a, b) if a < b else (b, a)
+                mask |= 1 << edge_bit[e_key]
+            candidates[canon_cyc] = mask
+
+    ordered_candidates = sorted(candidates.keys(), key=lambda c: (len(c), c))
+    gf2_basis: Dict[int, int] = {}
+    selected: List[List[int]] = []
+    for canon_cyc in ordered_candidates:
+        m_val = candidates[canon_cyc]
+        while m_val:
+            msb = m_val.bit_length() - 1
+            pivot = gf2_basis.get(msb)
+            if pivot is None:
+                gf2_basis[msb] = m_val
+                selected.append([id_to_idx[nid] for nid in canon_cyc])
+                break
+            m_val ^= pivot
+        if len(selected) >= rank_target:
+            break
+    return selected
+
+
 def _minimal_so_rotation_between(au: torch.Tensor, av: torch.Tensor, ident_r: torch.Tensor) -> torch.Tensor:
     """Closed-form minimal SO(r) plane rotation aligning unit vector `au` to `av`."""
     c = max(-1.0, min(1.0, float(torch.dot(au, av).item())))
@@ -716,6 +892,7 @@ def compute_sheaf_cycle_holonomy(
     output_consensus_entropy: Optional[float] = None,
     min_output_entropy: Optional[float] = None,
     echo_localized_z_threshold: Optional[float] = None,
+    cycle_basis_mode: str = "canonical_short",
 ) -> CycleHolonomyReport:
     """
     Computes discrete fundamental-cycle holonomy over the Measure II interactome using
@@ -776,7 +953,18 @@ def compute_sheaf_cycle_holonomy(
             seen_undir[v].add(u)
             adj_undir[v].append(u)
 
-    cycles_idx = _extract_fundamental_cycles(n, adj_undir, max_cycles=max_cycles)
+    evals_low = sheaf.get("eigenvalues_low") or []
+    lam_max = max(float(sheaf.get("lambda_max", 1.0)), 1e-12)
+    lam_0 = max(0.0, float(evals_low[0])) if evals_low else 0.0
+    mag_spec_frust = min(1.0, math.sqrt(lam_0 / lam_max))
+
+    basis_mode = str(cycle_basis_mode)
+    if basis_mode == "canonical_short":
+        cycles_idx = _extract_canonical_short_cycle_basis(node_ids, adj_undir, max_cycles=max_cycles)
+    elif basis_mode == "legacy_bfs":
+        cycles_idx = _extract_fundamental_cycles(n, adj_undir, max_cycles=max_cycles)
+    else:
+        raise ValueError(f"cycle_basis_mode must be 'canonical_short' or 'legacy_bfs', got {cycle_basis_mode!r}.")
     if not cycles_idx:
         return CycleHolonomyReport(
             cycle_count=0,
@@ -789,6 +977,8 @@ def compute_sheaf_cycle_holonomy(
             per_node_cycle_holonomy=per_node_scores,
             cycles=[],
             conformal_p_value=1.0 if calibration_holonomies else None,
+            magnetic_spectral_frustration=round(mag_spec_frust, 6),
+            cycle_basis_mode=basis_mode,
         )
 
     cycle_rows: List[Dict[str, Any]] = []
@@ -914,6 +1104,8 @@ def compute_sheaf_cycle_holonomy(
         mean_stalk_angle=round(mean_stalk, 6),
         max_stalk_angle=round(max_stalk, 6),
         echo_diagnostic=echo_diag,
+        magnetic_spectral_frustration=round(mag_spec_frust, 6),
+        cycle_basis_mode=basis_mode,
     )
 
 
@@ -1356,6 +1548,179 @@ def bh_fdr_select(p_values: Sequence[float], alpha: float = 0.05) -> List[int]:
     if k_max < 0:
         return []
     return sorted(orig_i for orig_i, _ in indexed[: k_max + 1])
+
+
+class SheafHolonomyCalibrator:
+    """
+    Out-of-sample split-conformal multi-signal sheaf holonomy calibrator (v5.8.0).
+
+    Jointly calibrates right-tail drift/Byzantine frustration non-conformity and left-tail
+    echo-chamber diversity collapse non-conformity across healthy baseline observations, while
+    weighting attribution confidence by observability tier (``white_box``, ``grey_box``, ``black_box``).
+    """
+
+    def __init__(self, *, fdr_alpha: float = 0.05) -> None:
+        if not (0.0 < float(fdr_alpha) < 1.0):
+            raise ValueError(f"fdr_alpha must be in (0, 1), got {fdr_alpha}.")
+        self.fdr_alpha = float(fdr_alpha)
+        self.fitted: bool = False
+        self._drift_cal_scores: List[float] = []
+        self._echo_cal_scores: List[float] = []
+        self._drift_median: float = 0.0
+        self._echo_median: float = 0.0
+        self._mad_z_cutoff: float = 3.0
+
+    @staticmethod
+    def _extract_signals(obs: Any) -> Dict[str, Any]:
+        if isinstance(obs, CycleHolonomyReport):
+            d: Dict[str, Any] = obs.to_dict()
+        elif isinstance(obs, Mapping):
+            d = dict(obs)
+        else:
+            raise TypeError(f"Expected CycleHolonomyReport or Mapping, got {type(obs).__name__}.")
+
+        max_ang = float(d.get("max_holonomy_angle", 0.0))
+        mean_ang = float(d.get("mean_holonomy_angle", max_ang))
+        max_flux = float(d.get("max_magnetic_flux", 0.0))
+        mag_spec = float(d.get("magnetic_spectral_frustration", 0.0))
+        norm_frust = float(d.get("normalized_frustration", min(1.0, mean_ang / math.pi)))
+        mad_vals = d.get("node_mad_z")
+        if "max_node_mad_z" in d and d["max_node_mad_z"] is not None:
+            max_z = float(d["max_node_mad_z"])
+        elif isinstance(mad_vals, Sequence) and mad_vals:
+            max_z = max(float(v) for v in mad_vals)
+        else:
+            max_z = 0.0
+        max_jpact = float(d.get("max_jpact_z", 0.0) or 0.0)
+        out_ent = d.get("output_consensus_entropy")
+        ent_v = float(out_ent) if out_ent is not None else None
+        obs_tier = str(d.get("observability", "white_box")).lower()
+        if obs_tier not in OBSERVABILITY_CONFIDENCE_WEIGHTS:
+            obs_tier = "black_box"
+        cycle_count = int(d.get("cycle_count", 1))
+        return {
+            "max_holonomy_angle": max_ang,
+            "mean_holonomy_angle": mean_ang,
+            "max_magnetic_flux": max_flux,
+            "magnetic_spectral_frustration": mag_spec,
+            "normalized_frustration": norm_frust,
+            "max_node_mad_z": max_z,
+            "max_jpact_z": max_jpact,
+            "output_consensus_entropy": ent_v,
+            "observability": obs_tier,
+            "cycle_count": cycle_count,
+        }
+
+    @classmethod
+    def _compute_scores(cls, sig: Mapping[str, Any]) -> Tuple[float, float]:
+        obs_w = OBSERVABILITY_CONFIDENCE_WEIGHTS.get(str(sig["observability"]), 0.28)
+        drift_score = (
+            (float(sig["max_holonomy_angle"]) / math.pi)
+            + 0.75 * float(sig["magnetic_spectral_frustration"])
+            + 0.50 * float(sig["normalized_frustration"])
+            + 0.25 * obs_w * min(3.0, max(0.0, float(sig["max_node_mad_z"]) / 4.0))
+            + 0.20 * obs_w * min(3.0, max(0.0, float(sig["max_jpact_z"]) / 4.0))
+        )
+        div = (
+            float(sig["max_holonomy_angle"])
+            + float(sig["max_magnetic_flux"])
+            + float(sig["magnetic_spectral_frustration"])
+        )
+        if sig["output_consensus_entropy"] is not None:
+            div += 0.35 * float(sig["output_consensus_entropy"])
+        echo_score = -div
+        return float(drift_score), float(echo_score)
+
+    @staticmethod
+    def _median_list(vals: Sequence[float]) -> float:
+        s = sorted(float(v) for v in vals)
+        m = len(s) // 2
+        if len(s) % 2 == 1:
+            return s[m]
+        return 0.5 * (s[m - 1] + s[m])
+
+    def fit(self, benign_observations: Sequence[Any]) -> Dict[str, Any]:
+        """Fits split-conformal calibration bounds from held-out benign healthy observations."""
+        if not benign_observations:
+            raise ValueError("benign_observations must be non-empty.")
+        drift_scores: List[float] = []
+        echo_scores: List[float] = []
+        z_vals: List[float] = []
+        for obs in benign_observations:
+            sig = self._extract_signals(obs)
+            ds, es = self._compute_scores(sig)
+            drift_scores.append(ds)
+            echo_scores.append(es)
+            z_vals.append(float(sig["max_node_mad_z"]))
+
+        self._drift_cal_scores = drift_scores
+        self._echo_cal_scores = echo_scores
+        self._drift_median = self._median_list(drift_scores)
+        self._echo_median = self._median_list(echo_scores)
+        self._mad_z_cutoff = max(3.0, max(z_vals) + 0.5)
+        self.fitted = True
+        return {
+            "n_calibration": len(drift_scores),
+            "drift_median": round(self._drift_median, 6),
+            "drift_max": round(max(drift_scores), 6),
+            "echo_median": round(self._echo_median, 6),
+            "echo_max": round(max(echo_scores), 6),
+            "mad_z_cutoff": round(self._mad_z_cutoff, 6),
+        }
+
+    def score(self, observation: Any, *, fdr_alpha: Optional[float] = None) -> Dict[str, Any]:
+        """Scores a test observation against the calibrated healthy envelope via split-conformal p-values."""
+        if not self.fitted:
+            raise RuntimeError("SheafHolonomyCalibrator must be fit() before calling score().")
+        alpha = float(fdr_alpha) if fdr_alpha is not None else self.fdr_alpha
+        sig = self._extract_signals(observation)
+        obs_tier = str(sig["observability"])
+        obs_conf = float(OBSERVABILITY_CONFIDENCE_WEIGHTS.get(obs_tier, 0.28))
+        obs_warn = (
+            f"Reduced observability tier '{obs_tier}' attenuates internal sheaf attribution confidence "
+            f"(weight={obs_conf:.2f})."
+            if obs_tier != "white_box"
+            else None
+        )
+
+        if int(sig["cycle_count"]) == 0:
+            return {
+                "regime": HOLONOMY_REGIME_ACYCLIC,
+                "p_drift": 1.0,
+                "p_echo": 1.0,
+                "drift_score": 0.0,
+                "echo_score": 0.0,
+                "observability_tier": obs_tier,
+                "observability_confidence": obs_conf,
+                "observability_warning": obs_warn,
+                "fdr_alpha": alpha,
+                "calibrated": True,
+            }
+
+        ds, es = self._compute_scores(sig)
+        p_drift = float(calibrate_conformal_pvalues(self._drift_cal_scores, [ds])[0])
+        p_echo = float(calibrate_conformal_pvalues(self._echo_cal_scores, [es])[0])
+
+        localized_byz = float(sig["max_node_mad_z"]) >= self._mad_z_cutoff
+        if (p_drift <= alpha and ds > self._drift_median) or localized_byz:
+            regime = HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+        elif p_echo <= alpha and es > self._echo_median:
+            regime = HOLONOMY_REGIME_ECHO_CHAMBER
+        else:
+            regime = HOLONOMY_REGIME_HEALTHY_HELIX
+
+        return {
+            "regime": regime,
+            "p_drift": round(p_drift, 6),
+            "p_echo": round(p_echo, 6),
+            "drift_score": round(ds, 6),
+            "echo_score": round(es, 6),
+            "observability_tier": obs_tier,
+            "observability_confidence": obs_conf,
+            "observability_warning": obs_warn,
+            "fdr_alpha": alpha,
+            "calibrated": True,
+        }
 
 
 class ActiveChannelAuditor:
@@ -2157,6 +2522,7 @@ __all__ = [
     "HOLONOMY_REGIME_ADVERSARIAL_DRIFT",
     "HOLONOMY_REGIME_ECHO_CHAMBER",
     "HOLONOMY_REGIME_HEALTHY_HELIX",
+    "OBSERVABILITY_CONFIDENCE_WEIGHTS",
     "OBSERVABILITY_TIERS",
     "ActiveChannelAuditor",
     "CycleHolonomyReport",
@@ -2166,6 +2532,7 @@ __all__ = [
     "InteractomeNodeState",
     "Measure2InteractomeEngine",
     "MemoryHyperedge",
+    "SheafHolonomyCalibrator",
     "SheafRestrictionMapBundle",
     "bh_fdr_select",
     "calibrate_conformal_pvalues",

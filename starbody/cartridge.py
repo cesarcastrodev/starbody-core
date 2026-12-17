@@ -171,13 +171,22 @@ class GuardRuntimeState:
 
     max_e_perp_budget: float
     initial_dose_s: float
-    active_dose_s: float
+    active_dose_s: Union[float, List[float]]
     attenuation_count: int = 0
     last_e_perp: float = 0.0
     last_raw_e_perp: float = 0.0
     effective_threshold: float = 0.0
     normalization: str = "baseline_energy"
     min_dose_floor_ratio: float = 0.05
+    max_row_e_perp: float = 0.0
+    mean_row_e_perp: float = 0.0
+    causal_e_perp: float = 0.0
+    causal_delta_rel: float = 0.0
+    causal_norm_drift: float = 0.0
+    causal_rollback_count: int = 0
+    exited: bool = False
+    uncalibrated_baseline_used: bool = False
+    per_row_attenuations: Dict[int, int] = field(default_factory=dict)
     events: List[Dict[str, Any]] = field(default_factory=list)
 
 
@@ -1119,19 +1128,59 @@ def build_normalized_guard_fn(
     baselines_64: Dict[int, torch.Tensor],
     chosen_dose: float,
     emit_warnings: bool = True,
+    *,
+    allow_full_exit: Optional[bool] = None,
+    require_calibrated_baseline: Optional[bool] = None,
+    batch_aggregation: Optional[str] = None,
+    hard_exit_multiplier: Optional[float] = None,
+    max_causal_e_perp: Optional[float] = None,
+    max_causal_norm_drift: Optional[float] = None,
 ) -> Tuple[Callable[[int, torch.Tensor, torch.Tensor, AttachedController], None], GuardRuntimeState]:
     """
     Constructs an energy-normalized orthogonal-drift guard callback and telemetry state.
-    Normalizes last-token orthogonal residuals against calibrated baseline hidden-state
-    energy and canary dispersion so legitimate prompts across decoding steps are never
-    falsely attenuated while true off-manifold drift triggers bounded 50% decay.
+
+    Supports both scalar doses (`batch_aggregation="max"` default so single bad rows are not
+    diluted) and multi-tenant per-row dose lists/tensors (attenuating only offending rows),
+    explicit exit to `0.0` (`allow_full_exit=True` or `hard_exit_multiplier`), uncalibrated
+    baseline rejection (`require_calibrated_baseline=True`), and a causal `post_step` rollback
+    hook checking `x_post - x_pre` orthogonality and L2 norm conservation.
     """
     guard_policy = verified.manifest.get("guard_policy") or {}
     max_budget = float(guard_policy.get("max_e_perp_budget", 0.02))
     attenuation_factor = float(guard_policy.get("attenuation_factor", 0.5))
     normalization = str(guard_policy.get("normalization", "baseline_energy"))
     spread_mult = float(guard_policy.get("spread_safety_multiplier", 2.5))
-    min_floor_ratio = float(guard_policy.get("min_dose_floor_ratio", 0.05))
+
+    eff_allow_full_exit = bool(
+        allow_full_exit if allow_full_exit is not None else guard_policy.get("allow_full_exit", False)
+    )
+    min_floor_ratio = 0.0 if eff_allow_full_exit else float(guard_policy.get("min_dose_floor_ratio", 0.05))
+    eff_require_cal = bool(
+        require_calibrated_baseline
+        if require_calibrated_baseline is not None
+        else guard_policy.get("require_calibrated_baseline", False)
+    )
+    eff_agg = str(
+        batch_aggregation if batch_aggregation is not None else guard_policy.get("batch_aggregation", "max")
+    ).lower().strip()
+    if eff_agg not in ("max", "mean"):
+        raise ValueError(f"Unsupported batch_aggregation '{eff_agg}'; use 'max' or 'mean'.")
+
+    eff_hard_mult_raw = (
+        hard_exit_multiplier if hard_exit_multiplier is not None else guard_policy.get("hard_exit_multiplier")
+    )
+    eff_hard_mult = float(eff_hard_mult_raw) if eff_hard_mult_raw is not None else None
+
+    eff_max_causal_ep_raw = (
+        max_causal_e_perp if max_causal_e_perp is not None else guard_policy.get("max_causal_e_perp")
+    )
+    eff_max_causal_ep = float(eff_max_causal_ep_raw) if eff_max_causal_ep_raw is not None else None
+
+    eff_max_causal_nd_raw = (
+        max_causal_norm_drift if max_causal_norm_drift is not None else guard_policy.get("max_causal_norm_drift")
+    )
+    eff_max_causal_nd = float(eff_max_causal_nd_raw) if eff_max_causal_nd_raw is not None else None
+
     base_energy_map = {int(k): float(v) for k, v in (guard_policy.get("baseline_energy_by_layer") or {}).items()}
     base_spread_map = {int(k): float(v) for k, v in (guard_policy.get("baseline_rel_spread_by_layer") or {}).items()}
 
@@ -1142,18 +1191,26 @@ def build_normalized_guard_fn(
         normalization=normalization,
         min_dose_floor_ratio=min_floor_ratio,
     )
+    initial_row_doses: Dict[int, float] = {}
 
     def _guard_fn(l_idx: int, x: torch.Tensor, u_mat: torch.Tensor, ctrl: AttachedController) -> None:
-        if not isinstance(ctrl.active_dose_s, (int, float)):
-            return
         f64_dev = float64_device(x.device)
         x_last = x.detach()[:, -1, :] if x.ndim == 3 else x.detach()
+        if x_last.ndim == 1:
+            x_last = x_last.unsqueeze(0)
         x_64 = x_last.to(device=f64_dev, dtype=torch.float64)
         ref_64 = baselines_64.get(l_idx)
         if ref_64 is None:
+            if eff_require_cal:
+                raise StarbodyPolicyError(
+                    f"Missing calibrated baseline for layer {l_idx} (`require_calibrated_baseline=True`; TOFU seeding blocked)."
+                )
             baselines_64[l_idx] = x_64.mean(dim=0)
+            guard_state.uncalibrated_baseline_used = True
             guard_state.last_e_perp = 0.0
             guard_state.last_raw_e_perp = 0.0
+            guard_state.max_row_e_perp = 0.0
+            guard_state.mean_row_e_perp = 0.0
             return
         if ref_64.device != f64_dev or ref_64.dtype != torch.float64:
             ref_64 = ref_64.to(device=f64_dev, dtype=torch.float64)
@@ -1163,30 +1220,120 @@ def build_normalized_guard_fn(
         u_64 = u_mat.detach().to(device=f64_dev, dtype=torch.float64)
         proj_par = (delta_64 @ u_64) @ u_64.T
         delta_perp = delta_64 - proj_par
-        raw_e_perp = float(torch.mean(torch.sum(delta_perp ** 2, dim=-1)).clamp(min=0.0).item())
-        x_energy = float(torch.mean(torch.sum(x_64 ** 2, dim=-1)).clamp(min=1e-12).item())
 
+        raw_rows = torch.sum(delta_perp ** 2, dim=-1).clamp(min=0.0)  # [B]
+        x_energy_rows = torch.sum(x_64 ** 2, dim=-1).clamp(min=1e-12)  # [B]
         base_energy = base_energy_map.get(l_idx, max(float(torch.sum(ref_64 ** 2).item()), 1.0))
         base_spread = base_spread_map.get(l_idx, 0.0)
-        denom = max(base_energy, x_energy, 1.0)
-        rel_e_perp = raw_e_perp / denom
+        denom_rows = torch.clamp(x_energy_rows, min=max(base_energy, 1.0))
+        rel_rows = raw_rows / denom_rows
+        spike_rows = raw_rows / max(base_energy, 1.0)
+
         rel_threshold = max_budget + spread_mult * base_spread
-        energy_spike_ratio = raw_e_perp / max(base_energy, 1.0)
         spike_threshold = max(10.0, 16.0 * base_spread)
+        max_row_ep = float(rel_rows.max().item())
+        mean_row_ep = float(rel_rows.mean().item())
+        max_raw_ep = float(raw_rows.max().item())
+        mean_raw_ep = float(raw_rows.mean().item())
+
+        guard_state.max_row_e_perp = max_row_ep
+        guard_state.mean_row_e_perp = mean_row_ep
+        guard_state.effective_threshold = rel_threshold
+
+        # Multi-tenant per-row dose branch (list/tuple or 1D+ tensor)
+        is_scalar = isinstance(ctrl.active_dose_s, (int, float)) or (
+            isinstance(ctrl.active_dose_s, torch.Tensor) and ctrl.active_dose_s.ndim == 0
+        )
+        if not is_scalar:
+            guard_state.last_e_perp = max_row_ep
+            guard_state.last_raw_e_perp = max_raw_ep
+            if isinstance(ctrl.active_dose_s, torch.Tensor):
+                cur_list = [float(v) for v in ctrl.active_dose_s.reshape(-1).tolist()]
+                is_tensor_dose = True
+            else:
+                cur_list = [float(v) for v in ctrl.active_dose_s]
+                is_tensor_dose = False
+
+            n_rows = min(len(cur_list), int(rel_rows.shape[0]))
+            any_changed = False
+            for r_i in range(n_rows):
+                if r_i not in initial_row_doses:
+                    initial_row_doses[r_i] = abs(cur_list[r_i])
+                prev_r = cur_list[r_i]
+                if abs(prev_r) <= 1e-12:
+                    continue
+                ep_r = float(rel_rows[r_i].item())
+                raw_r = float(raw_rows[r_i].item())
+                spk_r = float(spike_rows[r_i].item())
+                exceeded_r = (ep_r > rel_threshold) or (base_spread > 0.0 and spk_r > spike_threshold)
+                if not exceeded_r:
+                    continue
+                if eff_hard_mult is not None and ep_r > eff_hard_mult * rel_threshold:
+                    new_r = 0.0
+                    guard_state.exited = True
+                else:
+                    floor_r = initial_row_doses[r_i] * min_floor_ratio
+                    cand_r = abs(prev_r) * attenuation_factor
+                    if cand_r <= floor_r and min_floor_ratio == 0.0:
+                        new_r = 0.0
+                        guard_state.exited = True
+                    else:
+                        new_r = math.copysign(max(cand_r, floor_r), prev_r)
+                if abs(new_r) >= abs(prev_r) - 1e-12 and new_r != 0.0:
+                    continue
+                cur_list[r_i] = new_r
+                any_changed = True
+                guard_state.attenuation_count += 1
+                guard_state.per_row_attenuations[r_i] = guard_state.per_row_attenuations.get(r_i, 0) + 1
+                ev_r = {
+                    "layer_idx": l_idx,
+                    "row_idx": r_i,
+                    "e_perp": ep_r,
+                    "raw_e_perp": raw_r,
+                    "rel_e_perp": ep_r,
+                    "budget": max_budget,
+                    "effective_threshold": rel_threshold,
+                    "prev_dose_s": prev_r,
+                    "attenuated_dose_s": new_r,
+                    "exited": abs(new_r) <= 1e-12,
+                }
+                guard_state.events.append(ev_r)
+                ctrl.events.append(ev_r)
+
+            if any_changed:
+                if is_tensor_dose:
+                    ref_t = ctrl.active_dose_s
+                    assert isinstance(ref_t, torch.Tensor)
+                    ctrl.active_dose_s = torch.tensor(cur_list, device=ref_t.device, dtype=ref_t.dtype)
+                else:
+                    ctrl.active_dose_s = cur_list
+                guard_state.active_dose_s = list(cur_list)
+            return
+
+        # Scalar dose path
+        rel_e_perp = max_row_ep if eff_agg == "max" else mean_row_ep
+        raw_e_perp = max_raw_ep if eff_agg == "max" else mean_raw_ep
+        energy_spike_ratio = float(spike_rows.max().item()) if eff_agg == "max" else float(spike_rows.mean().item())
 
         guard_state.last_e_perp = rel_e_perp
         guard_state.last_raw_e_perp = raw_e_perp
-        guard_state.effective_threshold = rel_threshold
 
         exceeded = (rel_e_perp > rel_threshold) or (base_spread > 0.0 and energy_spike_ratio > spike_threshold)
         if exceeded:
-            prev = float(ctrl.active_dose_s)
+            prev = float(ctrl.active_dose_s.item()) if isinstance(ctrl.active_dose_s, torch.Tensor) else float(ctrl.active_dose_s)
             if abs(prev) <= 1e-12:
                 return
-            floor_abs = abs(guard_state.initial_dose_s) * min_floor_ratio
-            candidate = prev * attenuation_factor
-            new_dose = math.copysign(max(abs(candidate), floor_abs), prev)
-            if abs(new_dose) >= abs(prev) - 1e-12:
+            if eff_hard_mult is not None and rel_e_perp > eff_hard_mult * rel_threshold:
+                new_dose = 0.0
+                guard_state.exited = True
+            else:
+                floor_abs = abs(guard_state.initial_dose_s) * min_floor_ratio
+                candidate = prev * attenuation_factor
+                new_dose = math.copysign(max(abs(candidate), floor_abs), prev) if (abs(candidate) > 1e-12 or floor_abs > 0.0) else 0.0
+                if abs(new_dose) <= 1e-12:
+                    new_dose = 0.0
+                    guard_state.exited = True
+            if abs(new_dose) >= abs(prev) - 1e-12 and new_dose != 0.0:
                 return
             ctrl.active_dose_s = new_dose
             guard_state.active_dose_s = new_dose
@@ -1200,6 +1347,7 @@ def build_normalized_guard_fn(
                 "effective_threshold": rel_threshold,
                 "prev_dose_s": prev,
                 "attenuated_dose_s": new_dose,
+                "exited": abs(new_dose) <= 1e-12,
             }
             guard_state.events.append(ev)
             ctrl.events.append(ev)
@@ -1212,6 +1360,93 @@ def build_normalized_guard_fn(
                 logger.warning(msg)
                 warnings.warn(msg, RuntimeWarning, stacklevel=2)
 
+    def _post_step(
+        l_idx: int,
+        x_pre: torch.Tensor,
+        x_post: torch.Tensor,
+        u_mat: torch.Tensor,
+        ctrl: AttachedController,
+    ) -> torch.Tensor:
+        if eff_max_causal_ep is None and eff_max_causal_nd is None:
+            return x_post
+        f64_dev = float64_device(x_pre.device)
+        pre_last = x_pre.detach()[:, -1, :] if x_pre.ndim == 3 else x_pre.detach()
+        post_last = x_post.detach()[:, -1, :] if x_post.ndim == 3 else x_post.detach()
+        if pre_last.ndim == 1:
+            pre_last = pre_last.unsqueeze(0)
+            post_last = post_last.unsqueeze(0)
+        pre_64 = pre_last.to(device=f64_dev, dtype=torch.float64)
+        post_64 = post_last.to(device=f64_dev, dtype=torch.float64)
+        diff_64 = post_64 - pre_64
+
+        u_64 = u_mat.detach().to(device=f64_dev, dtype=torch.float64)
+        diff_perp = diff_64 - (diff_64 @ u_64) @ u_64.T
+        n_pre = torch.linalg.norm(pre_64, dim=-1).clamp(min=1e-12)
+        n_post = torch.linalg.norm(post_64, dim=-1)
+        delta_rel_rows = torch.linalg.norm(diff_64, dim=-1) / n_pre
+        ep_causal_rows = torch.sum(diff_perp ** 2, dim=-1).clamp(min=0.0) / torch.clamp(n_pre ** 2, min=1.0)
+        nd_causal_rows = torch.abs(n_post - n_pre) / n_pre
+
+        max_ep = float(ep_causal_rows.max().item())
+        max_dr = float(delta_rel_rows.max().item())
+        max_nd = float(nd_causal_rows.max().item())
+        guard_state.causal_e_perp = max(guard_state.causal_e_perp, max_ep)
+        guard_state.causal_delta_rel = max(guard_state.causal_delta_rel, max_dr)
+        guard_state.causal_norm_drift = max(guard_state.causal_norm_drift, max_nd)
+
+        ep_bad = (
+            ep_causal_rows > eff_max_causal_ep
+            if eff_max_causal_ep is not None
+            else torch.zeros_like(ep_causal_rows, dtype=torch.bool)
+        )
+        nd_bad = (
+            nd_causal_rows > eff_max_causal_nd
+            if eff_max_causal_nd is not None
+            else torch.zeros_like(nd_causal_rows, dtype=torch.bool)
+        )
+        bad_rows = ep_bad | nd_bad
+        if not bool(torch.any(bad_rows).item()):
+            return x_post
+
+        guard_state.causal_rollback_count += 1
+        guard_state.exited = True
+        guard_state.events.append(
+            {
+                "layer_idx": l_idx,
+                "event": "causal_rollback",
+                "causal_e_perp": max_ep,
+                "causal_delta_rel": max_dr,
+                "causal_norm_drift": max_nd,
+            }
+        )
+        is_scalar = isinstance(ctrl.active_dose_s, (int, float)) or (
+            isinstance(ctrl.active_dose_s, torch.Tensor) and ctrl.active_dose_s.ndim == 0
+        )
+        if is_scalar or x_post.ndim < 2 or bool(torch.all(bad_rows).item()):
+            ctrl.active_dose_s = 0.0
+            guard_state.active_dose_s = 0.0
+            return x_pre
+
+        bad_mask = bad_rows.to(device=x_post.device)
+        while bad_mask.ndim < x_post.ndim:
+            bad_mask = bad_mask.unsqueeze(-1)
+        if isinstance(ctrl.active_dose_s, torch.Tensor):
+            d_list = [float(v) for v in ctrl.active_dose_s.reshape(-1).tolist()]
+            for i in range(min(len(d_list), int(bad_rows.shape[0]))):
+                if bool(bad_rows[i].item()):
+                    d_list[i] = 0.0
+            ctrl.active_dose_s = torch.tensor(d_list, device=ctrl.active_dose_s.device, dtype=ctrl.active_dose_s.dtype)
+            guard_state.active_dose_s = list(d_list)
+        elif isinstance(ctrl.active_dose_s, list):
+            d_list = [float(v) for v in ctrl.active_dose_s]
+            for i in range(min(len(d_list), int(bad_rows.shape[0]))):
+                if bool(bad_rows[i].item()):
+                    d_list[i] = 0.0
+            ctrl.active_dose_s = d_list
+            guard_state.active_dose_s = list(d_list)
+        return torch.where(bad_mask, x_pre, x_post)
+
+    setattr(_guard_fn, "post_step", _post_step)
     return _guard_fn, guard_state
 
 

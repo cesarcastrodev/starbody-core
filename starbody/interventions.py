@@ -205,7 +205,11 @@ class GeodesicSOKKnob(InterventionKnob):
                     else:
                         steered = _rotate_slice(x, u_mat, l_idx, cur_s)
 
-                    return _apply_token_mask(x, steered, token_mask)
+                    out_x = _apply_token_mask(x, steered, token_mask)
+                    post_step = getattr(self.guard_fn, "post_step", None) if self.guard_fn is not None else None
+                    if callable(post_step):
+                        out_x = post_step(l_idx, x, out_x, u_mat, ctrl)
+                    return out_x
 
                 return adapter.normalize_hook_output(out, _transform)
 
@@ -527,7 +531,11 @@ class HolonomicCycleKnob(InterventionKnob):
                         steered[:, -1:, :] = last_steered
                     else:
                         steered = _rotate_slice(x, l_idx, ta, tb)
-                    return _apply_token_mask(x, steered, token_mask)
+                    out_x = _apply_token_mask(x, steered, token_mask)
+                    post_step = getattr(self.guard_fn, "post_step", None) if self.guard_fn is not None else None
+                    if callable(post_step):
+                        out_x = post_step(l_idx, x, out_x, self.u_parallel_by_layer[l_idx], ctrl)
+                    return out_x
 
                 return adapter.normalize_hook_output(out, _transform)
 

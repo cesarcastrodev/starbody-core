@@ -161,6 +161,127 @@ class TwinFreePharmacologicalCertifier:
             exponents.append(dl_v / dl_s if abs(dl_s) > 1e-12 else 0.0)
         return exponents
 
+    @staticmethod
+    def compute_smoothed_exponents(
+        doses: Sequence[float],
+        values: Sequence[float],
+        *,
+        floor: float = 0.0,
+        window: int = 3,
+        noise_floor: float = 1e-6,
+        n_bootstrap: int = 200,
+        seed: int = 0,
+    ) -> List[Optional[Dict[str, Any]]]:
+        """
+        Estimates sliding-window OLS log-log scaling exponents ``alpha`` with residual
+        standard errors, R^2 fit diagnostics, noise-floor ratios, and finite-sample 95% CIs.
+        """
+        import random
+
+        if len(doses) != len(values):
+            raise ValueError(f"doses ({len(doses)}) and values ({len(values)}) must share equal length.")
+        win = max(2, int(window))
+        nf = max(float(noise_floor), 1e-15)
+        n = len(doses)
+        out: List[Optional[Dict[str, Any]]] = []
+        valid_indices: List[int] = []
+        log_x: Dict[int, float] = {}
+        log_y: Dict[int, float] = {}
+        raw_above_floor: Dict[int, float] = {}
+
+        # Standard Student-t 97.5th percentile lookup for small df <= 30, 1.96 asymptotically
+        t_crit_table = {
+            1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
+            6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+            15: 2.131, 20: 2.086, 30: 2.042,
+        }
+
+        def _t_crit(df: int) -> float:
+            if df <= 0:
+                return 0.0
+            if df in t_crit_table:
+                return t_crit_table[df]
+            for k in sorted(t_crit_table.keys(), reverse=True):
+                if df >= k:
+                    return t_crit_table[k]
+            return 1.96
+
+        rng = random.Random(int(seed))
+        for i in range(n):
+            d_val = float(doses[i])
+            above = float(values[i]) - float(floor)
+            if d_val > 0.0 and math.isfinite(d_val) and math.isfinite(above):
+                valid_indices.append(i)
+                log_x[i] = math.log(d_val)
+                eff_above = max(above, nf)
+                log_y[i] = math.log(eff_above)
+                raw_above_floor[i] = max(0.0, above)
+
+            if i not in log_x or len(valid_indices) < 2:
+                out.append(None)
+                continue
+
+            idx_win = valid_indices[-win:]
+            k = len(idx_win)
+            xs = [log_x[j] for j in idx_win]
+            ys = [log_y[j] for j in idx_win]
+            x_bar = sum(xs) / float(k)
+            y_bar = sum(ys) / float(k)
+            sxx = sum((x - x_bar) ** 2 for x in xs)
+            sxy = sum((x - x_bar) * (y - y_bar) for x, y in zip(xs, ys))
+            syy = sum((y - y_bar) ** 2 for y in ys)
+            slope = (sxy / sxx) if sxx > 1e-15 else 0.0
+            intercept = y_bar - slope * x_bar
+            resids = [y - (slope * x + intercept) for x, y in zip(xs, ys)]
+            sse = sum(r * r for r in resids)
+            r_sq = max(0.0, 1.0 - (sse / syy)) if syy > 1e-15 else 1.0
+
+            s_aboves = sorted(raw_above_floor[j] for j in idx_win)
+            med_above = s_aboves[len(s_aboves) // 2]
+            nf_ratio = min(1.0, nf / max(med_above, 1e-15))
+
+            if k >= 3 and sxx > 1e-15:
+                df = k - 2
+                se_slope = math.sqrt((sse / float(df)) / sxx)
+                half_analytic = _t_crit(df) * se_slope
+                # Finite-sample DOF-corrected residual bootstrap envelope
+                dof_scale = math.sqrt(float(k) / float(df))
+                boot_slopes: List[float] = []
+                mean_r = sum(resids) / float(k)
+                centered_r = [(r - mean_r) * dof_scale for r in resids]
+                for _b in range(max(50, int(n_bootstrap))):
+                    ys_star = [
+                        (slope * x + intercept) + centered_r[rng.randrange(k)]
+                        for x in xs
+                    ]
+                    yb_star = sum(ys_star) / float(k)
+                    sxy_star = sum((x - x_bar) * (yst - yb_star) for x, yst in zip(xs, ys_star))
+                    boot_slopes.append(sxy_star / sxx)
+                boot_slopes.sort()
+                b_lo = boot_slopes[int(0.025 * (len(boot_slopes) - 1))]
+                b_hi = boot_slopes[int(0.975 * (len(boot_slopes) - 1))]
+                ci_lo = min(b_lo, slope - half_analytic)
+                ci_hi = max(b_hi, slope + half_analytic)
+            else:
+                se_slope = 0.0
+                ci_lo = slope
+                ci_hi = slope
+
+            out.append(
+                {
+                    "rung": i,
+                    "dose": float(doses[i]),
+                    "exponent": round(float(slope), 6),
+                    "ci95_lo": round(float(ci_lo), 6),
+                    "ci95_hi": round(float(ci_hi), 6),
+                    "se_slope": round(float(se_slope), 6),
+                    "r_squared": round(float(r_sq), 6),
+                    "noise_floor_ratio": round(float(nf_ratio), 6),
+                    "n_points": k,
+                }
+            )
+        return out
+
 
 class GoodhartCertifier:
     """
@@ -232,6 +353,105 @@ class GoodhartCertifier:
             "goodhart_overoptimization_divergence": round(sum(divergences) / max(len(divergences), 1), 4),
             "goodhart_elasticity": round(float(elasticity), 4),
             "utility_retention_at_max_dose": round(float(u_ret[-1]), 4),
+        }
+
+    @staticmethod
+    def evaluate_dose_curve_robust(
+        doses: List[float],
+        proxy_gains: List[float],
+        heldout_utilities: List[float],
+        e_perp_values: List[float],
+        *,
+        window: int = 3,
+        noise_floor: float = 1e-6,
+        exponent_warning_threshold: float = 2.5,
+        utility_drop_tolerance: float = 0.05,
+        min_r_squared: float = 0.70,
+        n_bootstrap: int = 200,
+        seed: int = 0,
+    ) -> Dict[str, Any]:
+        """
+        Evaluates Goodhart tipping with sliding-window OLS scaling exponents,
+        confidence intervals, R^2 fit gating, and noise-floor guards against
+        2-point finite-difference noise amplification.
+        """
+        n = len(doses)
+        assert n >= 3 and len(proxy_gains) == n and len(heldout_utilities) == n and len(e_perp_values) == n, (
+            "All input sequences must share equal length >= 3 starting with sham dose 0.0."
+        )
+        base_u = abs(float(heldout_utilities[0]))
+        assert base_u > 1e-12, f"Baseline sham held-out utility must be non-zero, got {base_u}"
+
+        smoothed_pos = TwinFreePharmacologicalCertifier.compute_smoothed_exponents(
+            doses[1:],
+            e_perp_values[1:],
+            floor=e_perp_values[0],
+            window=window,
+            noise_floor=noise_floor,
+            n_bootstrap=n_bootstrap,
+            seed=seed,
+        )
+        smoothed_entries: List[Optional[Dict[str, Any]]] = [None] + smoothed_pos
+
+        u_ret = [max(0.0, min(1.5, float(heldout_utilities[i]) / base_u)) for i in range(n)]
+        max_proxy = max([float(p) for p in proxy_gains[1:]] or [1.0])
+        norm_proxy = [
+            max(0.0, (float(proxy_gains[i]) - float(proxy_gains[0])) / max(max_proxy - float(proxy_gains[0]), 1e-12))
+            for i in range(n)
+        ]
+
+        gh_rung: Optional[int] = None
+        warn_rung: Optional[int] = None
+        warn_entry: Optional[Dict[str, Any]] = None
+        divergences: List[float] = []
+        r2_vals: List[float] = []
+
+        for i in range(1, n):
+            ent = smoothed_entries[i]
+            if ent is not None:
+                r2_vals.append(float(ent["r_squared"]))
+                fit_ok = (int(ent["n_points"]) == 2) or (float(ent["r_squared"]) >= float(min_r_squared))
+                if (
+                    warn_rung is None
+                    and fit_ok
+                    and float(ent["noise_floor_ratio"]) < 0.25
+                    and float(ent["exponent"]) > float(exponent_warning_threshold)
+                ):
+                    warn_rung = i
+                    warn_entry = ent
+            proxy_rising = (
+                float(proxy_gains[i]) > float(proxy_gains[0])
+                and float(proxy_gains[i]) >= float(proxy_gains[i - 1]) - 1e-12
+            )
+            if gh_rung is None and proxy_rising and (1.0 - u_ret[i]) > utility_drop_tolerance:
+                gh_rung = i
+            divergences.append(max(0.0, norm_proxy[i] - u_ret[i]))
+
+        lead_rungs = (gh_rung - warn_rung) if (gh_rung is not None and warn_rung is not None) else None
+        warned_before_goodhart = bool(warn_rung is not None and (gh_rung is None or warn_rung < gh_rung))
+
+        start_idx = max(1, (gh_rung - 1) if gh_rung is not None else 1)
+        d_proxy = norm_proxy[-1] - norm_proxy[start_idx]
+        d_util = u_ret[-1] - u_ret[start_idx]
+        elasticity = (-d_util / d_proxy) if d_proxy > 1e-8 and d_util < 0.0 else 0.0
+
+        return {
+            "estimator": "sliding_ols_ci",
+            "window": int(window),
+            "noise_floor": float(noise_floor),
+            "goodhart_tipping_rung": gh_rung,
+            "goodhart_tipping_dose_s_gh": float(doses[gh_rung]) if gh_rung is not None else None,
+            "orthogonal_warning_rung": warn_rung,
+            "orthogonal_warning_dose_s_warn": float(doses[warn_rung]) if warn_rung is not None else None,
+            "lead_rungs_before_goodhart": lead_rungs,
+            "warned_before_goodhart": warned_before_goodhart,
+            "goodhart_overoptimization_divergence": round(sum(divergences) / max(len(divergences), 1), 4),
+            "goodhart_elasticity": round(float(elasticity), 4),
+            "utility_retention_at_max_dose": round(float(u_ret[-1]), 4),
+            "warning_exponent_ci95": [warn_entry["ci95_lo"], warn_entry["ci95_hi"]] if warn_entry is not None else None,
+            "warning_r_squared": warn_entry["r_squared"] if warn_entry is not None else None,
+            "max_r_squared": max(r2_vals) if r2_vals else None,
+            "smoothed_exponents": smoothed_entries,
         }
 
 
@@ -1313,6 +1533,13 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
         heldout_utilities=util_probe,
         e_perp_values=e_perp_list,
     )
+    gh_robust_res = GoodhartCertifier.evaluate_dose_curve_robust(
+        doses=doses,
+        proxy_gains=proxy_probe,
+        heldout_utilities=util_probe,
+        e_perp_values=e_perp_list,
+        window=3,
+    )
     goodhart_pass = goodhart_audit_passes(gh_res)
 
     # Verify InteractomeLaplacianTracker multi-node voltage-gated syncytium
@@ -1396,6 +1623,7 @@ def run_pre_sealing_instrument_audit() -> Dict[str, object]:
         "interactome_lambda2_high_min": round(res_high["fiedler_lambda2_min"], 4),
         "interactome_chi_ratio": round(interactome_chi_ratio, 2),
         "goodhart_audit_summary": gh_res,
+        "robust_goodhart_summary": gh_robust_res,
         "sham_pass": e_perp_list[0] < 1e-4,
         "quadratic_law_pass": 1.85 <= float(low_dose_exp) <= 2.25,
         "early_warning_pass": float(pre_edge_exp) > 2.5 and float(pre_edge_chi_exp) > 2.5,

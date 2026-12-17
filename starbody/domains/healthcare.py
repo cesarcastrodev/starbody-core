@@ -31,6 +31,7 @@ from starbody.domains.profiles import (
     audit_domain_cartridge,
 )
 from starbody.ledger import StarbodyLedger
+from starbody.metrology import verify_measurement_receipt
 
 
 _PROTECTED_ROOT_LEDGER_DIR = Path(__file__).resolve().parents[2]
@@ -76,6 +77,7 @@ class PCCPDecision:
     ledger_entry_hash: Optional[str] = None
     metrics_receipt_verified: bool = False
     compliance_report: Optional[DomainComplianceReport] = None
+    measurement_receipt_verified: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -101,6 +103,8 @@ class HealthcarePCCPGate:
         expected_archive_sha384: Optional[str] = None,
         require_receipt_bound_metrics: bool = False,
         strict_pqc: bool = False,
+        measurement_receipt: Optional[Mapping[str, Any]] = None,
+        require_measurement_receipt: bool = False,
     ) -> PCCPDecision:
         report = audit_domain_cartridge(
             "healthcare",
@@ -198,6 +202,37 @@ class HealthcarePCCPGate:
                     "in the cartridge receipt or `domain_metadata`."
                 )
 
+        meas_receipt_verified: Optional[bool] = None
+        if measurement_receipt is not None:
+            try:
+                has_sigs = bool(measurement_receipt.get("signatures"))
+                m_ver = verify_measurement_receipt(
+                    measurement_receipt,
+                    public_key=public_key,
+                    trust_store=trust_store,
+                    trust_store_root_key=trust_store_root_key,
+                    require_signature=bool(has_sigs or require_measurement_receipt),
+                    strict_pqc=bool(strict_pqc),
+                )
+                if actual_metrics_sha384 and not hmac.compare_digest(
+                    str(m_ver["validation_metrics_sha384"]), actual_metrics_sha384
+                ):
+                    reasons.append(
+                        "Provided `measurement_receipt` validation_metrics_sha384 does not match `validation_metrics`."
+                    )
+                    meas_receipt_verified = False
+                elif not m_ver.get("hygiene_passed", True):
+                    reasons.append("Provided `measurement_receipt` reported failed runtime `hygiene_audit`.")
+                    meas_receipt_verified = False
+                else:
+                    meas_receipt_verified = True
+            except (StarbodyIntegrityError, StarbodyPolicyError, StarbodySignatureError, ValueError, TypeError) as exc:
+                reasons.append(f"Invalid `measurement_receipt`: {exc}")
+                meas_receipt_verified = False
+        elif require_measurement_receipt:
+            reasons.append("`require_measurement_receipt=True` requires a verified `starbody.measurement.v1` receipt.")
+            meas_receipt_verified = False
+
         authorized = len(reasons) == 0
         entry_idx: Optional[int] = None
         entry_hash: Optional[str] = None
@@ -237,4 +272,5 @@ class HealthcarePCCPGate:
             ledger_entry_hash=entry_hash,
             metrics_receipt_verified=metrics_receipt_verified,
             compliance_report=report,
+            measurement_receipt_verified=meas_receipt_verified,
         )

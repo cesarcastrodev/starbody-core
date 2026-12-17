@@ -1408,6 +1408,93 @@ def cmd_helix(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_metrology(args: argparse.Namespace) -> int:
+    from starbody.crypto import (
+        StarbodyIntegrityError,
+        StarbodyKeyRevokedError,
+        StarbodyPolicyError,
+        StarbodySignatureError,
+        strict_json_loads,
+    )
+    from starbody.metrology import (
+        audit_runtime_hygiene,
+        clopper_pearson_ci,
+        minimum_detectable_effect,
+        verify_measurement_receipt,
+    )
+
+    action = args.metrology_action
+    if action == "ci-binomial":
+        try:
+            alpha = 1.0 - float(args.confidence)
+            ci = clopper_pearson_ci(int(args.k), int(args.n), alpha=alpha)
+            mde = minimum_detectable_effect(
+                int(args.n),
+                baseline_std=float(args.baseline_std),
+                alpha=alpha,
+                power=float(args.power),
+            )
+        except ValueError as exc:
+            print(f"INVALID | {exc}", file=sys.stderr)
+            return 1
+        out = {**ci, "mde": mde}
+        if getattr(args, "json_out", False):
+            print(json.dumps(out, indent=2))
+        else:
+            print(
+                f"BINOMIAL CI | {ci['successes']}/{ci['trials']} proportion={ci['proportion']:.4f} "
+                f"ci{int(round(ci['confidence_level'] * 100))}=[{ci['ci_lo']:.4f}, {ci['ci_hi']:.4f}] "
+                f"mde80={mde['mde']:.4f}"
+            )
+        return 0
+
+    if action == "verify-receipt":
+        try:
+            receipt_obj = strict_json_loads(Path(args.receipt).read_bytes())
+            if not isinstance(receipt_obj, dict):
+                raise ValueError("Receipt file must decode to a JSON object.")
+            res = verify_measurement_receipt(
+                receipt_obj,
+                public_key=args.public_key,
+                trust_store=args.trust_store,
+                trust_store_root_key=args.trust_store_root_key,
+                strict_pqc=bool(args.strict_pqc),
+                require_signature=not bool(args.allow_unsigned),
+            )
+        except (
+            StarbodyIntegrityError,
+            StarbodyKeyRevokedError,
+            StarbodyPolicyError,
+            StarbodySignatureError,
+            ValueError,
+            FileNotFoundError,
+        ) as exc:
+            print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        if getattr(args, "json_out", False):
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"VERIFIED | format={res['format']} subject={res['subject_id']} "
+                f"sig_valid={res['signature_valid']} hygiene_passed={res['hygiene_passed']} "
+                f"sha384={res['receipt_sha384'][:16]}"
+            )
+        return 0
+
+    if action == "hygiene":
+        res = audit_runtime_hygiene(check_tf32_disabled=bool(args.check_tf32_disabled))
+        if getattr(args, "json_out", False):
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"HYGIENE | passed={res['passed']} cuda={res['cuda_available']} "
+                f"violations={len(res['violations'])} warnings={len(res['warnings'])}"
+            )
+        return 0 if bool(res["passed"]) else 1
+
+    return 1
+
+
 def _parse_metadata_json_arg(raw_arg: Optional[str]) -> Optional[Dict[str, Any]]:
     if raw_arg is None:
         return None
@@ -1723,6 +1810,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_uw.add_argument("--allow-unsigned", action="store_true", help="Allow unverified unsigned cartridges (disabled by default)")
     p_uw.add_argument("--json", dest="json_out", action="store_true")
 
+    p_met = sub.add_parser("metrology", help="Binomial CIs, signed measurement receipt verification, and runtime hygiene audits")
+    met_sub = p_met.add_subparsers(dest="metrology_action", required=True)
+
+    p_mci = met_sub.add_parser("ci-binomial", help="Compute exact Clopper-Pearson confidence interval and MDE")
+    p_mci.add_argument("--k", type=int, required=True, help="Success count")
+    p_mci.add_argument("--n", type=int, required=True, help="Trial count")
+    p_mci.add_argument("--confidence", type=float, default=0.95)
+    p_mci.add_argument("--baseline-std", dest="baseline_std", type=float, default=0.50)
+    p_mci.add_argument("--power", type=float, default=0.80)
+    p_mci.add_argument("--json", dest="json_out", action="store_true")
+
+    p_mvr = met_sub.add_parser("verify-receipt", help="Verify a fail-closed starbody.measurement.v1 receipt")
+    p_mvr.add_argument("--receipt", type=str, required=True)
+    p_mvr.add_argument("--public-key", type=str, default=None)
+    p_mvr.add_argument("--trust-store", type=str, default=None)
+    p_mvr.add_argument("--trust-store-root-key", type=str, default=None)
+    p_mvr.add_argument("--strict-pqc", action="store_true")
+    p_mvr.add_argument("--allow-unsigned", action="store_true")
+    p_mvr.add_argument("--json", dest="json_out", action="store_true")
+
+    p_mhyg = met_sub.add_parser("hygiene", help="Inspect runtime numerical/instrumentation hygiene environment")
+    p_mhyg.add_argument("--check-tf32-disabled", action="store_true")
+    p_mhyg.add_argument("--json", dest="json_out", action="store_true")
+
     return parser
 
 
@@ -1767,6 +1878,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_wrap_lora(args)
     if args.command == "unwrap-lora":
         return cmd_unwrap_lora(args)
+    if args.command == "metrology":
+        return cmd_metrology(args)
     return 1
 
 

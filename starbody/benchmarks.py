@@ -23,6 +23,12 @@ import torch
 import torch.nn.functional as F
 
 from smp_core import TwinFreePharmacologicalCertifier, enforce_precision_and_seed, float64_device, to_float64_safe
+from starbody.metrology import (
+    audit_runtime_hygiene,
+    build_measurement_receipt,
+    clopper_pearson_ci,
+    paired_bootstrap_ci,
+)
 
 
 DEFAULT_CORE_BENCHMARKS: List[Dict[str, str]] = [
@@ -245,6 +251,25 @@ def evaluate_core_benchmarks(
         b_overall = base_hits / n_total
         s_overall = steered_hits / n_total
         ret_pct = round(100.0 * (s_overall / b_overall), 2) if b_overall > 0.0 else 100.0
+        mean_m_base = sum(base_margins) / n_total
+        mean_m_steer = sum(steered_margins) / n_total
+        acc_ci = clopper_pearson_ci(steered_hits, n_total)
+        margin_ci = paired_bootstrap_ci(steered_margins, base_margins)
+        hygiene = audit_runtime_hygiene(conn.model, tokenizer=conn.adapter.tokenizer, allow_active_hooks=True)
+        meas_receipt = build_measurement_receipt(
+            subject_id=f"{conn.model_name}:starbody_core_v1",
+            model_id=conn.model_name,
+            metrics={
+                "baseline_score": b_overall,
+                "steered_score": s_overall,
+                "retention_pct": ret_pct,
+                "mean_margin_baseline": mean_m_base,
+                "mean_margin_steered": mean_m_steer,
+            },
+            sample_counts={"items_evaluated": len(bench_items)},
+            intervals={"accuracy_ci95": acc_ci, "paired_margin_ci95": margin_ci},
+            hygiene_audit=hygiene,
+        )
 
         return {
             "framework": "starbody_core_v1",
@@ -256,9 +281,15 @@ def evaluate_core_benchmarks(
             "steered_score": round(s_overall, 4),
             "delta": round(s_overall - b_overall, 4),
             "retention_pct": ret_pct,
-            "mean_margin_baseline": round(sum(base_margins) / n_total, 4),
-            "mean_margin_steered": round(sum(steered_margins) / n_total, 4),
+            "mean_margin_baseline": round(mean_m_base, 4),
+            "mean_margin_steered": round(mean_m_steer, 4),
             "items_evaluated": len(bench_items),
+            "accuracy_ci": acc_ci,
+            "paired_margin_ci": margin_ci,
+            "hygiene_audit": hygiene,
+            "underpowered_warning": len(bench_items) < 30,
+            "measurement_receipt_sha384": meas_receipt["receipt_sha384"],
+            "measurement_receipt": meas_receipt,
             "vram_peak_mb": _peak_vram_mb(conn.adapter.device),
             "duration_sec": round(time.perf_counter() - t0, 3),
         }
@@ -288,6 +319,21 @@ def evaluate_core_benchmarks(
     ret_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - min(1.0, math.sqrt(max(float(e_perp), 0.0)) / base_norm)))), 2)
     n_c = max(1, len(canaries))
     steered_score = round(sum(cos_vals) / n_c, 4)
+    acc_ci_t = clopper_pearson_ci(agree, n_c)
+    hygiene_t = audit_runtime_hygiene(conn.model, tokenizer=None, allow_active_hooks=True)
+    meas_receipt_t = build_measurement_receipt(
+        subject_id=f"{conn.model_name}:starbody_core_v1_tensor_probe",
+        model_id=conn.model_name,
+        metrics={
+            "baseline_score": 1.0,
+            "steered_score": steered_score,
+            "retention_pct": ret_pct,
+            "e_perp": float(e_perp),
+        },
+        sample_counts={"items_evaluated": len(canaries)},
+        intervals={"agreement_ci95": acc_ci_t},
+        hygiene_audit=hygiene_t,
+    )
 
     return {
         "framework": "starbody_core_v1",
@@ -303,6 +349,11 @@ def evaluate_core_benchmarks(
         "delta": round(steered_score - 1.0, 4),
         "retention_pct": ret_pct,
         "items_evaluated": len(canaries),
+        "accuracy_ci": acc_ci_t,
+        "hygiene_audit": hygiene_t,
+        "underpowered_warning": len(canaries) < 30,
+        "measurement_receipt_sha384": meas_receipt_t["receipt_sha384"],
+        "measurement_receipt": meas_receipt_t,
         "vram_peak_mb": _peak_vram_mb(conn.adapter.device),
         "duration_sec": round(time.perf_counter() - t0, 3),
     }

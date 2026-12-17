@@ -132,7 +132,7 @@ class _ToyAdapter(BaseModelAdapter):
 
 
 def test_holonomic_commutator_geometry_abelian_bch_and_budget(tmp_path: Path) -> None:
-    assert starbody.__version__ == "5.7.0"
+    assert tuple(int(p) for p in starbody.__version__.split(".")[:2]) >= (5, 7)
     assert hasattr(starbody_sdk, "synthesize_holonomic_commutator")
     assert hasattr(smp_core, "HelicalPitchGovernor")
 

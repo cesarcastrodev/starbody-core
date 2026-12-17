@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.7.0"
+__version__ = "5.8.0"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -265,6 +265,24 @@ from starbody.live_broker import (
     SQLiteRAGHyperedgeStore,
     ToolCallRouter,
     stream_frames_to_websocket,
+)
+from starbody.interactome import (
+    OBSERVABILITY_CONFIDENCE_WEIGHTS,
+    SheafHolonomyCalibrator,
+)
+from starbody.manifold_guards import OnlineCoherenceMonitor
+from starbody.metrology import (
+    MEASUREMENT_RECEIPT_FORMAT,
+    MEASUREMENT_SIGN_CONTEXT,
+    audit_runtime_hygiene,
+    build_measurement_receipt,
+    calibrate_gain_for_target_delta,
+    clopper_pearson_ci,
+    measure_relative_perturbation,
+    minimum_detectable_effect,
+    paired_bootstrap_ci,
+    verify_measurement_receipt,
+    verify_so_k_invariants,
 )
 from starbody.domains import (
     DISPATCH_SIGN_CONTEXT,
@@ -547,4 +565,18 @@ __all__ = [
     "compute_sheaf_cycle_holonomy",
     "compute_tensors_sha384",
     "synthesize_holonomic_commutator",
+    "MEASUREMENT_RECEIPT_FORMAT",
+    "MEASUREMENT_SIGN_CONTEXT",
+    "OBSERVABILITY_CONFIDENCE_WEIGHTS",
+    "OnlineCoherenceMonitor",
+    "SheafHolonomyCalibrator",
+    "audit_runtime_hygiene",
+    "build_measurement_receipt",
+    "calibrate_gain_for_target_delta",
+    "clopper_pearson_ci",
+    "measure_relative_perturbation",
+    "minimum_detectable_effect",
+    "paired_bootstrap_ci",
+    "verify_measurement_receipt",
+    "verify_so_k_invariants",
 ]

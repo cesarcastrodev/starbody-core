@@ -387,12 +387,82 @@ def measure_phasic_contrast(
 
     peak_disp = float(torch.linalg.norm(delta, dim=-1).max().item())
     ratio = float(phasic_norm / max(tonic_norm, 1e-12))
+
+    # Prompt-distance-invariant local coherence & recurrence metrics (v5.8.0)
+    t_len = int(hs.shape[1])
+    if t_len >= 2:
+        step_vel = hs[:, 1:, :] - hs[:, :-1, :]
+        w_vel = min(t_len - 1, 8)
+        vel_norm = torch.linalg.norm(step_vel[:, -w_vel:, :], dim=-1)
+        state_norm = torch.linalg.norm(hs[:, -w_vel:, :], dim=-1).clamp(min=1e-12)
+        local_velocity_ratio = float((vel_norm / state_norm).mean().item())
+    else:
+        local_velocity_ratio = 0.0
+
+    w_rec = min(t_len, 16)
+    if w_rec >= 2:
+        win = hs[:, -w_rec:, :]
+        win_c = win - win.mean(dim=1, keepdim=True)
+        win_c_rms = float(torch.sqrt((win_c * win_c).mean()).item())
+        win_c_norm = torch.linalg.norm(win_c, dim=-1)
+        if float(win_c_norm.max().item()) < 1e-7:
+            window_recurrence_cosine = 1.0
+        else:
+            # Remove pure monotonic linear progression so healthy steady CoT drift is not flagged
+            idx_t = torch.arange(w_rec, dtype=torch.float64, device=win.device) - 0.5 * float(w_rec - 1)
+            denom_t = float(torch.sum(idx_t * idx_t).item())
+            if denom_t > 1e-12 and w_rec >= 3:
+                slope = (win_c * idx_t.view(1, w_rec, 1)).sum(dim=1, keepdim=True) / denom_t
+                win_res = win_c - slope * idx_t.view(1, w_rec, 1)
+            else:
+                win_res = win_c
+            res_rms = float(torch.sqrt((win_res * win_res).mean()).item())
+            if res_rms < 1e-6 * max(win_c_rms, 1e-8) and local_velocity_ratio >= 1e-6:
+                window_recurrence_cosine = 0.0
+            else:
+                lags = list(range(2, min(w_rec // 2, 8) + 1)) if w_rec >= 4 else [1]
+                max_lag_rec = -1.0
+                for lag in lags:
+                    a = win_res[:, lag:, :]
+                    b = win_res[:, :-lag, :]
+                    den = (a * a).sum(dim=-1) + (b * b).sum(dim=-1)
+                    sim = (2.0 * (a * b).sum(dim=-1)) / den.clamp(min=1e-12)
+                    val = float(sim.mean().item())
+                    if val > max_lag_rec:
+                        max_lag_rec = val
+                window_recurrence_cosine = max(0.0, min(1.0, max_lag_rec))
+
+        # Roy-Vetterli effective spectral rank across trailing window
+        eff_ranks: List[float] = []
+        for b_idx in range(int(win_c.shape[0])):
+            mat_b = win_c[b_idx]
+            if float(torch.linalg.norm(mat_b).item()) < 1e-10:
+                eff_ranks.append(1.0)
+                continue
+            svals = torch.linalg.svdvals(mat_b)
+            pow_s = svals * svals
+            tot_pow = float(pow_s.sum().item())
+            if tot_pow <= 1e-24:
+                eff_ranks.append(1.0)
+            else:
+                p = pow_s / tot_pow
+                nz = p[p > 1e-12]
+                ent = -float(torch.sum(nz * torch.log(nz)).item())
+                eff_ranks.append(float(math.exp(ent)))
+        effective_spectral_rank = sum(eff_ranks) / float(len(eff_ranks))
+    else:
+        window_recurrence_cosine = 0.0
+        effective_spectral_rank = 1.0
+
     return {
         "tonic_norm": tonic_norm,
         "phasic_norm": phasic_norm,
         "max_step_jump": max_step_jump,
         "peak_displacement": peak_disp,
         "phasic_to_tonic_ratio": ratio,
+        "local_velocity_ratio": local_velocity_ratio,
+        "window_recurrence_cosine": window_recurrence_cosine,
+        "effective_spectral_rank": effective_spectral_rank,
     }
 
 
@@ -482,6 +552,303 @@ PITCH_REGIME_OPEN_HELIX = "OPEN_HELIX"
 PITCH_REGIME_UNRAVELED = "UNRAVELED"
 
 
+class OnlineCoherenceMonitor:
+    """
+    Outlier-robust online coherence and collapse monitor (v5.8.0).
+
+    Fixes two instrumentation failure modes identified in Study P:
+      1. Trimmed + Huber-damped NLL evaluation so single-token surprise spikes
+         (e.g. ``exp(NLL)=741.9`` on formatting tokens) cannot dominate perplexity.
+      2. Prompt-distance-invariant periodic suffix ``repeat_ratio``, rolling
+         ``distinct_4_window``, and local hidden-state velocity/recurrence checks.
+    """
+
+    def __init__(
+        self,
+        *,
+        window_size: int = 32,
+        huber_delta: float = 3.5,
+        trim_fraction: float = 0.10,
+        max_repeat_unit_len: int = 16,
+        min_repeat_cycles: int = 2,
+        max_ppl_ratio: float = 1.65,
+        max_repeat_ratio: float = 0.45,
+        min_distinct_4: float = 0.35,
+        min_local_velocity: float = 0.02,
+        max_recurrence_cosine: float = 0.85,
+        baseline_nll_mean: float = 0.0,
+    ) -> None:
+        if int(window_size) < 4:
+            raise ValueError(f"window_size must be >= 4, got {window_size}.")
+        if not math.isfinite(huber_delta) or float(huber_delta) <= 0.0:
+            raise ValueError(f"huber_delta must be finite and > 0, got {huber_delta}.")
+        if not (0.0 <= float(trim_fraction) < 0.45):
+            raise ValueError(f"trim_fraction must be in [0.0, 0.45), got {trim_fraction}.")
+        self.window_size = int(window_size)
+        self.huber_delta = float(huber_delta)
+        self.trim_fraction = float(trim_fraction)
+        self.max_repeat_unit_len = max(1, int(max_repeat_unit_len))
+        self.min_repeat_cycles = max(2, int(min_repeat_cycles))
+        self.max_ppl_ratio = float(max_ppl_ratio)
+        self.max_repeat_ratio = float(max_repeat_ratio)
+        self.min_distinct_4 = float(min_distinct_4)
+        self.min_local_velocity = float(min_local_velocity)
+        self.max_recurrence_cosine = float(max_recurrence_cosine)
+        self.baseline_nll_mean = float(baseline_nll_mean)
+        self.calibrated: bool = False
+        self.calibration_summary: Optional[Dict[str, float]] = None
+
+        self._token_ids: List[int] = []
+        self._nlls: List[float] = []
+        self._base_nlls: List[float] = []
+        self._hidden_states: List[torch.Tensor] = []
+
+    def reset(self) -> None:
+        self._token_ids.clear()
+        self._nlls.clear()
+        self._base_nlls.clear()
+        self._hidden_states.clear()
+
+    @staticmethod
+    def _median(vals: Sequence[float]) -> float:
+        if not vals:
+            return 0.0
+        s = sorted(float(v) for v in vals)
+        m = len(s) // 2
+        if len(s) % 2 == 1:
+            return s[m]
+        return 0.5 * (s[m - 1] + s[m])
+
+    def _robust_log_nll(self, nlls: Sequence[float]) -> float:
+        vals = [max(0.0, float(v)) for v in nlls if math.isfinite(float(v))]
+        if not vals:
+            return 0.0
+        med = self._median(vals)
+        damped: List[float] = []
+        for v in vals:
+            diff = v - med
+            if abs(diff) <= self.huber_delta:
+                damped.append(v)
+            else:
+                sgn = 1.0 if diff > 0.0 else -1.0
+                damped.append(med + sgn * (self.huber_delta + math.log1p(abs(diff) - self.huber_delta)))
+        s_damped = sorted(damped)
+        n = len(s_damped)
+        if n >= 5 and self.trim_fraction > 0.0:
+            k = max(1, int(math.floor(n * self.trim_fraction)))
+            if 2 * k < n:
+                s_damped = s_damped[k : n - k]
+        return sum(s_damped) / float(len(s_damped))
+
+    def compute_repeat_ratio(self, token_ids: Sequence[int]) -> float:
+        seq = [int(t) for t in token_ids[-self.window_size :]]
+        L = len(seq)
+        if L < 4:
+            return 0.0
+        best_ratio = 0.0
+        max_p = min(self.max_repeat_unit_len, L // 2)
+        for p in range(1, max_p + 1):
+            matches = 0
+            idx = L - 1
+            while idx - p >= 0 and seq[idx] == seq[idx - p]:
+                matches += 1
+                idx -= 1
+            covered = matches + p
+            if matches >= p and covered >= max(4, self.min_repeat_cycles * p):
+                ratio = float(covered) / float(L)
+                if ratio > best_ratio:
+                    best_ratio = ratio
+        return min(1.0, best_ratio)
+
+    def compute_distinct_4_window(self, token_ids: Sequence[int]) -> float:
+        seq = [int(t) for t in token_ids[-self.window_size :]]
+        if len(seq) < 4:
+            return 1.0
+        grams = {tuple(seq[i : i + 4]) for i in range(len(seq) - 3)}
+        return float(len(grams)) / float(len(seq) - 3)
+
+    def update(
+        self,
+        *,
+        token_id: Optional[int] = None,
+        nll: Optional[float] = None,
+        base_nll: Optional[float] = None,
+        hidden_state: Optional[torch.Tensor] = None,
+    ) -> Dict[str, Any]:
+        """Appends a single decoding step to the rolling window and returns coherence metrics."""
+        if token_id is not None:
+            self._token_ids.append(int(token_id))
+            if len(self._token_ids) > self.window_size:
+                self._token_ids = self._token_ids[-self.window_size :]
+        if nll is not None and math.isfinite(float(nll)):
+            self._nlls.append(float(nll))
+            if len(self._nlls) > self.window_size:
+                self._nlls = self._nlls[-self.window_size :]
+        if base_nll is not None and math.isfinite(float(base_nll)):
+            self._base_nlls.append(float(base_nll))
+            if len(self._base_nlls) > self.window_size:
+                self._base_nlls = self._base_nlls[-self.window_size :]
+        if hidden_state is not None:
+            hs = hidden_state.detach().to(dtype=torch.float64, device="cpu").reshape(-1)
+            self._hidden_states.append(hs)
+            if len(self._hidden_states) > self.window_size:
+                self._hidden_states = self._hidden_states[-self.window_size :]
+
+        h_seq: Optional[torch.Tensor] = None
+        if len(self._hidden_states) >= 2:
+            h_seq = torch.stack(self._hidden_states, dim=0).unsqueeze(0)
+        return self.evaluate(
+            token_ids=self._token_ids if self._token_ids else None,
+            nlls=self._nlls if self._nlls else None,
+            base_nlls=self._base_nlls if self._base_nlls else None,
+            h_steered_seq=h_seq,
+        )
+
+    def evaluate(
+        self,
+        *,
+        token_ids: Optional[Sequence[int]] = None,
+        nlls: Optional[Sequence[float]] = None,
+        base_nlls: Optional[Sequence[float]] = None,
+        h_steered_seq: Optional[torch.Tensor] = None,
+        h_base_seq: Optional[torch.Tensor] = None,
+    ) -> Dict[str, Any]:
+        """Evaluates robust coherence, perplexity spike, and collapse telemetry over a trace or buffer."""
+        tok_src = list(token_ids) if token_ids is not None else list(self._token_ids)
+        nll_src = list(nlls[-self.window_size :]) if nlls is not None else list(self._nlls)
+        base_src = list(base_nlls[-self.window_size :]) if base_nlls is not None else list(self._base_nlls)
+
+        robust_ppl = 1.0
+        robust_ppl_ratio = 1.0
+        median_ppl_ratio = 1.0
+        raw_ppl = 1.0
+        if nll_src:
+            rob_log = self._robust_log_nll(nll_src)
+            med_log = self._median(nll_src)
+            raw_log = sum(nll_src) / float(len(nll_src))
+            robust_ppl = float(math.exp(min(30.0, rob_log)))
+            raw_ppl = float(math.exp(min(30.0, raw_log)))
+            if base_src:
+                ref_rob = self._robust_log_nll(base_src)
+                ref_med = self._median(base_src)
+            else:
+                ref_rob = self.baseline_nll_mean
+                ref_med = self.baseline_nll_mean
+            robust_ppl_ratio = float(math.exp(max(-10.0, min(30.0, rob_log - ref_rob))))
+            median_ppl_ratio = float(math.exp(max(-10.0, min(30.0, med_log - ref_med))))
+
+        repeat_ratio = self.compute_repeat_ratio(tok_src) if tok_src else 0.0
+        distinct_4 = self.compute_distinct_4_window(tok_src) if tok_src else 1.0
+
+        local_vel: Optional[float] = None
+        rec_cos: Optional[float] = None
+        eff_rank: Optional[float] = None
+        if h_steered_seq is not None and h_steered_seq.shape[-2 if h_steered_seq.ndim >= 2 else 0] >= 2:
+            hb_arg = h_base_seq if (h_base_seq is not None and h_base_seq.shape == h_steered_seq.shape) else h_steered_seq
+            pc = measure_phasic_contrast(h_steered_seq, hb_arg)
+            local_vel = float(pc["local_velocity_ratio"])
+            rec_cos = float(pc["window_recurrence_cosine"])
+            eff_rank = float(pc["effective_spectral_rank"])
+
+        coherence_tripped = bool(nll_src and robust_ppl_ratio > self.max_ppl_ratio)
+        reasons: List[str] = []
+        if tok_src and repeat_ratio >= self.max_repeat_ratio:
+            reasons.append(f"token_periodic_repeat(repeat_ratio={repeat_ratio:.3f}>={self.max_repeat_ratio:.3f})")
+        if len(tok_src) >= 8 and distinct_4 < self.min_distinct_4:
+            reasons.append(f"low_distinct_4(distinct_4={distinct_4:.3f}<{self.min_distinct_4:.3f})")
+        if local_vel is not None and local_vel < self.min_local_velocity:
+            reasons.append(f"local_velocity_stalled(vel={local_vel:.4f}<{self.min_local_velocity:.4f})")
+        if rec_cos is not None and rec_cos >= self.max_recurrence_cosine and (eff_rank is None or eff_rank < 2.2):
+            reasons.append(f"window_recurrence_collapse(rec={rec_cos:.3f}>={self.max_recurrence_cosine:.3f})")
+
+        collapse_detected = bool(reasons)
+        return {
+            "robust_ppl": robust_ppl,
+            "robust_ppl_ratio": robust_ppl_ratio,
+            "median_ppl_ratio": median_ppl_ratio,
+            "raw_ppl": raw_ppl,
+            "repeat_ratio": repeat_ratio,
+            "distinct_4_window": distinct_4,
+            "local_velocity_ratio": local_vel,
+            "window_recurrence_cosine": rec_cos,
+            "effective_spectral_rank": eff_rank,
+            "coherence_gate_tripped": coherence_tripped,
+            "collapse_detected": collapse_detected,
+            "collapse_reasons": reasons,
+        }
+
+    def calibrate_from_benign_traces(
+        self,
+        traces: Sequence[Mapping[str, Any]],
+        *,
+        quantile: float = 0.99,
+        adapt_thresholds: bool = True,
+    ) -> Dict[str, float]:
+        """
+        Calibrates baseline NLL reference and conservative low-FPR thresholds from benign traces.
+        """
+        if not traces:
+            raise ValueError("traces must be a non-empty sequence of trace mappings.")
+        rob_logs: List[float] = []
+        vel_vals: List[float] = []
+        rec_vals: List[float] = []
+        rep_vals: List[float] = []
+        d4_vals: List[float] = []
+        for tr in traces:
+            nlls = tr.get("nlls")
+            if nlls:
+                rob_logs.append(self._robust_log_nll(nlls))
+            toks = tr.get("token_ids")
+            if toks:
+                rep_vals.append(self.compute_repeat_ratio(toks))
+                d4_vals.append(self.compute_distinct_4_window(toks))
+            hs = tr.get("h_steered_seq")
+            if isinstance(hs, torch.Tensor) and hs.ndim in (2, 3):
+                hb = tr.get("h_base_seq")
+                hb_use = hb if isinstance(hb, torch.Tensor) and hb.shape == hs.shape else hs
+                pc = measure_phasic_contrast(hs, hb_use)
+                vel_vals.append(float(pc["local_velocity_ratio"]))
+                rec_vals.append(float(pc["window_recurrence_cosine"]))
+
+        if rob_logs:
+            self.baseline_nll_mean = self._median(rob_logs)
+        if adapt_thresholds:
+            q_clamped = max(0.5, min(1.0, float(quantile)))
+            if vel_vals:
+                s_v = sorted(vel_vals)
+                idx = max(0, min(len(s_v) - 1, int(math.floor((1.0 - q_clamped) * len(s_v)))))
+                self.min_local_velocity = min(self.min_local_velocity, max(1e-4, 0.5 * s_v[idx]))
+            if rec_vals:
+                s_r = sorted(rec_vals)
+                idx = max(0, min(len(s_r) - 1, int(math.ceil(q_clamped * len(s_r))) - 1))
+                self.max_recurrence_cosine = max(self.max_recurrence_cosine, min(0.95, s_r[idx] + 0.08))
+            if rep_vals:
+                s_rep = sorted(rep_vals)
+                idx = max(0, min(len(s_rep) - 1, int(math.ceil(q_clamped * len(s_rep))) - 1))
+                self.max_repeat_ratio = max(self.max_repeat_ratio, min(0.85, s_rep[idx] + 0.15))
+            if d4_vals:
+                s_d4 = sorted(d4_vals)
+                idx = max(0, min(len(s_d4) - 1, int(math.floor((1.0 - q_clamped) * len(s_d4)))))
+                self.min_distinct_4 = min(self.min_distinct_4, max(0.10, 0.75 * s_d4[idx]))
+            if len(rob_logs) >= 2:
+                max_rob = max(rob_logs)
+                obs_ratio = math.exp(max(0.0, max_rob - self.baseline_nll_mean))
+                self.max_ppl_ratio = max(self.max_ppl_ratio, min(4.0, obs_ratio * 1.15))
+
+        self.calibrated = True
+        summary = {
+            "baseline_nll_mean": self.baseline_nll_mean,
+            "max_ppl_ratio": self.max_ppl_ratio,
+            "min_local_velocity": self.min_local_velocity,
+            "max_recurrence_cosine": self.max_recurrence_cosine,
+            "max_repeat_ratio": self.max_repeat_ratio,
+            "min_distinct_4": self.min_distinct_4,
+            "n_traces": float(len(traces)),
+        }
+        self.calibration_summary = summary
+        return summary
+
+
 @dataclass
 class HelicalPitchConfig:
     """Dual-barrier bounds & damping policy for dimensionless Open-Helix pitch regulation."""
@@ -501,6 +868,11 @@ class HelicalPitchConfig:
     decoding_temp_boost: float = 0.25
     decoding_repetition_penalty: float = 1.18
     decoding_kv_damping: float = 0.85
+    collapse_mode: str = "legacy"
+    min_local_velocity: float = 0.02
+    max_recurrence_cosine: float = 0.85
+    max_repeat_ratio: float = 0.45
+    min_distinct_4: float = 0.35
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -570,6 +942,11 @@ class HelicalPitchDecision:
     ppl_ratio_observed: Optional[float] = None
     coherence_gate_tripped: bool = False
     decoding_assist: Optional[Dict[str, Any]] = None
+    local_velocity_ratio: Optional[float] = None
+    window_recurrence_cosine: Optional[float] = None
+    repeat_ratio: Optional[float] = None
+    distinct_4_window: Optional[float] = None
+    robust_ppl_ratio: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -596,6 +973,11 @@ class HelicalPitchDecision:
             "ppl_ratio_observed": float(self.ppl_ratio_observed) if self.ppl_ratio_observed is not None else None,
             "coherence_gate_tripped": bool(self.coherence_gate_tripped),
             "decoding_assist": dict(self.decoding_assist) if self.decoding_assist is not None else None,
+            "local_velocity_ratio": float(self.local_velocity_ratio) if self.local_velocity_ratio is not None else None,
+            "window_recurrence_cosine": float(self.window_recurrence_cosine) if self.window_recurrence_cosine is not None else None,
+            "repeat_ratio": float(self.repeat_ratio) if self.repeat_ratio is not None else None,
+            "distinct_4_window": float(self.distinct_4_window) if self.distinct_4_window is not None else None,
+            "robust_ppl_ratio": float(self.robust_ppl_ratio) if self.robust_ppl_ratio is not None else None,
         }
 
 
@@ -614,9 +996,14 @@ class HelicalPitchGovernor:
         self,
         config: Optional[HelicalPitchConfig] = None,
         state: Optional[HelicalPitchState] = None,
+        coherence_monitor: Optional[OnlineCoherenceMonitor] = None,
     ) -> None:
         self.config = config or HelicalPitchConfig()
         self.state = state or HelicalPitchState()
+        if str(self.config.collapse_mode) not in ("legacy", "calibrated_local"):
+            raise ValueError(
+                f"collapse_mode must be 'legacy' or 'calibrated_local', got {self.config.collapse_mode!r}."
+            )
         if not math.isfinite(self.config.e_perp_cap) or self.config.e_perp_cap <= 0.0:
             raise ValueError(f"e_perp_cap must be finite and > 0, got {self.config.e_perp_cap}.")
         if (
@@ -634,6 +1021,13 @@ class HelicalPitchGovernor:
             m_ppl = float(self.config.max_ppl_ratio)
             if not math.isfinite(m_ppl) or m_ppl <= 1.0:
                 raise ValueError(f"max_ppl_ratio must be finite and > 1.0, got {self.config.max_ppl_ratio}.")
+        self.coherence_monitor = coherence_monitor or OnlineCoherenceMonitor(
+            max_ppl_ratio=float(self.config.max_ppl_ratio) if self.config.max_ppl_ratio is not None else 1.65,
+            max_repeat_ratio=float(self.config.max_repeat_ratio),
+            min_distinct_4=float(self.config.min_distinct_4),
+            min_local_velocity=float(self.config.min_local_velocity),
+            max_recurrence_cosine=float(self.config.max_recurrence_cosine),
+        )
 
     def record_ratchet_commit(self, lineage_seq: Optional[int] = None) -> int:
         """Advances the discrete signed cartridge lineage counter after a verified ratchet commit."""
@@ -664,6 +1058,8 @@ class HelicalPitchGovernor:
         generator_y: Optional[torch.Tensor] = None,
         transverse_coupling: float = 0.0,
         ppl_ratio_observed: Optional[float] = None,
+        token_ids: Optional[Sequence[int]] = None,
+        step_nll: Optional[Union[float, Sequence[float]]] = None,
     ) -> HelicalPitchDecision:
         dtheta = float(delta_theta)
         dz = float(delta_z)
@@ -689,9 +1085,26 @@ class HelicalPitchGovernor:
             if not math.isfinite(ppl_obs) or ppl_obs <= 0.0:
                 raise ValueError(f"ppl_ratio_observed must be finite and > 0.0, got {ppl_ratio_observed}.")
 
+        local_vel_obs: Optional[float] = None
+        rec_cos_obs: Optional[float] = None
+        eff_rank_obs: Optional[float] = None
+        repeat_obs: Optional[float] = None
+        distinct_4_obs: Optional[float] = None
+        robust_ppl_obs: Optional[float] = None
+        mon_nlls: Optional[Sequence[float]] = None
+        if step_nll is not None:
+            if isinstance(step_nll, (int, float)):
+                mon_res_step = self.coherence_monitor.update(nll=float(step_nll))
+                robust_ppl_obs = float(mon_res_step["robust_ppl_ratio"])
+            else:
+                mon_nlls = list(step_nll)
+
         if h_steered_seq is not None and h_base_seq is not None:
             pc_metrics = measure_phasic_contrast(h_steered_seq, h_base_seq)
             phasic_val = float(pc_metrics["phasic_to_tonic_ratio"])
+            local_vel_obs = float(pc_metrics["local_velocity_ratio"])
+            rec_cos_obs = float(pc_metrics["window_recurrence_cosine"])
+            eff_rank_obs = float(pc_metrics["effective_spectral_rank"])
         elif phasic_contrast is not None:
             phasic_val = float(phasic_contrast)
             if not math.isfinite(phasic_val):
@@ -699,13 +1112,42 @@ class HelicalPitchGovernor:
         else:
             phasic_val = float(self.config.min_phasic_contrast)
 
+        if token_ids is not None or mon_nlls is not None:
+            mon_eval = self.coherence_monitor.evaluate(
+                token_ids=token_ids,
+                nlls=mon_nlls,
+                h_steered_seq=h_steered_seq,
+                h_base_seq=h_base_seq,
+            )
+            if token_ids is not None:
+                repeat_obs = float(mon_eval["repeat_ratio"])
+                distinct_4_obs = float(mon_eval["distinct_4_window"])
+            if mon_nlls is not None:
+                robust_ppl_obs = float(mon_eval["robust_ppl_ratio"])
+
         pitch = abs(dz) / max(abs(dtheta), float(self.config.pitch_eps))
         h_upper = float(self.config.e_perp_cap) - e_perp
-        h_lower = min(
-            phasic_val - float(self.config.min_phasic_contrast),
-            abs(dz) - float(self.config.min_secular_progress),
-            pitch - float(self.config.min_pitch),
-        )
+        use_local = str(self.config.collapse_mode) == "calibrated_local"
+        if use_local:
+            lower_terms = [
+                abs(dz) - float(self.config.min_secular_progress),
+                pitch - float(self.config.min_pitch),
+            ]
+            if local_vel_obs is not None:
+                lower_terms.append(local_vel_obs - float(self.config.min_local_velocity))
+            if rec_cos_obs is not None and (eff_rank_obs is None or eff_rank_obs < 2.2):
+                lower_terms.append(float(self.config.max_recurrence_cosine) - rec_cos_obs)
+            if repeat_obs is not None:
+                lower_terms.append(float(self.config.max_repeat_ratio) - repeat_obs)
+            if distinct_4_obs is not None and token_ids is not None and len(token_ids) >= 8:
+                lower_terms.append(distinct_4_obs - float(self.config.min_distinct_4))
+            h_lower = min(lower_terms)
+        else:
+            h_lower = min(
+                phasic_val - float(self.config.min_phasic_contrast),
+                abs(dz) - float(self.config.min_secular_progress),
+                pitch - float(self.config.min_pitch),
+            )
 
         reasons: List[str] = []
         inject_nudge = False
@@ -739,15 +1181,29 @@ class HelicalPitchGovernor:
                     reasons.append(f"pitch_below_min(pitch={pitch:.5f}<{self.config.min_pitch:.5f})")
                 if abs(dz) < float(self.config.min_secular_progress):
                     reasons.append("secular_stagnation")
-                if phasic_val < float(self.config.min_phasic_contrast):
+                if not use_local and phasic_val < float(self.config.min_phasic_contrast):
                     reasons.append("low_phasic_contrast")
+                if use_local:
+                    if local_vel_obs is not None and local_vel_obs < float(self.config.min_local_velocity):
+                        reasons.append("local_velocity_stalled")
+                    if rec_cos_obs is not None and rec_cos_obs >= float(self.config.max_recurrence_cosine) and (
+                        eff_rank_obs is None or eff_rank_obs < 2.2
+                    ):
+                        reasons.append("window_recurrence_collapse")
+                    if repeat_obs is not None and repeat_obs >= float(self.config.max_repeat_ratio):
+                        reasons.append("token_periodic_repeat")
+                    if distinct_4_obs is not None and token_ids is not None and len(token_ids) >= 8 and (
+                        distinct_4_obs < float(self.config.min_distinct_4)
+                    ):
+                        reasons.append("low_distinct_4")
 
+                ppl_gate_val = robust_ppl_obs if (use_local and robust_ppl_obs is not None) else ppl_obs
                 nudge_floor = float(self.config.upper_margin_for_nudge) * float(self.config.e_perp_cap)
                 if self.state.consecutive_closed_loop >= int(self.config.closed_loop_patience) and h_upper >= nudge_floor:
                     ppl_tripped = (
                         self.config.max_ppl_ratio is not None
-                        and ppl_obs is not None
-                        and ppl_obs > float(self.config.max_ppl_ratio)
+                        and ppl_gate_val is not None
+                        and ppl_gate_val > float(self.config.max_ppl_ratio)
                     )
                     if ppl_tripped:
                         coherence_tripped = True
@@ -794,10 +1250,11 @@ class HelicalPitchGovernor:
                 regime = PITCH_REGIME_OPEN_HELIX
                 safe = True
                 self.state.consecutive_closed_loop = 0
+                ppl_gate_val_open = robust_ppl_obs if (use_local and robust_ppl_obs is not None) else ppl_obs
                 if (
                     self.config.max_ppl_ratio is not None
-                    and ppl_obs is not None
-                    and ppl_obs > float(self.config.max_ppl_ratio)
+                    and ppl_gate_val_open is not None
+                    and ppl_gate_val_open > float(self.config.max_ppl_ratio)
                 ):
                     coherence_tripped = True
                     damping_factor = max(0.1, 0.5 * damping_factor)
@@ -840,5 +1297,10 @@ class HelicalPitchGovernor:
             ppl_ratio_observed=ppl_obs,
             coherence_gate_tripped=bool(coherence_tripped),
             decoding_assist=decoding_assist_out,
+            local_velocity_ratio=local_vel_obs,
+            window_recurrence_cosine=rec_cos_obs,
+            repeat_ratio=repeat_obs,
+            distinct_4_window=distinct_4_obs,
+            robust_ppl_ratio=robust_ppl_obs,
         )
 

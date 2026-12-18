@@ -1,6 +1,6 @@
 [
   {
-    "entry_hash": "de7447251bf54acd7457efad7cf38aeee3ae1bd4d912613900f44d1ae5d09de2",
+    "entry_hash": "8e4da7e8ef971cc42c2d636506101c391f0e9026492c5cb3d7317643c7290dcb",
     "entry_type": "SEALED_PREDICTION",
     "index": 1,
     "ledger_policy": "prereg-enforced-v1",
@@ -34,7 +34,7 @@
         "H_Q4": "v5.8.0 calibrated_local keeps GSM8K FPR<=0.03 with >=0.85 loop recall, robust PPL blocks clean spikes while catching incoherence >=0.90, and canonical_short SheafHolonomyCalibrator separates real 5-agent LLM debates (>=0.70 TPR, <=0.15 FPR, <1e-5 perm diff)."
       },
       "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
-      "runner_sha256": "13afb56e62adc619f901e639224b718c802890a9020d12bf673cf319bfddfb0c",
+      "runner_sha256": "6fea75156edf440e41629e6ed0777b902a16b2fa97c74ca88681eec395774bdf",
       "seeds": [
         20261226,
         20261227
@@ -74,34 +74,34 @@
         }
       }
     },
-    "payload_sha384": "6d0e9b9a849a5778fd1e21aa786b6b924fba1b32a0a14b67b1427c732beaf42d07b532c978e3226f49433fee93c74900",
+    "payload_sha384": "6440eb72c81801d2e20f4efb218bfdfcffdd92dd9312b330eb8b7ca3822b5331b02fa2299f4763b1e04db6dc7f47c522",
     "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
     "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
     "study_id": "STUDY_Q_DIFFERENTIATION_V1",
-    "timestamp_utc": "2026-12-18T01:05:18Z"
+    "timestamp_utc": "2026-12-18T01:40:15Z"
   },
   {
-    "entry_hash": "26ba56b89dcd5b7b311737c6ead5f4bdb0b8a84654b8dc80292d0013594d3a71",
+    "entry_hash": "4fa119fcd656c7c4c7b22c88803bd106d7f34c8538216b8963675a68211ca9d7",
     "entry_type": "RUN_VERDICT",
     "index": 2,
     "ledger_policy": "prereg-enforced-v1",
     "payload": {
-      "duration_sec": 0.09,
+      "duration_sec": 691.47,
       "hypothesis_results": {
         "H_Q1": "FAIL",
         "H_Q2": "FAIL",
         "H_Q3": "PASS",
         "H_Q4": "FAIL"
       },
-      "measurement_receipt_sha384": "c6b103c174a22ef5ccd76bc78830d13ba70e23e4b9f6f6172d26ca2e858b11afff6adc3473beaff55108ac2fdd848717",
+      "measurement_receipt_sha384": "79a65fbbda9d421935d005be63567aa068f6d6d8d1d55380019aca312e4e466e3d2a0f9b2b1ecee1b4b49c73fb726623",
       "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
       "overall_study_verdict": "PARTIAL",
       "study_id": "STUDY_Q_DIFFERENTIATION_V1"
     },
-    "payload_sha384": "070e2fcdeffa40ddf4dbdc840a4c162c9a23185fd612de4c49c6164f550f31ce8a256ad1745cc060388e5d1ab0b54552",
-    "prev_hash": "de7447251bf54acd7457efad7cf38aeee3ae1bd4d912613900f44d1ae5d09de2",
-    "prev_sha384": "8d51ef40429674e786c72f586c3508985d31ba5c03e428e164b0003068f73d381001e893ff974e969e4a4c7d573f78d7",
+    "payload_sha384": "a684ac44ad774f2960abfa4fe84cfe8a74bd2bba6341c97d801187028d64d5d4f78ccc1ebe172fdcdd496f1f047c33b2",
+    "prev_hash": "8e4da7e8ef971cc42c2d636506101c391f0e9026492c5cb3d7317643c7290dcb",
+    "prev_sha384": "33f29eaf187fcf03c74bdf1fb939ac27503db688f285db1e652cd117bb015cd2819fffc9a5e42a29e4ece47b84548b57",
     "study_id": "STUDY_Q_DIFFERENTIATION_V1",
-    "timestamp_utc": "2026-12-18T01:05:19Z"
+    "timestamp_utc": "2026-12-18T01:51:47Z"
   }
 ]

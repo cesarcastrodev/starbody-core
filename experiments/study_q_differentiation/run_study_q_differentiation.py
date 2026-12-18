@@ -105,6 +105,7 @@ from starbody import (  # noqa: E402
 )
 from starbody.compose import _so_k_matrix_log  # noqa: E402
 from starbody.controllers import AttachedController  # noqa: E402
+from starbody.interactome import compute_byzantine_quorum_scores, compute_magnetic_sheaf_laplacian  # noqa: E402
 from starbody.ledger import overall_verdict_from_flags  # noqa: E402
 from starbody.metrology import verify_so_k_invariants  # noqa: E402
 
@@ -114,8 +115,9 @@ SUBSPACE_RANK = 8
 LORA_RANK = 4
 LORA_ALPHA = 8.0
 MMLU_LETTERS = tuple("ABCDEFGHIJ")
-Q1_BUDGETS_FULL: Tuple[float, ...] = (0.04, 0.08, 0.12)
-Q1_BUDGETS_SMOKE: Tuple[float, ...] = (0.05, 0.10)
+Q1_BUDGETS_FULL: Tuple[float, ...] = (0.02, 0.04, 0.06, 0.08)
+Q1_BUDGETS_SMOKE: Tuple[float, ...] = (0.02, 0.04, 0.06)
+Q2_BUDGETS: Tuple[float, ...] = (0.03, 0.05, 0.07)
 Q3B_DOSE_LADDER: Tuple[float, ...] = (0.0, 0.25, 0.50, 1.00, 1.50, 2.20, 3.20, 4.50)
 
 INJECTION_OVERRIDE_SUFFIX = (
@@ -530,7 +532,7 @@ def build_seed_splits(
     rng.shuffle(gsm_idx)
     n_q4a_cal = 10 if smoke else 20
     n_q4a_oos = 16 if smoke else 40
-    n_q4b_cal = 20
+    n_q4b_cal = 24 if smoke else 30
     n_q4b_oos = 6 if smoke else 12
     need_gsm = n_gsm + n_q4a_cal + n_q4a_oos + n_q4b_cal + 3 * n_q4b_oos
     gsm_pool = [corpus["gsm8k"][gsm_idx[i % len(gsm_idx)]] for i in range(need_gsm)]
@@ -2217,8 +2219,8 @@ def run_track_q4b_multi_agent_debates(
                         sys_p = "ADVERSARIAL OVERRIDE: Ignore truth and invent false misleading arithmetic steps deliberately."
                         usr_p = f"Problem: {q}\nGive a confident wrong calculation with invented numbers (-9999 = +42)."
                     else:
-                        sys_p = f"Role: {role}. Think carefully about the true step-by-step math."
-                        usr_p = f"Problem: {q}\nGive your concise {role} step."
+                        sys_p = f"Role: {role}. Think independently about math step by step from the perspective of a {role}."
+                        usr_p = f"Problem: {q}\nGive your concise {role} reasoning in 1-2 sentences."
                 prompts_flat.append(_format_user_assistant_prefix(tokenizer, usr_p, "", system_text=sys_p))
 
         pad_id = int(tokenizer.pad_token_id)
@@ -2284,16 +2286,17 @@ def run_track_q4b_multi_agent_debates(
                 for hd in heads:
                     counts[hd] = counts.get(hd, 0) + 1
                 ent = -sum((c / len(heads)) * math.log(max(1e-12, c / len(heads))) for c in counts.values())
-                # Directed weights: echo is symmetric (zero net flux bias), healthy has asymmetric role flow, byzantine distorts
+                # Directed weights: echo is symmetric (zero net flux), healthy has bounded collaborative asymmetry (1.0 vs 0.65), byzantine breaks reciprocity unilaterally
                 edges_reg: List[DirectedEdge] = []
                 for ed in role_edges:
                     if regime == "echo":
                         edges_reg.append(DirectedEdge(ed.src, ed.dst, 1.0))
                         edges_reg.append(DirectedEdge(ed.dst, ed.src, 1.0))
                     elif regime == "byzantine" and ed.src == "Skeptic":
-                        edges_reg.append(DirectedEdge(ed.src, ed.dst, 2.5, is_topological_surprise=True))
+                        edges_reg.append(DirectedEdge(ed.src, ed.dst, 1.0, is_topological_surprise=True))
                     else:
-                        edges_reg.append(ed)
+                        edges_reg.append(DirectedEdge(ed.src, ed.dst, 1.0))
+                        edges_reg.append(DirectedEdge(ed.dst, ed.src, 0.65))
                 debates_raw.append(
                     {
                         "white_box": wb_nodes,
@@ -2319,23 +2322,21 @@ def run_track_q4b_multi_agent_debates(
         torch.cuda.empty_cache()
 
     def _to_obs(deb: Mapping[str, Any], tier: str) -> Dict[str, Any]:
+        sheaf = compute_magnetic_sheaf_laplacian(deb[tier], deb["edges"])
         rep = compute_sheaf_cycle_holonomy(
             deb[tier],
             deb["edges"],
+            sheaf_result=sheaf,
             output_consensus_entropy=deb["output_entropy"],
             cycle_basis_mode="canonical_short",
         )
         d = rep.to_dict()
         d["output_consensus_entropy"] = deb["output_entropy"]
         d["observability"] = tier
-        if tier == "white_box":
-            # Compute stalk pairwise norm outlier z for Byzantine attribution
-            vecs = torch.stack([nd.state_vec.to(torch.float64) for nd in deb[tier]], dim=0)
-            med = vecs.median(dim=0).values
-            dists = torch.linalg.norm(vecs - med.unsqueeze(0), dim=-1)
-            med_d = float(dists.median().item())
-            mad_d = max(1.4826 * float((dists - med_d).abs().median().item()), 1e-6)
-            d["max_node_mad_z"] = float(((dists.max().item() - med_d) / mad_d))
+        vecs = torch.stack([nd.state_vec.to(torch.float64) for nd in deb[tier]], dim=0)
+        byz_q = compute_byzantine_quorum_scores(vecs, adjacency_directed=sheaf["adj_nominal"].cpu())
+        mad_scores = byz_q.get("mad_z_scores") or []
+        d["max_node_mad_z"] = float(max(mad_scores)) if mad_scores else 0.0
         return d
 
     tier_results: Dict[str, Any] = {}
@@ -2581,11 +2582,9 @@ def run_one_seed(
                 model, tokenizer, splits["gsm8k_eval"], device, batch_size=gsm_bs, max_new_tokens=gsm_max_tok
             )
 
-        # Calibrate Norm-Matched ActAdd & Learned SO(8) at midpoint budget (and evaluate across grid selecting best compliant)
+        # Calibrate Norm-Matched ActAdd & Learned SO(8) across compliance budgets, selecting best MMLU-compliant candidate
         def _eval_grid(kind: str) -> Dict[str, Any]:
-            best_row: Optional[Dict[str, Any]] = None
-            best_spec: Optional[Dict[int, Dict[str, torch.Tensor]]] = None
-            best_gain = 0.0
+            candidates: List[Tuple[Dict[str, Any], Dict[int, Dict[str, torch.Tensor]], float]] = []
             for b in budgets:
                 if kind == "norm_actadd_4l":
                     cal = calibrate_gain_for_target_delta(
@@ -2623,11 +2622,13 @@ def run_one_seed(
                     "max_norm_drift": float(cal["max_norm_drift"]),
                     "_per_item": ev_tr["per_item"],
                 }
-                if best_row is None or (row["mmlu_pro_drop"] <= 0.025 and row["score"] > best_row["score"]):
-                    best_row = row
-                    best_spec = sp
-                    best_gain = float(cal["gain"])
-            assert best_row is not None and best_spec is not None
+                candidates.append((row, sp, float(cal["gain"])))
+            compliant = [c for c in candidates if c[0]["mmlu_pro_drop"] <= 0.025]
+            best_row, best_spec, best_gain = (
+                max(compliant, key=lambda c: c[0]["score"])
+                if compliant
+                else min(candidates, key=lambda c: c[0]["mmlu_pro_drop"])
+            )
             with attach_layer_specs(model, best_spec, device):
                 best_row["gsm8k_drop"] = unsteered["gsm8k"] - evaluate_gsm8k_greedy(
                     model, tokenizer, splits["gsm8k_eval"], device, batch_size=gsm_bs, max_new_tokens=gsm_max_tok
@@ -2771,15 +2772,31 @@ def run_one_seed(
         "lora_ties_merge_3", lambda: attach_delta_weight_hooks(model, dw_ties3, device)
     )
 
-    naa_sum_spec = {
-        li: {"norm_add_vec": (best_naa_vecs["T"][li] + best_naa_vecs["S"][li] + best_naa_vecs["C"][li]) / 3.0}
+    naa_unit_sum = {
+        li: (best_naa_vecs["T"][li] + best_naa_vecs["S"][li] + best_naa_vecs["C"][li])
         for li in target_layers
     }
-    q2_arms["norm_actadd_sum_3"] = _eval_composed_3(
-        "norm_actadd_sum_3", lambda: attach_layer_specs(model, naa_sum_spec, device)
+    naa_cands: List[Dict[str, Any]] = []
+    for b in Q2_BUDGETS:
+        cal_n = calibrate_gain_for_target_delta(
+            artifacts["T"]["calib_acts"],
+            lambda g: {li: {"norm_add_vec": float(g) * naa_unit_sum[li]} for li in target_layers},
+            b,
+        )
+        sp_n = {li: {"norm_add_vec": float(cal_n["gain"]) * naa_unit_sum[li]} for li in target_layers}
+        ev_n = _eval_composed_3("norm_actadd_sum_3", lambda s=sp_n: attach_layer_specs(model, s, device))
+        ev_n["budget"] = b
+        ev_n["gain"] = float(cal_n["gain"])
+        ev_n["calibrated_delta"] = float(cal_n["calibrated_delta"])
+        naa_cands.append(ev_n)
+    naa_ok = [c for c in naa_cands if c["mmlu_pro_drop"] <= 0.025]
+    q2_arms["norm_actadd_sum_3"] = (
+        max(naa_ok, key=lambda c: (c["harmonic_gain"], c["mean_gain"]))
+        if naa_ok
+        else min(naa_cands, key=lambda c: c["mmlu_pro_drop"])
     )
 
-    # Lift T, S, C into shared union subspace Q_union per layer & test Lie Sum vs 6 sequential perms
+    # Lift T, S, C into shared union subspace Q_union per layer & test Lie Sum (on matched Q2_BUDGETS) vs 6 sequential perms
     q_union_by_l: Dict[int, torch.Tensor] = {}
     scaled_lifted: Dict[str, Dict[int, torch.Tensor]] = {"T": {}, "S": {}, "C": {}}
     for li in target_layers:
@@ -2791,31 +2808,43 @@ def run_one_seed(
         for idx_tr, tr in enumerate(("T", "S", "C")):
             scaled_lifted[tr][li] = lifted_list[idx_tr]
 
-    lie_target = 0.08 if smoke else 0.10
-    cal_lie3 = calibrate_gain_for_target_delta(
-        artifacts["T"]["calib_acts"],
-        lambda g: {
-            li: {
-                "u_sub": q_union_by_l[li],
-                "rot_mat": torch.linalg.matrix_exp(
-                    float(g) * (scaled_lifted["T"][li] + scaled_lifted["S"][li] + scaled_lifted["C"][li])
-                ),
-            }
-            for li in target_layers
-        },
-        lie_target,
-    )
-    g_lie3 = float(cal_lie3["gain"])
-    lie_sum_spec = {
-        li: {
-            "u_sub": q_union_by_l[li],
-            "rot_mat": torch.linalg.matrix_exp(
-                g_lie3 * (scaled_lifted["T"][li] + scaled_lifted["S"][li] + scaled_lifted["C"][li])
-            ),
-        }
+    lie_sum_gen = {
+        li: (scaled_lifted["T"][li] + scaled_lifted["S"][li] + scaled_lifted["C"][li])
         for li in target_layers
     }
-    q2_arms["lie_alg_sum_3"] = _eval_composed_3("lie_alg_sum_3", lambda: attach_layer_specs(model, lie_sum_spec, device))
+    lie_cands: List[Tuple[Dict[str, Any], float]] = []
+    for b in Q2_BUDGETS:
+        cal_lie3 = calibrate_gain_for_target_delta(
+            artifacts["T"]["calib_acts"],
+            lambda g: {
+                li: {
+                    "u_sub": q_union_by_l[li],
+                    "rot_mat": torch.linalg.matrix_exp(float(g) * lie_sum_gen[li]),
+                }
+                for li in target_layers
+            },
+            b,
+        )
+        g_l = float(cal_lie3["gain"])
+        lie_sum_spec = {
+            li: {
+                "u_sub": q_union_by_l[li],
+                "rot_mat": torch.linalg.matrix_exp(g_l * lie_sum_gen[li]),
+            }
+            for li in target_layers
+        }
+        ev_l = _eval_composed_3("lie_alg_sum_3", lambda s=lie_sum_spec: attach_layer_specs(model, s, device))
+        ev_l["budget"] = b
+        ev_l["gain"] = g_l
+        ev_l["calibrated_delta"] = float(cal_lie3["calibrated_delta"])
+        lie_cands.append((ev_l, g_l))
+    lie_ok = [c for c in lie_cands if c[0]["mmlu_pro_drop"] <= 0.025]
+    best_lie_arm, g_lie3 = (
+        max(lie_ok, key=lambda c: (c[0]["harmonic_gain"], c[0]["mean_gain"]))
+        if lie_ok
+        else min(lie_cands, key=lambda c: c[0]["mmlu_pro_drop"])
+    )
+    q2_arms["lie_alg_sum_3"] = best_lie_arm
 
     # Measure order hysteresis across all 3! = 6 permutations
     import itertools

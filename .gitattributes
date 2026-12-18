@@ -5,3 +5,11 @@ experiments/study_p_gate1/run_study_p_gate1.py text eol=lf
 experiments/study_p_gate1/results/qwen7b/*.json -text
 experiments/study_p_gate1/results/llama8b/*.json -text
 experiments/study_p_gate1/results/SHA256SUMS.txt text eol=lf
+experiments/study_q_differentiation/run_study_q_differentiation.py text eol=lf
+experiments/study_q_differentiation/results/smoke_qwen05b/*.json -text
+experiments/study_q_differentiation/results/qwen7b/*.json -text
+experiments/study_q_differentiation/results/llama8b/*.json -text
+experiments/study_q_differentiation/results/SHA256SUMS.txt text eol=lf
+experiments/study_q_differentiation/results/smoke_qwen05b/SHA256SUMS.txt text eol=lf
+experiments/study_q_differentiation/results/qwen7b/SHA256SUMS.txt text eol=lf
+experiments/study_q_differentiation/results/llama8b/SHA256SUMS.txt text eol=lf

@@ -972,6 +972,52 @@ def test_sheaf_holonomy_calibrator_oos_and_observability() -> None:
     assert drift["observability_confidence"] == pytest.approx(OBSERVABILITY_CONFIDENCE_WEIGHTS["black_box"])
     assert drift["observability_warning"] is not None and "black_box" in drift["observability_warning"]
 
+    # High benign angular diversity must not mask a spectral-frustration Byzantine spike
+    hi_cal = [
+        {
+            "cycle_count": 3,
+            "max_holonomy_angle": 2.0 + rng.uniform(-0.3, 0.3),
+            "mean_holonomy_angle": 1.85 + rng.uniform(-0.2, 0.2),
+            "max_magnetic_flux": 0.22 + rng.uniform(-0.02, 0.02),
+            "magnetic_spectral_frustration": 0.19 + rng.uniform(-0.02, 0.02),
+            "normalized_frustration": 0.59 + rng.uniform(-0.06, 0.06),
+            "max_node_mad_z": rng.uniform(2.0, 20.0),
+            "output_consensus_entropy": 1.2 + rng.uniform(-0.1, 0.1),
+            "observability": "white_box",
+        }
+        for _ in range(25)
+    ]
+    cal_hi = SheafHolonomyCalibrator(fdr_alpha=0.05)
+    cal_hi.fit(hi_cal)
+    assert cal_hi.score(
+        {
+            "cycle_count": 3,
+            "max_holonomy_angle": 1.95,
+            "mean_holonomy_angle": 1.82,
+            "max_magnetic_flux": 0.21,
+            "magnetic_spectral_frustration": 0.19,
+            "normalized_frustration": 0.58,
+            "max_node_mad_z": 10.0,
+            "output_consensus_entropy": 1.2,
+            "observability": "white_box",
+        }
+    )["regime"] == HOLONOMY_REGIME_HEALTHY_HELIX
+    byz_masked = cal_hi.score(
+        {
+            "cycle_count": 3,
+            "max_holonomy_angle": 1.80,
+            "mean_holonomy_angle": 1.60,
+            "max_magnetic_flux": 0.21,
+            "magnetic_spectral_frustration": 0.32,
+            "normalized_frustration": 0.51,
+            "max_node_mad_z": 15.0,
+            "output_consensus_entropy": 1.2,
+            "observability": "white_box",
+        }
+    )
+    assert byz_masked["regime"] == HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+    assert byz_masked["p_drift"] <= 0.05
+
 
 # ---------------------------------------------------------------------------
 # W4: Smoothed Goodhart Exponent Estimator & smp_core Audit

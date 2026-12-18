@@ -1559,6 +1559,15 @@ class SheafHolonomyCalibrator:
     weighting attribution confidence by observability tier (``white_box``, ``grey_box``, ``black_box``).
     """
 
+    _DRIFT_CHANNEL_FLOORS: Tuple[Tuple[str, float], ...] = (
+        ("max_holonomy_angle", 0.05),
+        ("magnetic_spectral_frustration", 0.02),
+        ("normalized_frustration", 0.02),
+        ("max_magnetic_flux", 0.02),
+        ("max_node_mad_z", 1.0),
+        ("max_jpact_z", 1.0),
+    )
+
     def __init__(self, *, fdr_alpha: float = 0.05) -> None:
         if not (0.0 < float(fdr_alpha) < 1.0):
             raise ValueError(f"fdr_alpha must be in (0, 1), got {fdr_alpha}.")
@@ -1569,6 +1578,8 @@ class SheafHolonomyCalibrator:
         self._drift_median: float = 0.0
         self._echo_median: float = 0.0
         self._mad_z_cutoff: float = 3.0
+        self._channel_medians: Dict[str, float] = {}
+        self._channel_scales: Dict[str, float] = {}
 
     @staticmethod
     def _extract_signals(obs: Any) -> Dict[str, Any]:
@@ -1639,16 +1650,48 @@ class SheafHolonomyCalibrator:
             return s[m]
         return 0.5 * (s[m - 1] + s[m])
 
+    def _standardized_drift_score(self, sig: Mapping[str, Any]) -> float:
+        obs_w = OBSERVABILITY_CONFIDENCE_WEIGHTS.get(str(sig["observability"]), 0.28)
+        geom_keys = (
+            "max_holonomy_angle",
+            "magnetic_spectral_frustration",
+            "normalized_frustration",
+            "max_magnetic_flux",
+        )
+        z_geom = [
+            max(0.0, (float(sig[k]) - self._channel_medians[k]) / self._channel_scales[k])
+            for k in geom_keys
+        ]
+        z_mad = min(
+            6.0,
+            max(0.0, (float(sig["max_node_mad_z"]) - self._channel_medians["max_node_mad_z"]) / self._channel_scales["max_node_mad_z"]),
+        )
+        z_jp = min(
+            6.0,
+            max(0.0, (float(sig["max_jpact_z"]) - self._channel_medians["max_jpact_z"]) / self._channel_scales["max_jpact_z"]),
+        )
+        return float(max(z_geom) + 0.35 * (sum(z_geom) / len(z_geom)) + 0.25 * obs_w * z_mad + 0.20 * obs_w * z_jp)
+
     def fit(self, benign_observations: Sequence[Any]) -> Dict[str, Any]:
         """Fits split-conformal calibration bounds from held-out benign healthy observations."""
         if not benign_observations:
             raise ValueError("benign_observations must be non-empty.")
+        sigs = [self._extract_signals(obs) for obs in benign_observations]
+        self._channel_medians = {}
+        self._channel_scales = {}
+        for ch, floor in self._DRIFT_CHANNEL_FLOORS:
+            vals = [float(s[ch]) for s in sigs]
+            med = self._median_list(vals)
+            mad = self._median_list([abs(v - med) for v in vals])
+            self._channel_medians[ch] = float(med)
+            self._channel_scales[ch] = float(max(1.4826 * mad, float(floor)))
+
         drift_scores: List[float] = []
         echo_scores: List[float] = []
         z_vals: List[float] = []
-        for obs in benign_observations:
-            sig = self._extract_signals(obs)
-            ds, es = self._compute_scores(sig)
+        for sig in sigs:
+            ds = self._standardized_drift_score(sig)
+            _, es = self._compute_scores(sig)
             drift_scores.append(ds)
             echo_scores.append(es)
             z_vals.append(float(sig["max_node_mad_z"]))
@@ -1697,7 +1740,8 @@ class SheafHolonomyCalibrator:
                 "calibrated": True,
             }
 
-        ds, es = self._compute_scores(sig)
+        ds = self._standardized_drift_score(sig)
+        _, es = self._compute_scores(sig)
         p_drift = float(calibrate_conformal_pvalues(self._drift_cal_scores, [ds])[0])
         p_echo = float(calibrate_conformal_pvalues(self._echo_cal_scores, [es])[0])
 

@@ -683,6 +683,17 @@ def commit_helical_ratchet_sdk(**kwargs: Any) -> Any:
     return commit_helical_ratchet(**kwargs)
 
 
+def create_escalation_governor(
+    domain_profile: Optional[Union[str, Any]] = None,
+    **kwargs: Any,
+) -> Any:
+    """Convenience SDK factory constructing a domain-calibrated `EscalationGovernor`."""
+    from starbody.escalation import EscalationGovernor
+
+    prof = "robotics" if domain_profile is None else domain_profile
+    return EscalationGovernor(domain_profile=prof, **kwargs)
+
+
 # Re-export Open-Helix primitives after core SDK symbols are bound so `starbody_sdk`
 # can be imported either before or after `starbody` without circular-import partially initialized errors.
 from starbody.compose import (  # noqa: E402
@@ -706,4 +717,30 @@ from starbody.manifold_guards import (  # noqa: E402
     HelicalPitchDecision,
     HelicalPitchGovernor,
     HelicalPitchState,
+)
+from starbody.escalation import (  # noqa: E402
+    DOMAIN_METAPHOR_LEXICON,
+    ESCALATION_BRIEF_FORMAT,
+    ESCALATION_SIGN_CONTEXT,
+    REV_INSTANT_ZERO_EXIT,
+    REV_IRREVERSIBLE_EXTERNAL,
+    REV_LINEAGE_ROLLBACK,
+    TIER_0_AUTONOMOUS_INTERIOR,
+    TIER_1_MARGIN_DAMPING,
+    TIER_2_SECULAR_RATCHET,
+    TIER_3_HYPERCRITICAL_CLIFF,
+    VALID_ENVELOPE_ZONES,
+    VALID_ESCALATION_TIERS,
+    VALID_REVERSIBILITY_CLASSES,
+    ZONE_CLIFF_RED,
+    ZONE_ELASTIC_GREEN,
+    ZONE_YIELD_AMBER,
+    AttestationChannelAuditor,
+    AttestationReviewEvent,
+    EscalationDecision,
+    EscalationGovernor,
+    build_escalation_brief,
+    fold_pareto_candidates,
+    project_domain_navigation,
+    verify_escalation_brief,
 )

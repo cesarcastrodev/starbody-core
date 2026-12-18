@@ -248,6 +248,89 @@ def _validate_and_normalize_helical_telemetry(raw: Any) -> Dict[str, Any]:
     return norm
 
 
+def _validate_and_normalize_escalation_telemetry(raw: Any) -> Dict[str, Any]:
+    """Validate and normalize optional Gate 4 escalation telemetry for `vis_frame.v1`."""
+    from starbody.escalation import VALID_ENVELOPE_ZONES, VALID_ESCALATION_TIERS
+
+    if not isinstance(raw, Mapping):
+        raise StarbodyIntegrityError("escalation_telemetry must be a mapping.")
+
+    required_keys = (
+        "tier",
+        "zone",
+        "envelope_clearance",
+        "interrupt_human",
+        "fatigue_warning",
+    )
+    for req in required_keys:
+        if req not in raw:
+            raise StarbodyIntegrityError(f"escalation_telemetry missing required key {req!r}.")
+
+    norm: Dict[str, Any] = {}
+    for k, v in sorted(raw.items(), key=lambda kv: str(kv[0])):
+        ks = str(k)
+        if v is None or isinstance(v, (bool, str)):
+            norm[ks] = v
+        elif isinstance(v, int):
+            norm[ks] = int(v)
+        elif isinstance(v, float):
+            if not (v == v and abs(v) != float("inf")):
+                raise StarbodyIntegrityError(
+                    f"escalation_telemetry.{ks} must be a finite float, got {v!r}."
+                )
+            norm[ks] = float(v)
+        elif isinstance(v, (list, tuple)):
+            norm[ks] = [item for item in v]
+        elif isinstance(v, Mapping):
+            norm[ks] = {str(mk): mv for mk, mv in v.items()}
+        else:
+            norm[ks] = str(v)
+
+    tier = str(norm["tier"])
+    if tier not in VALID_ESCALATION_TIERS:
+        raise StarbodyIntegrityError(
+            f"Invalid escalation_telemetry.tier {tier!r}; allowed={sorted(VALID_ESCALATION_TIERS)}."
+        )
+    norm["tier"] = tier
+
+    zone = str(norm["zone"])
+    if zone not in VALID_ENVELOPE_ZONES:
+        raise StarbodyIntegrityError(
+            f"Invalid escalation_telemetry.zone {zone!r}; allowed={sorted(VALID_ENVELOPE_ZONES)}."
+        )
+    norm["zone"] = zone
+
+    clearance = norm["envelope_clearance"]
+    if isinstance(clearance, bool) or not isinstance(clearance, (int, float)):
+        raise StarbodyIntegrityError(
+            "escalation_telemetry.envelope_clearance must be a finite number in [0.0, 1.0]."
+        )
+    clearance_f = float(clearance)
+    if not (0.0 <= clearance_f <= 1.0):
+        raise StarbodyIntegrityError(
+            f"escalation_telemetry.envelope_clearance must lie in [0.0, 1.0], got {clearance_f}."
+        )
+    norm["envelope_clearance"] = clearance_f
+
+    for bkey in ("interrupt_human", "fatigue_warning"):
+        if not isinstance(norm[bkey], bool):
+            raise StarbodyIntegrityError(f"escalation_telemetry.{bkey} must be a boolean.")
+
+    brief_sha = norm.get("brief_sha384")
+    if brief_sha is not None:
+        if (
+            not isinstance(brief_sha, str)
+            or len(brief_sha) != 96
+            or any(ch not in "0123456789abcdefABCDEF" for ch in brief_sha)
+        ):
+            raise StarbodyIntegrityError(
+                "escalation_telemetry.brief_sha384 must be None or a 96-char hex SHA-384 digest."
+            )
+        norm["brief_sha384"] = brief_sha.lower()
+
+    return norm
+
+
 def build_vis_frame(
     *,
     turn_index: int,
@@ -259,6 +342,7 @@ def build_vis_frame(
     metrics: Mapping[str, Any],
     prev_frame_sha384: Optional[str] = None,
     helical_telemetry: Optional[Mapping[str, Any]] = None,
+    escalation_telemetry: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Constructs a canonical `starbody.vis_frame.v1` frame sealed with `SHA-384(strict_json_bytes)`.
@@ -343,6 +427,10 @@ def build_vis_frame(
     }
     if helical_telemetry is not None:
         body["helical_telemetry"] = _validate_and_normalize_helical_telemetry(helical_telemetry)
+    if escalation_telemetry is not None:
+        body["escalation_telemetry"] = _validate_and_normalize_escalation_telemetry(
+            escalation_telemetry
+        )
     digest = compute_digests(strict_json_bytes(body))["sha384"]
     body["frame_sha384"] = digest
     return body
@@ -397,6 +485,11 @@ def verify_vis_frame(
     has_helical = "helical_telemetry" in frame and frame["helical_telemetry"] is not None
     if has_helical:
         _validate_and_normalize_helical_telemetry(frame["helical_telemetry"])
+    has_escalation = (
+        "escalation_telemetry" in frame and frame["escalation_telemetry"] is not None
+    )
+    if has_escalation:
+        _validate_and_normalize_escalation_telemetry(frame["escalation_telemetry"])
 
     unsigned = {k: v for k, v in frame.items() if k != "frame_sha384"}
     computed_sha = compute_digests(strict_json_bytes(unsigned))["sha384"]
@@ -410,6 +503,7 @@ def verify_vis_frame(
         "node_count": len(nodes),
         "frame_sha384": claimed_sha,
         "has_helical_telemetry": has_helical,
+        "has_escalation_telemetry": has_escalation,
     }
 
 

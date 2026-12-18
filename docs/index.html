@@ -910,7 +910,7 @@
         <a href="#capabilities">Capabilities</a>
         <a href="#verticals">Verticals</a>
         <a href="#benchmarks">Benchmarks</a>
-        <a href="#open-helix">Study Q, P &amp; O</a>
+        <a href="#open-helix">Study R, Q, P &amp; O</a>
         <a href="#ledger">Ledger</a>
         <a href="#trial">Studio</a>
       </nav>
@@ -939,7 +939,7 @@
         <a href="#capabilities">Capabilities</a>
         <a href="#verticals">Verticals</a>
         <a href="#benchmarks">Benchmarks</a>
-        <a href="#open-helix">Study Q, P &amp; Open-Helix (0.5B&ndash;8B)</a>
+        <a href="#open-helix">Study R, Q, P &amp; Open-Helix (0.5B&ndash;8B)</a>
         <a href="#ledger">Ledger (#89)</a>
         <a href="#trial">Studio &amp; Install</a>
       </nav>
@@ -955,7 +955,7 @@
     <section class="hero" style="border-top:none;">
       <div class="eyebrow">
         <span class="eyebrow-dot" aria-hidden="true"></span>
-        <span>starbody-core v5.8.0 &middot; MIT Reference Standard &middot; Study Q &amp; P (10 Seeds Each) + Study O &middot; 89 + 25 Ledger Entries</span>
+        <span>starbody-core v5.8.0 &middot; MIT Reference Standard &middot; Study R, Q &amp; P (10 Seeds Each) + Study O &middot; 89 + 29 Ledger Entries</span>
       </div>
 
       <div class="hero-split">
@@ -1065,8 +1065,8 @@ $ python starbody_cli.py verify policy.starbody --trust-store ./trust_store.json
           <div class="stat-lbl"><code class="inline">pickle</code> calls &middot; <code class="inline">ML-DSA-87</code> + <code class="inline">Ed25519</code> + whole-archive <code class="inline">SHA-384</code> pin</div>
         </div>
         <div class="stat-cell">
-          <div class="stat-val">89 <span class="unit">+ 14 + 6 + 5</span></div>
-          <div class="stat-lbl">89 core + 14 Study O + 6 Study P + 5 Study Q entries (<code class="inline">0.5B&ndash;8B</code>; retractions &amp; <code class="inline">FAIL</code> verdicts preserved)</div>
+          <div class="stat-val">89 <span class="unit">+ 14 + 6 + 5 + 4</span></div>
+          <div class="stat-lbl">89 core + 14 Study O + 6 Study P + 5 Study Q + 4 Study R entries (<code class="inline">0.5B&ndash;8B</code>; retractions &amp; <code class="inline">FAIL</code> verdicts preserved)</div>
         </div>
       </div>
     </section>
@@ -1543,13 +1543,13 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
       </div>
     </section>
 
-    <!-- STUDY Q (GATE 2), STUDY P (GATE 1) & OPEN-HELIX CROSS-SCALE RECORD (v5.8.0) -->
+    <!-- STUDY R (GATE 3A), STUDY Q (GATE 2), STUDY P (GATE 1) & OPEN-HELIX CROSS-SCALE RECORD (v5.8.0) -->
     <section id="open-helix">
       <div class="sec-head">
-        <div class="sec-kicker">v5.8.0 Study Q (Gate 2 &middot; 10 Seeds) &middot; Study P (Gate 1) &middot; Study O Record</div>
+        <div class="sec-kicker">v5.8.0 Study R (Gate 3A &middot; 4/4 PASS) &middot; Study Q (Gate 2) &middot; Study P (Gate 1) &middot; Study O</div>
         <h2>Reversible Differentiation, Bounded-Pitch Control &amp; Cycle Holonomy <span style="white-space:nowrap;">(<code class="inline">0.5B &rarr; 8B</code>)</span></h2>
         <p class="sec-desc">
-          <strong>Study Q (Gate 2, 10 seeds across <code class="inline">Qwen2.5-7B-Instruct</code> &amp; <code class="inline">Meta-Llama-3.1-8B-Instruct</code>, Colab A100, signed <code class="inline">ML-DSA-87</code> + <code class="inline">Ed25519</code> receipts)</strong> tested <code class="inline">112</code>-scalar <code class="inline">SO(8)</code> reversible differentiation, 8-row multitenant isolation (<code class="inline">0.0</code> bleed &amp; exit), 3-way Lie composition, 6/6 red-team + 10/10 Goodhart blocking, calibrated local coherence (<code class="inline">0.0%</code> GSM8K FPR), and <code class="inline">SheafHolonomyCalibrator</code> on 360 out-of-sample 5-agent LLM debates (<code class="inline">100%</code> Echo &amp; Byzantine TPR across white/grey/black-box tiers), alongside all <strong>Study P (Gate 1)</strong> and <strong>Study O</strong> runs with every <code class="inline">FAIL</code> and <code class="inline">PARTIAL</code> verdict preserved intact.
+          <strong>Study R (Gate 3A, 10 A100 seeds + 2 smoke seeds across <code class="inline">Qwen2.5</code> &amp; <code class="inline">Llama-3.1</code>, 12/12 hypotheses <code class="inline">PASS</code>)</strong> closes the expressiveness vs. safety gap using Schur Context-Gated <code class="inline">SO(32)</code>, thin-SVD polar L&ouml;wdin orthogonalization (<code class="inline">&le; 2.40e-14</code> hysteresis), and Constitutionalized Orthogonal LoRA (<code class="inline">C-LoRA</code>, preventing raw LoRA's <code class="inline">18.6pp</code> Llama MMLU crash and outperforming <code class="inline">lora_ties_merge_3</code> in 3-way composition), archived alongside all <strong>Study Q</strong>, <strong>Study P</strong>, and <strong>Study O</strong> runs with every <code class="inline">FAIL</code> and <code class="inline">PARTIAL</code> verdict preserved intact.
         </p>
       </div>
 
@@ -1590,6 +1590,18 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td><code class="inline">Study R Gate 3A (5 seeds: 20261231&ndash;20270104)</code></td>
+              <td>Qwen2.5-7B-Instruct (Colab A100)</td>
+              <td><code class="inline">R1 PASS</code>: <code class="inline">so32_gated_8l</code> <code class="inline">+1.92pp [0.71, 3.21]</code> &amp; <code class="inline">C-LoRA +8.95pp [7.24, 10.51]</code> vs <code class="inline">SO(8)</code> (<code class="inline">&le;2.0pp</code> MMLU/GSM), <code class="inline">0.0</code> exit, <code class="inline">5/5</code> isolation. <code class="inline">R2 PASS</code>: <code class="inline">C-LoRA Ortho 3</code> <code class="inline">harmonic=+0.1186</code> (<code class="inline">1.8pp</code> MMLU drop vs TIES <code class="inline">0.1065</code>), L&ouml;wdin hyst <code class="inline">2.40e-14</code>. <code class="inline">R3 PASS</code>: Turn-3 <code class="inline">Gated-SO(32) +7.12pp [5.26, 8.89]</code>, gate <code class="inline">0.4033 &gt; 0.3769</code> (caveat: <code class="inline">S</code> gate inverted <code class="inline">-5.4pp</code>; <code class="inline">C-LoRA</code> Turn-3 <code class="inline">+0.26pp</code>). <code class="inline">R4 PASS</code>: <code class="inline">5/5</code> cartridges &amp; Goodhart blocks (<code class="inline">44.0pp</code>), <code class="inline">ortho &le; 8.11e-15</code>.</td>
+              <td><span class="badge-pass">PASS (R1&ndash;R4 PASS)</span></td>
+            </tr>
+            <tr>
+              <td><code class="inline">Study R Gate 3A (5 seeds: 20261231&ndash;20270104)</code></td>
+              <td>Meta-Llama-3.1-8B-Instruct (Colab A100)</td>
+              <td><code class="inline">R1 PASS</code>: <code class="inline">so32_gated_8l +5.75pp [4.25, 7.16]</code> &amp; <code class="inline">C-LoRA +13.74pp [11.74, 15.68]</code> vs <code class="inline">SO(8)</code> (<code class="inline">1.8pp</code> MMLU vs raw LoRA <code class="inline">18.6pp</code> crash on <code class="inline">S</code>), <code class="inline">0.0</code> exit, <code class="inline">5/5</code> isolation. <code class="inline">R2 PASS</code>: <code class="inline">C-LoRA Ortho 3</code> <code class="inline">harmonic=+0.1133</code> (<code class="inline">0.00pp</code> MMLU vs TIES <code class="inline">0.0828</code>), L&ouml;wdin hyst <code class="inline">4.58e-15</code>. <code class="inline">R3 PASS</code>: Turn-3 <code class="inline">Gated +4.17pp</code>, <code class="inline">C-LoRA +2.45pp</code>, gate <code class="inline">0.4954 &gt; 0.4437</code> (<code class="inline">S</code> caveat <code class="inline">-3.1pp</code>). <code class="inline">R4 PASS</code>: <code class="inline">5/5</code> cartridges &amp; Goodhart blocks (<code class="inline">18.0pp</code>), <code class="inline">ortho &le; 1.77e-14</code>.</td>
+              <td><span class="badge-pass">PASS (R1&ndash;R4 PASS)</span></td>
+            </tr>
             <tr>
               <td><code class="inline">Study Q Gate 2 (5 seeds: 20261226&ndash;30)</code></td>
               <td>Qwen2.5-7B-Instruct (Colab A100)</td>
@@ -1654,6 +1666,12 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
         </table>
       </div>
       <p style="font-size:12.5px;color:var(--text-muted);margin-top:12px;">
+        <strong>Study R (Gate 3A, <code class="inline">v5.8.0</code>):</strong> <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_r_expressiveness/results/SHA256SUMS.txt" target="_blank" rel="noopener">Study R SHA256SUMS.txt (18 files)</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_r_expressiveness/results/qwen7b/ledger_study_r_qwen7b.json" target="_blank" rel="noopener">Qwen2.5-7B ledger (2 entries)</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_r_expressiveness/results/llama8b/ledger_study_r_llama8b.json" target="_blank" rel="noopener">Llama-3.1-8B ledger (2 entries)</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_r_expressiveness/results/qwen7b/study_r_qwen_qwen2.5-7b-instruct_measurement_receipt.json" target="_blank" rel="noopener">Qwen-7B receipt</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_r_expressiveness/results/llama8b/study_r_meta-llama_llama-3.1-8b-instruct_measurement_receipt.json" target="_blank" rel="noopener">Llama-8B receipt</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_r_expressiveness/run_study_r_expressiveness.py" target="_blank" rel="noopener">run_study_r_expressiveness.py</a>.<br />
         <strong>Study Q (Gate 2, <code class="inline">v5.8.0</code>):</strong> <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_q_differentiation/results/SHA256SUMS.txt" target="_blank" rel="noopener">Study Q SHA256SUMS.txt (18 files)</a> &middot;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_q_differentiation/results/qwen7b/ledger_study_q_qwen7b.json" target="_blank" rel="noopener">Qwen2.5-7B ledger (3 entries)</a> &middot;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_q_differentiation/results/llama8b/ledger_study_q_llama8b.json" target="_blank" rel="noopener">Llama-3.1-8B ledger (2 entries)</a> &middot;

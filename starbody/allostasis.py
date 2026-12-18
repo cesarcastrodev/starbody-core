@@ -326,6 +326,7 @@ class AllostaticLoopEngine:
         ledger_path: Optional[Union[str, Path]] = None,
         persist_state: bool = True,
         helical_governor: Optional[Any] = None,
+        escalation_governor: Optional[Any] = None,
     ) -> None:
         self.conn = conn
         self.charter = (charter or AllostaticCharter()).validate()
@@ -333,6 +334,7 @@ class AllostaticLoopEngine:
         self.ledger_path = Path(ledger_path) if ledger_path is not None else (self.vault_dir / "ledger_smp_v1.json")
         self.persist_state = bool(persist_state)
         self.helical_governor = helical_governor
+        self.escalation_governor = escalation_governor
         self.state_path = self.vault_dir / "allostasis" / "state.json"
         self.episodes: List[AllostaticStressEpisode] = []
         self.candidates: Dict[str, AllostaticCandidate] = {}
@@ -1810,6 +1812,20 @@ class AllostaticLoopEngine:
             **kwargs,
         )
 
+    def evaluate_escalation(
+        self,
+        *,
+        e_perp_observed: float,
+        domain_profile: Optional[Union[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluates one Gate 4 escalation routing decision on the attached or profile-derived `EscalationGovernor`."""
+        from starbody.escalation import EscalationGovernor
+
+        if self.escalation_governor is None:
+            self.escalation_governor = EscalationGovernor(domain_profile or "robotics")
+        return self.escalation_governor.evaluate(e_perp_observed=e_perp_observed, **kwargs)
+
     def state_summary(self) -> Dict[str, Any]:
         """Returns a clean JSON-serializable snapshot of charter, episodes, candidates & compositions."""
         eps = [ep.to_dict() for ep in reversed(self.episodes)]
@@ -1819,7 +1835,7 @@ class AllostaticLoopEngine:
         approved_count = sum(1 for c in self.candidates.values() if c.status == "APPROVED_SIGNED")
         escalated_count = sum(1 for c in self.candidates.values() if c.status == "ESCALATION_REQUIRED")
         pending_count = sum(1 for c in self.candidates.values() if c.status in ("PENDING_REVIEW", "SHADOW_REHEARSED"))
-        return {
+        out: Dict[str, Any] = {
             "charter": self.charter.to_dict(),
             "episodes": eps,
             "candidates": cands,
@@ -1837,6 +1853,9 @@ class AllostaticLoopEngine:
                 "composed": len(self.composed_cartridges),
             },
         }
+        if self.escalation_governor is not None:
+            out["escalation_summary"] = self.escalation_governor.summary()
+        return out
 
 
 __all__ = [

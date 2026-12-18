@@ -13,3 +13,11 @@ experiments/study_q_differentiation/results/SHA256SUMS.txt text eol=lf
 experiments/study_q_differentiation/results/smoke_qwen05b/SHA256SUMS.txt text eol=lf
 experiments/study_q_differentiation/results/qwen7b/SHA256SUMS.txt text eol=lf
 experiments/study_q_differentiation/results/llama8b/SHA256SUMS.txt text eol=lf
+experiments/study_r_expressiveness/run_study_r_expressiveness.py text eol=lf
+experiments/study_r_expressiveness/results/smoke_qwen05b/*.json -text
+experiments/study_r_expressiveness/results/qwen7b/*.json -text
+experiments/study_r_expressiveness/results/llama8b/*.json -text
+experiments/study_r_expressiveness/results/SHA256SUMS.txt text eol=lf
+experiments/study_r_expressiveness/results/smoke_qwen05b/SHA256SUMS.txt text eol=lf
+experiments/study_r_expressiveness/results/qwen7b/SHA256SUMS.txt text eol=lf
+experiments/study_r_expressiveness/results/llama8b/SHA256SUMS.txt text eol=lf

@@ -113,6 +113,20 @@ from starbody.compose import (
     compose_holonomic_cartridges,
     synthesize_holonomic_commutator,
 )
+from starbody.gated_so import (
+    ConstitutionalLoRACompiler,
+    GatedSOKLayer,
+    apply_constitutional_lora_delta,
+    apply_schur_gated_so_k,
+    build_skew_from_schur,
+    compile_schur_so_k,
+    compute_sphere_gate,
+    fit_benign_protection_subspace,
+    lowdin_orthogonalize_lora_bundle,
+    lowdin_orthogonalize_subspaces,
+    lowdin_reproject_gated_bundle,
+    project_lora_b_nullspace,
+)
 from starbody.connect import (
     StarbodyConnection,
     connect,
@@ -579,4 +593,16 @@ __all__ = [
     "paired_bootstrap_ci",
     "verify_measurement_receipt",
     "verify_so_k_invariants",
+    "ConstitutionalLoRACompiler",
+    "GatedSOKLayer",
+    "apply_constitutional_lora_delta",
+    "apply_schur_gated_so_k",
+    "build_skew_from_schur",
+    "compile_schur_so_k",
+    "compute_sphere_gate",
+    "fit_benign_protection_subspace",
+    "lowdin_orthogonalize_lora_bundle",
+    "lowdin_orthogonalize_subspaces",
+    "lowdin_reproject_gated_bundle",
+    "project_lora_b_nullspace",
 ]

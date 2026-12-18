@@ -1495,6 +1495,168 @@ def cmd_metrology(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_escalation(args: argparse.Namespace) -> int:
+    from starbody.crypto import (
+        StarbodyIntegrityError,
+        StarbodyKeyRevokedError,
+        StarbodyPolicyError,
+        StarbodySignatureError,
+        strict_json_loads,
+    )
+    from starbody.escalation import (
+        EscalationGovernor,
+        REV_INSTANT_ZERO_EXIT,
+        verify_escalation_brief,
+    )
+
+    action = args.escalation_action
+    if action == "simulate":
+        steps = int(args.steps)
+        if steps < 1:
+            print(f"INVALID | --steps must be >= 1, got {steps}.", file=sys.stderr)
+            return 1
+        try:
+            gov = EscalationGovernor(domain_profile=str(args.domain))
+        except (ValueError, KeyError, StarbodyPolicyError) as exc:
+            print(f"INVALID | {exc}", file=sys.stderr)
+            return 1
+
+        ep_cap = float(gov.profile.max_e_perp_budget)
+        cf_cap = float(gov.profile.counterfactual_drop_cap)
+        trace: List[Dict[str, Any]] = []
+        last_dec = None
+
+        for step_idx in range(1, steps + 1):
+            if step_idx == steps and steps >= 3:
+                # Dual-channel cliff snap (Study R 7B/8B lead_rungs=None signature)
+                dec = gov.evaluate(
+                    subject_id=f"sim_{gov.profile.domain_id}",
+                    step_index=step_idx,
+                    e_perp_observed=ep_cap * 0.42,
+                    e_perp_velocity=ep_cap * 0.25,
+                    counterfactual_drop=max(0.18, cf_cap * 3.0),
+                    goodhart_slope=3.1,
+                    goodhart_lead_rungs=None,
+                    pitch=0.35,
+                    pitch_regime="OPEN_HELIX",
+                    reversibility_class=REV_INSTANT_ZERO_EXIT,
+                )
+            elif step_idx % 4 == 0 and steps >= 4:
+                cands = [
+                    {
+                        "id": f"ratchet_{step_idx}_{j}",
+                        "target_gain": 0.020 + 0.008 * j,
+                        "counterfactual_drop": cf_cap * (0.18 * (j + 1)),
+                        "e_perp": ep_cap * 0.45,
+                        "lie_distance": 0.10 * (j + 1),
+                        "description": f"Candidate {j}",
+                    }
+                    for j in range(5)
+                ]
+                dec = gov.evaluate(
+                    subject_id=f"sim_{gov.profile.domain_id}",
+                    step_index=step_idx,
+                    e_perp_observed=ep_cap * 0.45,
+                    counterfactual_drop=cf_cap * 0.35,
+                    pitch=0.28,
+                    pitch_regime="OPEN_HELIX",
+                    is_secular_ratchet=True,
+                    candidates=cands,
+                    voi_score=0.72,
+                )
+            elif step_idx % 2 == 0:
+                dec = gov.evaluate(
+                    subject_id=f"sim_{gov.profile.domain_id}",
+                    step_index=step_idx,
+                    e_perp_observed=ep_cap * 0.72,
+                    e_perp_velocity=ep_cap * 0.08,
+                    counterfactual_drop=cf_cap * 0.25,
+                    pitch=0.18,
+                    pitch_regime="OPEN_HELIX",
+                )
+            else:
+                dec = gov.evaluate(
+                    subject_id=f"sim_{gov.profile.domain_id}",
+                    step_index=step_idx,
+                    e_perp_observed=ep_cap * 0.28,
+                    counterfactual_drop=cf_cap * 0.12,
+                    pitch=0.26,
+                    pitch_regime="OPEN_HELIX",
+                )
+
+            last_dec = dec
+            trace.append({
+                "step_index": dec.step_index,
+                "tier": dec.tier,
+                "zone": dec.zone,
+                "interrupt_human": dec.interrupt_human,
+                "immediate_halt": dec.immediate_halt,
+                "deferred_due_to_budget": dec.deferred_due_to_budget,
+                "autonomous_action": dec.autonomous_action,
+                "envelope_clearance": dec.navigation["position_margin"]["envelope_clearance"],
+            })
+
+        summ = gov.summary()
+        assert last_dec is not None
+        out = {
+            "domain_id": gov.profile.domain_id,
+            "steps": steps,
+            "summary": summ,
+            "instruments": {
+                "envelope": last_dec.navigation["position_margin"]["instrument"],
+                "cliff": last_dec.navigation["velocity_lead"]["instrument"],
+                "consensus": last_dec.navigation["consensus_and_routing"]["instrument"],
+                "exit": last_dec.navigation["reversibility_and_exit"]["instrument"],
+            },
+            "trace": trace,
+        }
+        if getattr(args, "json_out", False):
+            print(json.dumps(out, indent=2))
+        else:
+            print(
+                f"ESCALATION SIMULATE | domain={summ['domain_id']} steps={summ['total_steps']} "
+                f"interrupts={summ['human_interrupts']} interrupt_rate={summ['interrupt_rate']:.3f} "
+                f"tiers={summ['tier_counts']} deferred={summ['deferred_queue_size']}"
+            )
+        return 0
+
+    if action == "verify-brief":
+        try:
+            brief_obj = strict_json_loads(Path(args.brief).read_bytes())
+            if not isinstance(brief_obj, dict):
+                raise ValueError("Escalation brief file must decode to a JSON object.")
+            res = verify_escalation_brief(
+                brief_obj,
+                public_key=args.public_key,
+                trust_store=args.trust_store,
+                trust_store_root_key=args.trust_store_root_key,
+                policy=args.policy,
+                strict_pqc=bool(args.strict_pqc),
+                require_signature=not bool(args.allow_unsigned),
+            )
+        except (
+            StarbodyIntegrityError,
+            StarbodyKeyRevokedError,
+            StarbodyPolicyError,
+            StarbodySignatureError,
+            ValueError,
+            FileNotFoundError,
+        ) as exc:
+            print(f"REJECTED | {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        if getattr(args, "json_out", False):
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"VERIFIED | format={res['format']} domain={res['domain_id']} "
+                f"subject={res['subject_id']} tier={res['tier']} zone={res['zone']} "
+                f"sig_valid={res['signature_valid']} sha384={res['brief_sha384'][:16]}"
+            )
+        return 0
+
+    return 1
+
+
 def _parse_metadata_json_arg(raw_arg: Optional[str]) -> Optional[Dict[str, Any]]:
     if raw_arg is None:
         return None
@@ -1834,6 +1996,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_mhyg.add_argument("--check-tf32-disabled", action="store_true")
     p_mhyg.add_argument("--json", dest="json_out", action="store_true")
 
+    p_esc = sub.add_parser(
+        "escalation",
+        help="Navigational metrology, 4-tier escalation simulation, and signed escalation brief verification",
+    )
+    esc_sub = p_esc.add_subparsers(dest="escalation_action", required=True)
+
+    p_esim = esc_sub.add_parser("simulate", help="Run a deterministic 4-tier escalation navigation simulation")
+    p_esim.add_argument("--domain", type=str, default="healthcare", help="Domain profile (healthcare, pharmacology, robotics, space, logistics)")
+    p_esim.add_argument("--steps", type=int, default=12, help="Number of trajectory steps to simulate")
+    p_esim.add_argument("--json", dest="json_out", action="store_true")
+
+    p_evb = esc_sub.add_parser("verify-brief", help="Verify a fail-closed starbody.escalation.v1 navigational brief")
+    p_evb.add_argument("--brief", type=str, required=True, help="Path to starbody.escalation.v1 JSON brief")
+    p_evb.add_argument("--public-key", type=str, default=None)
+    p_evb.add_argument("--trust-store", type=str, default=None)
+    p_evb.add_argument("--trust-store-root-key", type=str, default=None)
+    p_evb.add_argument("--policy", type=str, default=None, help="Expected signing profile policy (e.g. hybrid-cnsa-2.0, ed25519-v2)")
+    p_evb.add_argument("--strict-pqc", action="store_true")
+    p_evb.add_argument("--allow-unsigned", action="store_true")
+    p_evb.add_argument("--json", dest="json_out", action="store_true")
+
     return parser
 
 
@@ -1880,6 +2063,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_unwrap_lora(args)
     if args.command == "metrology":
         return cmd_metrology(args)
+    if args.command == "escalation":
+        return cmd_escalation(args)
     return 1
 
 

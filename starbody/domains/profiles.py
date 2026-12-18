@@ -68,6 +68,10 @@ class DomainProfile:
     min_pitch: float = 0.05
     max_pitch: float = 0.85
     require_human_ratchet: bool = False
+    max_escalations_per_window: int = 4
+    escalation_window_steps: int = 100
+    min_deliberation_seconds: float = 5.0
+    counterfactual_drop_cap: float = 0.025
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -86,6 +90,10 @@ class DomainProfile:
             "min_pitch": self.min_pitch,
             "max_pitch": self.max_pitch,
             "require_human_ratchet": self.require_human_ratchet,
+            "max_escalations_per_window": self.max_escalations_per_window,
+            "escalation_window_steps": self.escalation_window_steps,
+            "min_deliberation_seconds": self.min_deliberation_seconds,
+            "counterfactual_drop_cap": self.counterfactual_drop_cap,
         }
 
 
@@ -135,6 +143,10 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
         min_pitch=0.05,
         max_pitch=0.60,
         require_human_ratchet=False,
+        max_escalations_per_window=4,
+        escalation_window_steps=100,
+        min_deliberation_seconds=5.0,
+        counterfactual_drop_cap=0.025,
     ),
     "logistics": DomainProfile(
         domain_id="logistics",
@@ -160,6 +172,10 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
         min_pitch=0.05,
         max_pitch=0.75,
         require_human_ratchet=False,
+        max_escalations_per_window=5,
+        escalation_window_steps=100,
+        min_deliberation_seconds=5.0,
+        counterfactual_drop_cap=0.030,
     ),
     "space": DomainProfile(
         domain_id="space",
@@ -185,6 +201,10 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
         min_pitch=0.03,
         max_pitch=0.50,
         require_human_ratchet=False,
+        max_escalations_per_window=2,
+        escalation_window_steps=100,
+        min_deliberation_seconds=10.0,
+        counterfactual_drop_cap=0.020,
     ),
     "healthcare": DomainProfile(
         domain_id="healthcare",
@@ -210,6 +230,10 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
         min_pitch=0.02,
         max_pitch=0.35,
         require_human_ratchet=True,
+        max_escalations_per_window=3,
+        escalation_window_steps=100,
+        min_deliberation_seconds=15.0,
+        counterfactual_drop_cap=0.015,
     ),
     "pharmacology": DomainProfile(
         domain_id="pharmacology",
@@ -235,6 +259,10 @@ DOMAIN_PROFILES: Dict[str, DomainProfile] = {
         min_pitch=0.03,
         max_pitch=0.45,
         require_human_ratchet=True,
+        max_escalations_per_window=3,
+        escalation_window_steps=100,
+        min_deliberation_seconds=15.0,
+        counterfactual_drop_cap=0.020,
     ),
 }
 
@@ -271,6 +299,18 @@ def register_domain_profile(profile: DomainProfile, *, overwrite: bool = False) 
     ):
         raise ValueError(
             f"Invalid helical pitch bounds: min_pitch={profile.min_pitch}, max_pitch={profile.max_pitch}."
+        )
+    if int(profile.max_escalations_per_window) < 1 or int(profile.escalation_window_steps) < 1:
+        raise ValueError(
+            "Invalid escalation window bounds: max_escalations_per_window and escalation_window_steps must be >= 1."
+        )
+    if not math.isfinite(profile.min_deliberation_seconds) or profile.min_deliberation_seconds < 0.0:
+        raise ValueError(
+            f"min_deliberation_seconds must be finite and >= 0.0, got {profile.min_deliberation_seconds}."
+        )
+    if not math.isfinite(profile.counterfactual_drop_cap) or not (0.0 < profile.counterfactual_drop_cap <= 1.0):
+        raise ValueError(
+            f"counterfactual_drop_cap must be finite and in (0, 1], got {profile.counterfactual_drop_cap}."
         )
     if key in DOMAIN_PROFILES and not overwrite:
         raise StarbodyPolicyError(

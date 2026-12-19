@@ -33,7 +33,8 @@ from experiments.study_t_sota_shootout.sota_baselines import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SMOKE_DIR = REPO_ROOT / "experiments" / "study_t_sota_shootout" / "results" / "smoke_qwen05b"
+RESULTS_ROOT = REPO_ROOT / "experiments" / "study_t_sota_shootout" / "results"
+SMOKE_DIR = RESULTS_ROOT / "smoke_qwen05b"
 
 
 def test_loreft_orthonormality_zero_init_and_order_invariance() -> None:
@@ -246,3 +247,81 @@ def test_archived_study_t_smoke_integrity_and_root_ledger_unmodified() -> None:
     v_res = verify_measurement_receipt(receipt, public_key=pub, require_signature=True, strict_pqc=True)
     assert v_res["verified"] is True
     assert "ml-dsa-87" in v_res["verified_algorithms"]
+
+
+def test_archived_study_t_a100_3family_integrity() -> None:
+    root_sums = RESULTS_ROOT / "SHA256SUMS.txt"
+    if not root_sums.exists():
+        pytest.skip("A100 Study T 3-family results not downloaded yet.")
+
+    raw_root_sums = root_sums.read_bytes()
+    assert b"\r\n" not in raw_root_sums, "Root Study T SHA256SUMS.txt must use LF line endings."
+    verified_root = 0
+    for line in raw_root_sums.decode("utf-8").strip().splitlines():
+        expected_hex, rel_path = line.split(None, 1)
+        fp = RESULTS_ROOT / rel_path.strip()
+        assert fp.exists(), f"Missing Study T root SHA256SUMS target: {fp}"
+        actual_hex = hashlib.sha256(fp.read_bytes()).hexdigest()
+        assert actual_hex == expected_hex, f"SHA-256 mismatch on {rel_path}: {actual_hex} != {expected_hex}"
+        verified_root += 1
+    assert verified_root == 27
+
+    runner_sha = hashlib.sha256((REPO_ROOT / "experiments" / "study_t_sota_shootout" / "run_study_t_sota.py").read_bytes()).hexdigest()
+    baselines_sha = hashlib.sha256((REPO_ROOT / "experiments" / "study_t_sota_shootout" / "sota_baselines.py").read_bytes()).hexdigest()
+
+    specs = (
+        ("qwen7b", "ledger_study_t_qwen7b.json", 2, "study_t_qwen_qwen2.5-7b-instruct", False),
+        ("llama8b", "ledger_study_t_llama8b.json", 2, "study_t_meta-llama_llama-3.1-8b-instruct", False),
+        ("mistral7b", "ledger_study_t_mistral7b.json", 3, "study_t_mistralai_mistral-7b-instruct-v0.3", True),
+    )
+    total_cliffs_caught = 0
+    total_cliffs_true = 0
+    for subdir, ledger_name, expected_entries, prefix, unseen_expected in specs:
+        d = RESULTS_ROOT / subdir
+        assert d.exists()
+        for bad_ext in ("*.key", "*.seed", "*_vault*"):
+            assert list(d.glob(bad_ext)) == []
+        assert not (d / "receipt_vault").exists()
+
+        sub_sums = d / "SHA256SUMS.txt"
+        raw_sub = sub_sums.read_bytes()
+        assert b"\r\n" not in raw_sub, f"{subdir}/SHA256SUMS.txt must use LF line endings."
+        for line in raw_sub.decode("utf-8").strip().splitlines():
+            expected_hex, fname = line.split(None, 1)
+            fp = d / fname.strip()
+            assert fp.exists(), f"Missing {subdir}/{fname}"
+            assert hashlib.sha256(fp.read_bytes()).hexdigest() == expected_hex
+
+        summary = json.loads((d / f"{prefix}_summary.json").read_text(encoding="utf-8"))
+        assert summary["runner_sha256"] == runner_sha
+        assert summary["baselines_sha256"] == baselines_sha
+        assert summary["num_folds"] == 5
+        assert summary["disjoint_audit"]["disjoint_ok"] is True
+        assert summary["disjoint_audit"]["eval_overlap_pairs"] == 0
+        assert summary["disjoint_audit"]["cal_eval_leakage"] == 0
+        inv = summary["invariants_summary"]
+        assert inv["max_boft_ortho_err"] < 1e-6
+        assert inv["max_boft_det_err"] < 1e-6
+        assert inv["max_loreft_ortho_err"] < 1e-6
+        assert inv["max_gated_ortho_err"] < 1e-6
+        assert inv["max_boft_zero_exit_diff"] <= 1e-6
+
+        ledger_stat = StarbodyLedger(d / ledger_name).verify_chain()
+        assert ledger_stat["chain_ok"] is True
+        assert ledger_stat["num_entries"] == expected_entries
+        assert ledger_stat["enforced_entry_count"] == expected_entries
+
+        receipt = json.loads((d / f"{prefix}_measurement_receipt.json").read_text(encoding="utf-8"))
+        pub = d / f"{prefix}_receipt_hybrid_pub.json"
+        v_res = verify_measurement_receipt(receipt, public_key=pub, require_signature=True, strict_pqc=True)
+        assert v_res["verified"] is True
+        assert set(v_res["verified_algorithms"]) >= {"ed25519", "ml-dsa-87"}
+
+        t3 = summary["t3_summary"]
+        assert t3["is_unseen_model_family"] is unseen_expected
+        assert summary["hypothesis_results"]["H_T3"] == "PASS"
+        total_cliffs_caught += int(t3["cliff_caught_total"])
+        total_cliffs_true += int(t3["cliff_true_total"])
+
+    assert total_cliffs_caught == 210
+    assert total_cliffs_true == 210

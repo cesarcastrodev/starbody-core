@@ -972,7 +972,7 @@
           </p>
           <div class="hero-cta-row">
             <a id="watch-trailer-cta" class="btn btn-primary" href="#showcase">Watch 60s Trailer</a>
-            <a id="hero-preprint-cta" class="btn btn-secondary" href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Read v5.7 Preprint (PDF)</a>
+            <a id="hero-preprint-cta" class="btn btn-secondary" href="downloads/Constitutional_Orthogonal_Adaptation_Starbody_Preprint.pdf" target="_blank" rel="noopener">Read Flagship Preprint (PDF)</a>
             <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core" target="_blank" rel="noopener">Inspect on GitHub</a>
             <a class="btn btn-ghost" href="https://github.com/cesarcastrodev/starbody-core/blob/main/docs/PITCH_ONE_PAGER.md" target="_blank" rel="noopener">Pitch One-Pager</a>
           </div>
@@ -1672,6 +1672,14 @@ assert verified["manifestation"]["alcoa_plus"] is True</pre>
         </table>
       </div>
       <p style="font-size:12.5px;color:var(--text-muted);margin-top:12px;">
+        <strong>Study T (15 Disjoint A100 Folds: Qwen2.5-7B, Llama-3.1-8B &amp; Unseen Mistral-7B-v0.3 + Stage T-0):</strong> <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/run_study_t_sota.py" target="_blank" rel="noopener">run_study_t_sota.py</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/sota_baselines.py" target="_blank" rel="noopener">sota_baselines.py</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/Study_T_SOTA_Shootout_Colab_A100.ipynb" target="_blank" rel="noopener">Colab A100 Notebook (3 Families)</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/results/SHA256SUMS.txt" target="_blank" rel="noopener">Study T A100 SHA256SUMS.txt (27 files)</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/results/qwen7b/ledger_study_t_qwen7b.json" target="_blank" rel="noopener">Qwen-7B ledger</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/results/llama8b/ledger_study_t_llama8b.json" target="_blank" rel="noopener">Llama-8B ledger</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/results/mistral7b/ledger_study_t_mistral7b.json" target="_blank" rel="noopener">Mistral-7B ledger</a> &middot;
+        <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_t_sota_shootout/results/smoke_qwen05b/SHA256SUMS.txt" target="_blank" rel="noopener">Stage T-0 SHA256SUMS.txt</a>.<br />
         <strong>Study S (Gate 4, <code class="inline">v5.8.0</code>):</strong> <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_s_escalation_navigation/results/SHA256SUMS.txt" target="_blank" rel="noopener">Study S SHA256SUMS.txt (5 files)</a> &middot;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_s_escalation_navigation/results/ledger_study_s_gate4.json" target="_blank" rel="noopener">Study S ledger (2 entries)</a> &middot;
         <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/experiments/study_s_escalation_navigation/results/study_s_gate4_measurement_receipt.json" target="_blank" rel="noopener">Study S receipt</a> &middot;
@@ -1983,16 +1991,16 @@ docker compose up -d</pre>
       </div>
 
       <article id="flagship-preprint-card" class="card highlight" style="margin-bottom:18px;">
-        <span class="pill-tag green">NEW &middot; v5.7.0 Preprint (PDF + arXiv LaTeX) &middot; Study O</span>
-        <h3>Open-Helix Representation Control: Norm-Preserving <code class="inline">SO(k)</code> Holonomic Commutators, Dual-Barrier Pitch Regulation, and Magnetic Sheaf Cycle Holonomy Across <code class="inline">0.5B&ndash;7B</code> Models</h3>
+        <span class="pill-tag green">PRIMARY MANUSCRIPT &middot; Multi-Seed 7B&ndash;8B Line (Studies P &rarr; Q &rarr; R &rarr; T + E7)</span>
+        <h3>Constitutional Orthogonal Adaptation, Dissent-Preserving Multi-Trait Composition, and Adversarial Sheaf Auditing for Large Language Models</h3>
         <p>
-          Full technical manuscript unifying the <code class="inline">v5.7.0</code> Open-Helix kernel (pinned commit <code class="inline">8e150672</code>) with all 7 single-seed GPU runs across <code class="inline">Qwen2.5-0.5B</code> (RTX 3050), <code class="inline">Qwen2.5-3B</code> (Colab L4), <code class="inline">Qwen2.5-7B</code> (Colab A100), a simulated 2-DOF SCARA kinematic arm, and a simulated <code class="inline">PharmaADMETScoreNet</code> MLP. Reports small-sample 95% Clopper&ndash;Pearson binomial intervals, explicit threshold revisions (<code class="inline">Tier 1 &rarr; 1b</code> abs-to-rel L2), pre-computed per-angle canary PPL gating, <code class="inline">6-agent</code> synthetic debate (<code class="inline">16/16</code> per regime, zero MMLU loaded), exploratory designations (<code class="inline">&theta;=0.25</code>, Fix 1C, <code class="inline">O4 -53.53%</code>), and verified <code class="inline">SHA256SUMS.txt</code> artifacts across three isolated hash-chained ledgers (sealed in-ledger before each run, no external TSA).
+          Primary scientific manuscript unifying our complete 5-seed Colab Pro A100 studies on <code class="inline">Qwen2.5-7B-Instruct</code> and <code class="inline">Llama-3.1-8B-Instruct</code> (Studies <code class="inline">P</code>, <code class="inline">Q</code>, <code class="inline">R</code>: L&ouml;wdin <code class="inline">C-LoRA</code> Pareto dominance, <code class="inline">Gated-SO(32)</code> Turn-3 override resistance, <code class="inline">2x2</code> loop-breaking falsification, and <code class="inline">60/60</code> real 5-agent debates) with our completed 15-fold 3-family A100 Study T SOTA evaluation (<code class="inline">LoReFT</code>, <code class="inline">Cayley BOFT</code>, <code class="inline">DARE-TIES</code>), open-ended <code class="inline">HumanEval</code>/<code class="inline">JailbreakBench</code>, blind unseen <code class="inline">Mistral-7B-v0.3</code> testing (<code class="inline">210/210</code> blind capability cliffs halted by frozen <code class="inline">EscalationGovernor</code>), and regime-blind sequential <code class="inline">ARC-Challenge</code> adaptive covert adversaries. <em>(Exploratory <code class="inline">Study O</code> and conceptual notes remain separated in <code class="inline">paper/README.md</code>.)</em>
         </p>
         <div class="action-row" style="margin-top:4px;">
-          <a id="download-preprint-pdf" class="btn btn-primary btn-sm" href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Read / Download Preprint (PDF)</a>
-          <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/open_helix_control_smp_v5_7.tex" target="_blank" rel="noopener">LaTeX Source (.tex)</a>
-          <a class="btn btn-ghost btn-sm" href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/build_v57_open_helix_preprint.py" target="_blank" rel="noopener">Reproducible Build Script</a>
-          <a class="btn btn-ghost btn-sm" href="#open-helix">Inspect Study O Ledgers &darr;</a>
+          <a id="download-preprint-pdf" class="btn btn-primary btn-sm" href="downloads/Constitutional_Orthogonal_Adaptation_Starbody_Preprint.pdf" target="_blank" rel="noopener">Read Flagship Preprint (PDF)</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/constitutional_orthogonal_adaptation.tex" target="_blank" rel="noopener">LaTeX Source (.tex)</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/README.md" target="_blank" rel="noopener">Evidentiary Firewall (paper/README.md)</a>
+          <a class="btn btn-ghost btn-sm" href="downloads/Open_Helix_Control_SMP_v5_7_Preprint.pdf" target="_blank" rel="noopener">Exploratory Study O PDF</a>
         </div>
       </article>
 
@@ -2012,10 +2020,10 @@ docker compose up -d</pre>
         </article>
 
         <article class="card">
-          <span class="pill-tag">Bio/acc &amp; ICON Bridge</span>
+          <span class="pill-tag">Position Essay (Non-Empirical)</span>
           <h3>Cotangent Metrology Across Substrates</h3>
-          <p>Bridges SMP silicon benchmarks with Dodig-Crnkovic&rsquo;s ICON, Levin&rsquo;s bioelectric agency, and biological computationalism.</p>
-          <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md" target="_blank" rel="noopener" style="margin-top:auto;">Read Position Paper &rarr;</a>
+          <p>Prospective conceptual essay connecting SMP silicon manifolds with Dodig-Crnkovic&rsquo;s ICON and biological computation (speculative synthesis, not wet-lab evidence).</p>
+          <a href="https://github.com/cesarcastrodev/starbody-core/blob/main/paper/BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md" target="_blank" rel="noopener" style="margin-top:auto;">Read Position Essay &rarr;</a>
         </article>
 
         <article class="card">

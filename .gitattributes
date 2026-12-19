@@ -21,3 +21,6 @@ experiments/study_r_expressiveness/results/SHA256SUMS.txt text eol=lf
 experiments/study_r_expressiveness/results/smoke_qwen05b/SHA256SUMS.txt text eol=lf
 experiments/study_r_expressiveness/results/qwen7b/SHA256SUMS.txt text eol=lf
 experiments/study_r_expressiveness/results/llama8b/SHA256SUMS.txt text eol=lf
+experiments/study_s_escalation_navigation/run_study_s_escalation.py text eol=lf
+experiments/study_s_escalation_navigation/results/*.json -text
+experiments/study_s_escalation_navigation/results/SHA256SUMS.txt text eol=lf

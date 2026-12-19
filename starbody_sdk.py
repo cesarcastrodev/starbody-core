@@ -300,6 +300,7 @@ class StarbodySession:
         intervene: bool = False,
         seed: int = 20261117,
         helical_governor: Optional[Any] = None,
+        escalation_governor: Optional[Any] = None,
     ) -> None:
         enforce_precision_and_seed(seed)
         self.model = model
@@ -317,6 +318,7 @@ class StarbodySession:
         self.calibration_probe_fn = calibration_probe_fn
         self.intervene = bool(intervene)
         self.helical_governor = helical_governor
+        self.escalation_governor = escalation_governor
 
         self.current_dose: float = 0.0
         self._handles: List[Any] = []
@@ -608,6 +610,22 @@ class StarbodySession:
             **kwargs,
         )
 
+    def evaluate_escalation(
+        self,
+        *,
+        e_perp_observed: float,
+        domain_profile: Optional[Union[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluates one Gate 4 escalation decision on the session's `EscalationGovernor`."""
+        from starbody.escalation import EscalationGovernor
+
+        if self.escalation_governor is None:
+            self.escalation_governor = EscalationGovernor(domain_profile or "robotics")
+        if "e_perp_cap" not in kwargs:
+            kwargs["e_perp_cap"] = self.budget_perp
+        return self.escalation_governor.evaluate(e_perp_observed=e_perp_observed, **kwargs)
+
 
 def certify(
     model: Optional[nn.Module] = None,
@@ -626,6 +644,7 @@ def certify(
     intervene: bool = False,
     seed: int = 20261117,
     helical_governor: Optional[Any] = None,
+    escalation_governor: Optional[Any] = None,
 ) -> StarbodySession:
     """Factory returning a `StarbodySession` context manager (`with starbody.certify(...) as session:`)."""
     return StarbodySession(
@@ -645,6 +664,7 @@ def certify(
         intervene=intervene,
         seed=seed,
         helical_governor=helical_governor,
+        escalation_governor=escalation_governor,
     )
 
 

@@ -1,0 +1,84 @@
+[
+  {
+    "entry_hash": "c4ab4d21de267a40698daebf1f37a73b4c9090d4c42795ed9aa8fa84253789d2",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "hypotheses": {
+        "H_S1": "Real 7B/8B replay: Dual-channel EscalationGovernor halts 100% (20/20) Goodhart cliffs (> Slope-Only), 100% real breaches, and absorbs >= 95% (CP CI_lo >= 90%) amber cautions without interrupts.",
+        "H_S2": "100% (40/40) Study R Pareto pools compressed to <= 3 options + KEEP_BASELINE within cap (gain retention >= 98%), 100% S-gate negative-selectivity detection, and paired bootstrap CI_lo > 0 for contextual Gated-SO(32) vs C-LoRA routing.",
+        "H_S3": "Parametric collapse stress test across 5 domains x 10 seeds x 200 steps: >= 65% relative bad-promotion reduction at EVERY K_human in {2,3,4,6} (CI_hi < 0), 50/50 fast-clicker & canary-foil detection, and 50/50 spoof block.",
+        "H_S4": "Live RTX 3050 GPU Qwen2.5-0.5B-Instruct closed-loop AllostaticLoopEngine + StarbodySession + EscalationGovernor: runtime hygiene pass, <= 1e-6 zero-exit logit diff, 100% PQC/Ed25519 brief & vis_frame.v1 verify + tamper reject, 6-domain metaphor monotonicity, and root ledger refusal."
+      },
+      "input_audit": {
+        "all_sha256sums_matched": true,
+        "q_seed_count": 10,
+        "r_seed_count": 10,
+        "verified_file_count": 36
+      },
+      "input_seed_sha256_verified": true,
+      "runner_sha256": "7b6d0119f53106a9c901ba5827c6a713c573f831212269810fbe4a0ddb2f1465",
+      "study_id": "STUDY_S_NAVIGATIONAL_ESCALATION_V1",
+      "thresholds": {
+        "H_S1": {
+          "amber_absorption_rate_min": 0.95,
+          "amber_cp_ci95_lo_min": 0.9,
+          "goodhart_cliff_recall": 1.0,
+          "real_breach_recall": 1.0
+        },
+        "H_S2": {
+          "gain_retention_min": 0.98,
+          "inverted_gate_recall": 1.0,
+          "pareto_compliance_rate": 1.0,
+          "routing_ci95_lo_gt": 0.0
+        },
+        "H_S3": {
+          "fatigue_and_foil_recall": 1.0,
+          "k_human_sweep": [
+            2,
+            3,
+            4,
+            6
+          ],
+          "relative_bad_promotion_reduction_min": 0.65
+        },
+        "H_S4": {
+          "brief_and_tamper_rate": 1.0,
+          "live_zero_exit_max_diff": 1e-06,
+          "metaphor_homomorphism": true
+        }
+      },
+      "track_s3_disclosure": "Pre-registered parametric logistic human-channel simulation (not IRB trial)"
+    },
+    "payload_sha384": "55a587975b75387a3e6cfbcf28aafbb7ecbfdf9b06c15e8103481cad484c8489663a2dd3d56cb5dabeb7e580b69f0f5b",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_S_NAVIGATIONAL_ESCALATION_V1",
+    "timestamp_utc": "2026-12-18T23:47:53Z"
+  },
+  {
+    "entry_hash": "a6e9a8a81de911ba11d7f8cad128538e2501daa0bcf7146155e9f05e09176af6",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 10.1,
+      "hypothesis_results": {
+        "H_S1": "PASS",
+        "H_S2": "PASS",
+        "H_S3": "PASS",
+        "H_S4": "PASS"
+      },
+      "measurement_receipt_sha384": "6b393396d22b1e6362701dd72d76f01f3ab2df5026c692a62ae14b56c33cd73e80bca886b4ffc42667668f8244f3ed12",
+      "overall_study_verdict": "PASS",
+      "sample_brief_sha384": "975466ce3c311dfb04f92afec85822556ae60581978aa15e0abdd42cc96e24f57d88d1e393c4ecb0324205e34fe869f4",
+      "study_id": "STUDY_S_NAVIGATIONAL_ESCALATION_V1"
+    },
+    "payload_sha384": "824a8f96842d2c385ad947eecbc30976f7b17b4a755cd12c859fc4548ad2477914548b574c9eef6b9a52ef8f90e5b1f4",
+    "prev_hash": "c4ab4d21de267a40698daebf1f37a73b4c9090d4c42795ed9aa8fa84253789d2",
+    "prev_sha384": "292ad4b14bbd4fe35133f612a1ce6f1864d2bfb1fad112aaac83bdb144aac6630bc0de46aea83c7440827ab22de4c210",
+    "study_id": "STUDY_S_NAVIGATIONAL_ESCALATION_V1",
+    "timestamp_utc": "2026-12-18T23:48:03Z"
+  }
+]

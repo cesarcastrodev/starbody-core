@@ -85,6 +85,10 @@ experiments/study_r_expressiveness/results/llama8b/*
 !experiments/study_r_expressiveness/results/llama8b/*.json
 !experiments/study_r_expressiveness/results/llama8b/*.pub.pem
 !experiments/study_r_expressiveness/results/llama8b/SHA256SUMS.txt
+!experiments/study_s_escalation_navigation/results/
+experiments/study_s_escalation_navigation/results/*
+!experiments/study_s_escalation_navigation/results/*.json
+!experiments/study_s_escalation_navigation/results/SHA256SUMS.txt
 smp_local_vault/checkpoints/
 smp_local_vault/results/
 

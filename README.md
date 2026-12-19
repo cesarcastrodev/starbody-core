@@ -1,12 +1,15 @@
 # starbody-core v5.8.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Version](https://img.shields.io/badge/version-v5.8.0-0ea5e9)](pyproject.toml)
+[![Release](https://img.shields.io/badge/release-v5.8.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.8.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
 
-**Constitution and lineage machinery for adaptive AI systems: intelligence may propose representation or policy changes, while authority to enact change remains bounded by measurement, independent adjudication, explicit human sign-off, preserved history, and exit.** `starbody-core` packages behavioral patches as post-quantum signed, zero-`pickle` `.starbody` v2.0.0 containers (`ML-DSA-87`/`65` + `Ed25519` + `SHA-384`) paired with norm-preserving `SO(k)` Lie rotations, calibrated float64/statistical metrology (`starbody.measurement.v1`), hardened multi-tenant runtime `E_perp` & coherence guards, permutation-invariant Measure II multi-agent interactome auditing (`Magnetic Sheaf + Hypergraph + Byzantine/J-PACT + Conformal`), pre-registration-enforced hash-chained ledgers, and entry-point plugins (`starbody.profiles`). See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
+**Constitution and lineage machinery for adaptive AI systems: intelligence may propose representation or policy changes, while authority to enact change remains bounded by measurement, independent adjudication, explicit human sign-off, preserved history, and exit.** `starbody-core` packages AI behavioral updates as cryptographically signed, zero-`pickle` adapters (`.starbody` v2.0.0) that steer models through norm-preserving orthogonal rotations and revert bit-exactly to zero on exit. Before any change takes effect, independent held-out checks, hard drift boundaries, and a 4-tier escalation governor absorb routine adjustments automatically and interrupt humans only for high-stakes trade-offs or sudden capability cliffs. See [docs/PITCH_ONE_PAGER.md](docs/PITCH_ONE_PAGER.md) or run `python examples/pitch_demo_90s.py`.
+
+![Study S (Gate 4): 7B/8B Cliff Detection, Context Routing CIs, Fatigue Filtering & Live GPU Zero-Exit](figures/fig_v58_studyS_gate4_escalation.png)
+*Measured on real silicon ([Study S](experiments/study_s_escalation_navigation/results/SHA256SUMS.txt) & [Study R](experiments/study_r_expressiveness/results/SHA256SUMS.txt), `Qwen2.5-7B` & `Llama-3.1-8B` replay + live `RTX 3050` GPU): `20/20` capability cliffs halted (vs. `0/20` slope-only), `743/743` routine cautions absorbed with zero human interrupts, `+10–16pp` Turn-3 adversarial override separation, and `0.0e+00` live zero-exit logit drift under `ML-DSA-87` + `Ed25519` signed receipts.*
 
 ```mermaid
 flowchart TB
@@ -62,6 +65,8 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 ---
 
 ## What's New in `v5.8.0` — Instrumentation Hardening
+
+> **In plain terms:** `v5.8.0` hardens the measurement, isolation, and human-oversight layer so an adapting model cannot silently degrade on held-out benchmarks or overwhelm human reviewers with routine alerts. Routine adjustments stay silent, sudden capability cliffs trigger instant rollback to the unsteered model, and every empirical claim is sealed inside a signed measurement receipt (grounded in 7B–8B Studies P, Q, and R below).
 
 - **Gate 4 — Navigational Metrology & Bandwidth-Capped Escalation (`starbody/escalation.py`, `starbody.escalation.v1`, `allostasis.py`, `starbody_sdk.py`):** Solves human rubber-stamp fatigue (attestation collapse) while turning raw geometric, counterfactual, and sheaf telemetry into domain-native navigational briefs grounded in Studies P, Q, and R:
   - **4-Tier Interrupt Filter & Runtime Wiring (`EscalationGovernor`):** Routes reversible interior steps (`TIER_0`) and near-wall margin damping / `CLOSED_LOOP` / `ECHO_CHAMBER` containment (`TIER_1`) with `0` human interrupts, budgets Pareto-folded `TIER_2` secular ratchets (`<= 3` waypoints + `KEEP_BASELINE`, VOI-ranked deferral queue), fires unthrottled `TIER_3` halts with `REV_INSTANT_ZERO_EXIT` staging on `CLIFF_RED`, and wires opt-in `evaluate_escalation()` + `escalation_summary` directly into `AllostaticLoopEngine` and `StarbodySession`/`certify`.

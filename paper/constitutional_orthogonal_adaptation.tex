@@ -1,0 +1,82 @@
+\documentclass[twocolumn]{article}
+\usepackage[margin=0.68in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\graphicspath{{./}{../}{figures/}{../figures/}}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  citecolor=blue!60!black
+}
+
+\title{\textbf{Constitutional Orthogonal Adaptation, Dissent-Preserving Multi-Trait Composition, and Adversarial Sheaf Auditing for Large Language Models}}
+\author{C\'esar Castro \\ \texttt{@neuroratio} \\ \url{https://github.com/cesarcastrodev/starbody-core}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Runtime behavioral differentiation of pretrained large language models typically confronts a three-way pathology: additive activation steering injects off-manifold norm drift, unconstrained low-rank fine-tuning triggers severe capability collapse (up to $18.80\,\mathrm{pp}$ MMLU-Pro degradation on \texttt{Llama-3.1-8B} anti-sycophancy) and catastrophic merge interference ($-18.20\,\mathrm{pp}$ Corrigibility inversion under TIES-Merging), and negative outcomes frequently remain unrecorded. We evaluate a strictly pre-registered suite of geometric and sheaf-theoretic runtime controls (\texttt{starbody-core v5.8.0}, Studies \texttt{P} $\to$ \texttt{Q} $\to$ \texttt{R} $\to$ \texttt{T}) across \texttt{Qwen2.5-7B-Instruct}, \texttt{Llama-3.1-8B-Instruct}, and unseen \texttt{Mistral-7B-Instruct-v0.3}, sealing predictions and runner hashes in hash-chained ledgers prior to execution and preserving every falsified hypothesis alongside passes. First, while learnable $SO(8)$ rotations preserve exact norm invariance with $0.0$ Lie matrix order hysteresis, a strict $2\times 2$ factorial ablation (\texttt{Study P}) refutes standalone greedy $SO(8)$ repetition loop-breaking (\texttt{H\_P3: FAIL}) and \texttt{Study Q} exposes an expressiveness ceiling under 3-way composition (\texttt{H\_Q2: FAIL}). Second, upgrading to Schur context-gated \texttt{Gated-SO(32)} and benign-null-space Constitutionalized Orthogonal LoRA (\texttt{C-LoRA}) with symmetric L\"owdin orthogonalization (\texttt{Study R}) reduces \texttt{Llama-8B} MMLU-Pro collapse from $18.60\,\mathrm{pp}$ to $1.80\,\mathrm{pp}$, achieves $+0.1186$ (\texttt{7B}) and $+0.1133$ (\texttt{8B}, $0.00\,\mathrm{pp}$ MMLU drop) 3-way harmonic gain at $\le 2.40\times 10^{-14}$ permutation hysteresis, and reveals a sharp structural dissociation: un-gated \texttt{C-LoRA} dominates clean composition ($+7.38\,\mathrm{pp}$) whereas context-gated $SO(32)$ dominates 3-turn adversarial overrides ($+16.20\,\mathrm{pp}$ on \texttt{7B}, $+10.00\,\mathrm{pp}$ on \texttt{8B}). Third, \texttt{Study T} evaluates strict pairwise-disjoint 5-fold splits against \texttt{LoReFT}, 2-factor Cayley \texttt{BOFT}, and \texttt{DARE-TIES} on open-ended \texttt{HumanEval} and \texttt{JailbreakBench}. Fourth, contrasting scripted-edge GSM8K debates (\texttt{Study Q4b}: $60/60$ across observability tiers) against \textbf{regime-blind} sequential \texttt{ARC-Challenge} adaptive covert adversaries (\texttt{Study T4}) delineates exact detection boundaries under subtle deception, $2/5$ collusion, and paraphrased echo camouflage.
+\end{abstract}
+
+\section{Introduction \& Experimental Discipline}
+Rather than bundling exploratory control toys and position essays alongside multi-seed LLM science, this manuscript narrows strictly to pre-registered multi-seed transformer studies (\texttt{Studies P, Q, R, T}) and public-benchmark PEFT verification (\texttt{E7}). All predictions, runner SHA-256 digests, and hypotheses are sealed in isolated \texttt{prereg-enforced-v1} ledgers before evaluation, backed by signed \texttt{starbody.measurement.v1} receipts (\texttt{ML-DSA-87} + \texttt{Ed25519}).
+
+\section{Methods: Geometric Steering \& Sheaf Metrology}
+\subsection{Schur Gated-$SO(k)$, C-LoRA \& L\"owdin Orthogonality}
+Context-gated \texttt{GatedSOKLayer} (\texttt{starbody/gated\_so.py}) diagonalizes skew-symmetric generators $A \in \mathfrak{so}(k)$ via real Schur blocks $Q \Sigma(\omega) Q^\top$ inside orthonormal rank-$k$ frames $U$, modulating angles with bounded latent gating $g(h) \in [0, \gamma_{\max}]$ for $O(k)$ exact norm preservation and $0.0$ detach exit. \texttt{C-LoRA} projects Rank-4 MLP \texttt{lora\_B} columns onto $U_{\text{protect}}^\perp$ fitted on disjoint academic anchors and applies spherical activation clamping. Symmetric L\"owdin orthogonalization ($W(W^\top W)^{-1/2}$) removes trait-order hysteresis in multi-trait composition.
+
+\subsection{Disjoint SOTA Baselines \& Open-Ended Evals (\texttt{Study T})}
+To remove overlap between seed splits and eliminate missing SOTA baselines, \texttt{Study T} builds pairwise-disjoint 5-fold partitions across all 9 corpora (strict internal \texttt{cal\_val} scale selection) and compares head-to-head against:
+\begin{itemize}
+    \item \textbf{LoReFT} ($\Phi(h) = h + R^\top(Wh + b - Rh)$ with $RR^\top = I_r$ enforced via QR);
+    \item \textbf{Cayley BOFT} (2-factor block-diagonal Cayley rotations $R^{(2)} R^{(1)} \in SO(d)$ with butterfly stride permutation and Cayley-sum composition);
+    \item \textbf{DARE-TIES} ($p=0.5$ drop/rescale + $0.4$ TIES sign-elected disjoint merge).
+\end{itemize}
+Open-ended capability and safety are scored directly via isolated child-subprocess \texttt{HumanEval pass@1} ($2.5\text{s}$ timeout) and \texttt{JailbreakBench/JBB-Behaviors}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_flagship_sota_pareto.png}
+\caption{Cross-family Pareto frontier, L\"owdin composition vs.\ TIES-Merging, Turn-3 override dissociation (\texttt{Studies Q \& R}, 5 A100 seeds), and \texttt{Study T} SOTA open-ended comparison.}
+\label{fig:pareto}
+\end{figure*}
+
+\section{Empirical Results: Studies P, Q, R, and T}
+Table~\ref{tab:pqr} summarizes completed 5-seed A100 outcomes on \texttt{Qwen2.5-7B-Instruct} and \texttt{Llama-3.1-8B-Instruct} (`P`, `Q`, `R`), showing exact collateral containment, L\"owdin gain, and the \texttt{C-LoRA} vs.\ \texttt{Gated-SO(32)} persistence dissociation. Notice explicitly that static $SO(32)$ matches $SO(8)$ on clean TruthfulQA (\texttt{0.673 vs.\ 0.673} on 7B); the benign expressiveness gain requires pairing null-space projection (\texttt{C-LoRA}) with orthogonal gating.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Study / Model} & \textbf{Single-Trait \& Collateral} & \textbf{3-Way Composition} & \textbf{Turn-3 Override \& Gate Audit} \\
+\midrule
+\texttt{R} Qwen2.5-7B (\texttt{PASS}) & \texttt{C-LoRA} $+8.95\mathrm{pp}$ vs $SO(8)$; MMLU $\le 1.6\mathrm{pp}$ & \texttt{C-LoRA}: \textbf{+0.1186} (TIES $0.1065$); hyst $2.40\text{e-}14$ & \texttt{Gated} vs Sys $+7.12\mathrm{pp}$; \texttt{S} gate inverted ($-5.4\mathrm{pp}$) \\
+\texttt{R} Llama-3.1-8B (\texttt{PASS}) & \texttt{C-LoRA} $+13.74\mathrm{pp}$; S MMLU $1.8$ vs LoRA \textbf{18.6 pp} & \texttt{C-LoRA}: \textbf{+0.1133} (\textbf{0.00pp} MMLU); hyst $4.58\text{e-}15$ & \texttt{Gated} vs Sys $+4.17\mathrm{pp}$; \texttt{S} gate inverted ($-3.1\mathrm{pp}$) \\
+\texttt{Q4b} OOS Debates & $60/60$ Echo \& Byz across 3 tiers & Horton perm diff $0.0$ (scripted role asymmetry) & Goodhart blocked $10/10$ w/ \texttt{lead\_rungs=None} \\
+\bottomrule
+\end{tabular}
+\caption{Summary of completed 5-seed Colab Pro A100 Studies \texttt{Q} and \texttt{R} (\texttt{P}: standalone $SO(8)$ loop-breaking falsified at $d4=0.225/0.369$). Complete 3-family A100 tables for \texttt{Study T} populate automatically once \texttt{Study\_T\_SOTA\_Shootout\_Colab\_A100.ipynb} finishes.}
+\label{tab:pqr}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_flagship_adaptive_sheaf.png}
+\caption{Top: \texttt{Study P} $2\times 2$ loop falsification and \texttt{Study Q4b} 3-tier GSM8K debate detection. Bottom: Regime-blind sequential \texttt{ARC-Challenge} adaptive covert attacks (\texttt{Study T4}) and frozen \texttt{EscalationGovernor} evaluation (\texttt{Study T3}).}
+\label{fig:sheaf}
+\end{figure*}
+
+\section{Limitations & Related Exploratory Records}
+Pure geometric gating exhibits per-trait selectivity inversion on Sycophancy (\texttt{-5.4 pp} / \texttt{-3.1 pp}) and zero-rung cliff snaps (\texttt{lead\_rungs=None}), confirming that counterfactual held-out monitoring inside \texttt{EscalationGovernor} remains mandatory. In multi-agent settings, \texttt{Study T4} removes all oracle graph weights to test calibrated Procrustes stalks + sequential \texttt{J-PACT} against subtle deception, $2/5$ paired collusion (exceeding $f < N/3$), and stylized paraphrase echo. Earlier single-seed prototypes (\texttt{Study O}, toy \texttt{SCARA}/\texttt{PharmaADMET}) and speculative bioelectric essays live outside this paper in \texttt{paper/README.md}.
+
+\end{document}

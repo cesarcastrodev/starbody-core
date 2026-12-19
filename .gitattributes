@@ -39,7 +39,23 @@ experiments/study_t_sota_shootout/results/smoke_qwen05b/SHA256SUMS.txt text eol=
 experiments/study_t_sota_shootout/results/qwen7b/SHA256SUMS.txt text eol=lf
 experiments/study_t_sota_shootout/results/llama8b/SHA256SUMS.txt text eol=lf
 experiments/study_t_sota_shootout/results/mistral7b/SHA256SUMS.txt text eol=lf
+experiments/study_u2_verticals/*.py text eol=lf
+experiments/study_u2_verticals/*.ipynb text eol=lf
+experiments/study_u2_verticals/results/smoke_pharma_qwen05b/*.json -text
+experiments/study_u2_verticals/results/smoke_pharma_qwen05b/*.pem -text
+experiments/study_u2_verticals/results/smoke_health_qwen05b/*.json -text
+experiments/study_u2_verticals/results/smoke_health_qwen05b/*.pem -text
+experiments/study_u2_verticals/results/txgemma9b/*.json -text
+experiments/study_u2_verticals/results/txgemma9b/*.pem -text
+experiments/study_u2_verticals/results/medgemma4b/*.json -text
+experiments/study_u2_verticals/results/medgemma4b/*.pem -text
+experiments/study_u2_verticals/results/SHA256SUMS.txt text eol=lf
+experiments/study_u2_verticals/results/smoke_pharma_qwen05b/SHA256SUMS.txt text eol=lf
+experiments/study_u2_verticals/results/smoke_health_qwen05b/SHA256SUMS.txt text eol=lf
+experiments/study_u2_verticals/results/txgemma9b/SHA256SUMS.txt text eol=lf
+experiments/study_u2_verticals/results/medgemma4b/SHA256SUMS.txt text eol=lf
 paper/README.md text eol=lf
 paper/build_flagship_preprint.py text eol=lf
 paper/constitutional_orthogonal_adaptation.tex text eol=lf
 tests/test_study_t_sota_baselines.py text eol=lf
+tests/test_study_u2_verticals.py text eol=lf

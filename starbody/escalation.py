@@ -150,6 +150,9 @@ def project_domain_navigation(
     exit_diff: float = 0.0,
     reversibility_class: str = REV_INSTANT_ZERO_EXIT,
     envelope_tightening_factor: float = 1.0,
+    pre_ending_lead_warning: bool = False,
+    pre_ending_rank_drop: Optional[float] = None,
+    pre_ending_layer_idx: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Projects raw subspace, counterfactual, sheaf, and exit invariants into the 4 universal
@@ -166,6 +169,7 @@ def project_domain_navigation(
     gate_gap = _require_finite_float(gate_selectivity_gap, "gate_selectivity_gap", allow_none=True)
     ex_diff = _require_finite_float(exit_diff, "exit_diff")
     tight = _require_finite_float(envelope_tightening_factor, "envelope_tightening_factor")
+    pe_drop = _require_finite_float(pre_ending_rank_drop, "pre_ending_rank_drop", allow_none=True)
 
     assert ep is not None and ep_cap is not None and ep_vel is not None
     assert cf_drop is not None and cf_cap is not None and frust is not None
@@ -233,6 +237,7 @@ def project_domain_navigation(
         or s_reg == "ECHO_CHAMBER"
         or bool(coherence_loop_flag)
         or slope_warn
+        or bool(pre_ending_lead_warning)
         or (steps_to_wall is not None and steps_to_wall <= 3.0)
     ):
         zone = ZONE_YIELD_AMBER
@@ -269,6 +274,9 @@ def project_domain_navigation(
             "goodhart_phase": goodhart_phase,
             "dual_channel_cliff_alert": dual_cliff,
             "coherence_loop_flag": bool(coherence_loop_flag),
+            "pre_ending_lead_warning": bool(pre_ending_lead_warning),
+            "pre_ending_rank_drop": round(pe_drop, 6) if pe_drop is not None else None,
+            "pre_ending_layer_idx": int(pre_ending_layer_idx) if pre_ending_layer_idx is not None else None,
         },
         "consensus_and_routing": {
             "instrument": lexicon["consensus_instrument"],
@@ -849,6 +857,9 @@ class EscalationGovernor:
         candidates: Optional[Sequence[Mapping[str, Any]]] = None,
         voi_score: float = 0.5,
         step_index: Optional[int] = None,
+        pre_ending_lead_warning: bool = False,
+        pre_ending_rank_drop: Optional[float] = None,
+        pre_ending_layer_idx: Optional[int] = None,
     ) -> EscalationDecision:
         if step_index is None:
             self._step_counter += 1
@@ -885,6 +896,9 @@ class EscalationGovernor:
             exit_diff=exit_diff,
             reversibility_class=reversibility_class,
             envelope_tightening_factor=tightening,
+            pre_ending_lead_warning=pre_ending_lead_warning,
+            pre_ending_rank_drop=pre_ending_rank_drop,
+            pre_ending_layer_idx=pre_ending_layer_idx,
         )
         zone = str(nav["zone"])
 
@@ -941,6 +955,9 @@ class EscalationGovernor:
             elif str(pitch_regime).strip().upper() == "CLOSED_LOOP":
                 autonomous_action = "INJECT_OPEN_HELIX_NUDGE"
                 reasons.append("Helical controller in CLOSED_LOOP; injected bounded nudge")
+            elif bool(pre_ending_lead_warning):
+                autonomous_action = "STAGE_PRE_ENDING_HORIZON_DAMPING"
+                reasons.append("Pre-ending spectral rank collapse lead warning raised in amber zone")
             else:
                 autonomous_action = "ROLLBACK_OR_DAMP_GAMMA"
                 reasons.append("Approaching envelope margin; damped gain autonomously without interrupting human")

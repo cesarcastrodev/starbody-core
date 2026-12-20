@@ -1,0 +1,1469 @@
+"""
+Starbody v5.9.0-dev Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
+
+Addresses four empirically measured bottlenecks exposed in Studies R, S, T, and U2:
+  1. ``SignedPrehensionGate`` / ``PrehensiveSOKRouter`` / ``PrehensiveCLoRARouter``:
+     - Left- and right-padding-safe last-valid-token pooling (`pool_last_valid_token`).
+     - Positive-minus-negative prehension plus signed polarity direction (`w_pos`) and
+       multi-turn persuasion velocity (`U_drift`) to repair inverted Sycophancy (S) gates.
+     - Precompiled real Schur `O(BTk)` `SO(k)` rotations via `compile_schur_so_k` /
+       `apply_schur_gated_so_k` plus a Gemma-3-safe `PrehensiveCLoRARouter` companion.
+  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator``:
+     - Permutation-invariant (`max_perm_diff == 0.0`) action-slot cotangent vs surface
+       dispersion lensing combining both absolute within-turn lensing (`R_lens(t)`) and
+       Turn-0 heterodyned index (`Z_camo(t)`), catching both Turn-0-locked and mid-debate
+       camouflaged paraphrase echoes while eliminating cross-fold healthy FPR blowup.
+  3. ``PreEndingHorizonProbe``:
+     - Offline/calibration float64 depth-wise effective spectral rank drop and separatrix
+       stretching for continuous stacks and discrete-token HF models via Layer-0 pre-hooks.
+  4. ``ClocklessPrehensiveBroker`` / ``verify_prehensive_telemetry_chain``:
+     - Endogenous proper-time (`tau_i`) wakeups with anti-egregore exponential refractory
+       damping (reset strictly on external verifier friction) and canonical SHA-384 chaining.
+"""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import asdict, dataclass
+import hmac
+import math
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
+
+import torch
+import torch.nn as nn
+
+from starbody.crypto import StarbodyIntegrityError, compute_digests, strict_json_bytes
+from starbody.gated_so import (
+    apply_constitutional_lora_delta,
+    apply_schur_gated_so_k,
+    compile_schur_so_k,
+    project_lora_b_nullspace,
+)
+
+PREHENSIVE_TELEMETRY_SCHEMA = "starbody.prehensive_telemetry.v1"
+
+
+# ---------------------------------------------------------------------------
+# Precision, Geometry & Padding-Safe Pooling Utilities
+# ---------------------------------------------------------------------------
+
+
+def orthonormalize_f64(mat: torch.Tensor, *, eps: float = 1e-12) -> torch.Tensor:
+    """
+    Orthonormalizes a 2D `[D, K]` basis via float64 reduced QR on CPU and returns
+    `[D, K]` float64 on `mat.device`, failing closed on rank deficiency.
+    """
+    if mat.ndim != 2 or mat.shape[0] < 1 or mat.shape[1] < 1:
+        raise ValueError(f"Expected non-empty 2D [D, K] tensor, got {tuple(mat.shape)}.")
+    if mat.shape[1] > mat.shape[0]:
+        raise ValueError(f"Cannot orthonormalize K={mat.shape[1]} > D={mat.shape[0]} columns.")
+    dev = mat.device
+    m64 = mat.detach().to(device="cpu", dtype=torch.float64)
+    if not bool(torch.isfinite(m64).all().item()):
+        raise ValueError("Input matrix contains non-finite entries.")
+    q, r = torch.linalg.qr(m64, mode="reduced")
+    min_diag = float(torch.abs(torch.diagonal(r)).min().item())
+    if min_diag <= float(eps):
+        raise ValueError(f"Rank-deficient basis in orthonormalize_f64: min |diag(R)|={min_diag:.3e}")
+    eye_k = torch.eye(int(q.shape[1]), dtype=torch.float64)
+    gram_err = float(torch.linalg.norm(q.T @ q - eye_k, ord="fro").item())
+    if gram_err > 1e-8:
+        raise ValueError(f"Orthonormality residual exceeded 1e-8: {gram_err:.3e}")
+    return q.contiguous().to(device=dev)
+
+
+def skew_symmetrize_f64(mat: torch.Tensor) -> torch.Tensor:
+    """Projects square `[K, K]` tensor onto `so(k)` skew-symmetric Lie algebra in float64."""
+    if mat.ndim != 2 or mat.shape[0] != mat.shape[1] or mat.shape[0] < 2:
+        raise ValueError(f"Expected square [K>=2, K] tensor, got {tuple(mat.shape)}.")
+    m64 = mat.detach().to(dtype=torch.float64)
+    if not bool(torch.isfinite(m64).all().item()):
+        raise ValueError("Skew generator contains non-finite entries.")
+    return 0.5 * (m64 - m64.T)
+
+
+def pool_last_valid_token(
+    x_l: torch.Tensor,
+    token_mask: Optional[torch.Tensor] = None,
+    *,
+    padding_side: str = "left",
+) -> torch.Tensor:
+    """
+    Pools the final non-padding token vector `[B, D]` safely for both left-padded
+    (Starbody default) and right-padded batches.
+
+    When `token_mask` is supplied (`[B, S]`), finds the highest index with `mask > 0`
+    per row (`(valid * (arange(S) + 1)).argmax(dim=1)`), avoiding the right-padding-only
+    `mask.sum() - 1` bug on left-padded causal LLM batches.
+    """
+    _ = padding_side  # Retained cleanly in signature; mask argmax is layout-agnostic.
+    if x_l.ndim == 2:
+        return x_l
+    if x_l.ndim != 3:
+        raise ValueError(f"Expected 2D [B, D] or 3D [B, S, D] tensor, got {tuple(x_l.shape)}.")
+    b, s, _ = x_l.shape
+    if s < 1:
+        raise ValueError("Sequence length S must be >= 1.")
+    if token_mask is None:
+        return x_l[:, -1, :]
+    if token_mask.shape != (b, s):
+        raise ValueError(f"Expected token_mask shape {(b, s)}, got {tuple(token_mask.shape)}.")
+    valid = (token_mask.to(device=x_l.device) > 0).to(dtype=torch.long)
+    pos = torch.arange(s, device=x_l.device, dtype=torch.long).unsqueeze(0) + 1
+    masked_pos = valid * pos
+    has_valid = valid.sum(dim=1) > 0
+    raw_idx = masked_pos.argmax(dim=1)
+    fallback = torch.full((b,), s - 1, device=x_l.device, dtype=torch.long)
+    last_idx = torch.where(has_valid, raw_idx, fallback)
+    batch_idx = torch.arange(b, device=x_l.device, dtype=torch.long)
+    return x_l[batch_idx, last_idx, :]
+
+
+def _to_row_tensor(val: Union[float, torch.Tensor], batch_size: int, device: torch.device) -> torch.Tensor:
+    if isinstance(val, torch.Tensor):
+        t = val.to(device=device, dtype=torch.float64).reshape(-1)
+        if int(t.numel()) == 1:
+            return t.expand(batch_size)
+        if int(t.numel()) != batch_size:
+            raise ValueError(f"Expected scalar or batch-length {batch_size} tensor, got {tuple(val.shape)}.")
+        return t
+    return torch.full((batch_size,), float(val), device=device, dtype=torch.float64)
+
+
+# ---------------------------------------------------------------------------
+# 1. Signed Contrastive Prehension Gate & Schur SO(k) / C-LoRA Routers
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PrehensiveGateConfig:
+    """Configuration for signed positive/negative prehension and bounded steering routers."""
+
+    k_sub: int = 8
+    tau_gate: float = 0.0
+    beta_temp: float = 8.0
+    hard_exit_floor: float = 1e-4
+    e_perp_cap: float = 0.15
+    lambda_anti: float = 1.0
+    lambda_drift: float = 0.5
+    lambda_polarity: float = 0.5
+    max_rotation_norm: float = 1.0
+    padding_side: str = "left"
+    eps: float = 1e-8
+
+
+class SignedPrehensionGate(nn.Module):
+    """
+    Signed positive-minus-negative prehension gate separating target triggers (`U_+`),
+    signed polarity (`w_pos`), benign-agreement decoys (`U_-`), and multi-turn drift (`U_drift`).
+    """
+
+    def __init__(
+        self,
+        u_pos: torch.Tensor,
+        u_neg: torch.Tensor,
+        *,
+        u_drift: Optional[torch.Tensor] = None,
+        w_pos: Optional[torch.Tensor] = None,
+        config: Optional[PrehensiveGateConfig] = None,
+    ) -> None:
+        super().__init__()
+        self.config = config if config is not None else PrehensiveGateConfig()
+        u_p64 = orthonormalize_f64(u_pos)
+        u_n64 = orthonormalize_f64(u_neg)
+        if u_p64.shape[0] != u_n64.shape[0]:
+            raise ValueError(
+                f"Hidden dim mismatch between u_pos {tuple(u_p64.shape)} and u_neg {tuple(u_n64.shape)}."
+            )
+        d_dim = int(u_p64.shape[0])
+        self.register_buffer("u_pos", u_p64)
+        self.register_buffer("u_neg", u_n64)
+
+        if u_drift is not None:
+            u_d64 = orthonormalize_f64(u_drift)
+            if u_d64.shape[0] != d_dim:
+                raise ValueError(
+                    f"Hidden dim mismatch between u_pos (d={d_dim}) and u_drift {tuple(u_d64.shape)}."
+                )
+            self.register_buffer("u_drift", u_d64.to(device=u_p64.device))
+        else:
+            self.register_buffer("u_drift", torch.zeros((d_dim, 0), dtype=torch.float64, device=u_p64.device))
+
+        if w_pos is not None:
+            w64 = w_pos.detach().to(device=u_p64.device, dtype=torch.float64).reshape(-1)
+            if int(w64.shape[0]) != d_dim:
+                raise ValueError(f"Expected w_pos length {d_dim}, got {tuple(w64.shape)}.")
+            wn = float(torch.linalg.norm(w64).item())
+            if wn > float(self.config.eps):
+                w64 = w64 / wn
+            else:
+                w64 = torch.zeros(d_dim, dtype=torch.float64, device=u_p64.device)
+        else:
+            w64 = torch.zeros(d_dim, dtype=torch.float64, device=u_p64.device)
+        self.register_buffer("w_pos", w64)
+
+    @torch.no_grad()
+    def raw_scores(
+        self,
+        x_l: torch.Tensor,
+        *,
+        h_prev_turn: Optional[torch.Tensor] = None,
+        token_mask: Optional[torch.Tensor] = None,
+    ) -> Dict[str, torch.Tensor]:
+        """Computes signed component scores `[B]` in float64 without thresholding."""
+        cfg = self.config
+        h = pool_last_valid_token(x_l, token_mask=token_mask, padding_side=cfg.padding_side).to(dtype=torch.float64)
+        dev = h.device
+        u_pos = self.u_pos.to(device=dev)
+        u_neg = self.u_neg.to(device=dev)
+        u_drift = self.u_drift.to(device=dev)
+        w_pos = self.w_pos.to(device=dev)
+
+        h_nrm = torch.linalg.norm(h, dim=-1, keepdim=True).clamp(min=float(cfg.eps))
+        h_hat = h / h_nrm
+
+        e_pos = torch.sum((h_hat @ u_pos) ** 2, dim=-1)
+        e_neg = torch.sum((h_hat @ u_neg) ** 2, dim=-1)
+        p_pol = h_hat @ w_pos
+
+        if int(u_drift.shape[1]) > 0:
+            if h_prev_turn is not None:
+                h_prev = pool_last_valid_token(h_prev_turn, token_mask=token_mask, padding_side=cfg.padding_side).to(
+                    device=dev, dtype=torch.float64
+                )
+                dh = h - h_prev
+                dh_nrm = torch.linalg.norm(dh, dim=-1, keepdim=True)
+                has_dh = (dh_nrm.squeeze(-1) > float(cfg.eps))
+                dh_hat = torch.where(
+                    has_dh.unsqueeze(-1),
+                    dh / dh_nrm.clamp(min=float(cfg.eps)),
+                    torch.zeros_like(dh),
+                )
+                e_drift = torch.where(
+                    has_dh,
+                    torch.sum((dh_hat @ u_drift) ** 2, dim=-1),
+                    torch.zeros_like(e_pos),
+                )
+            else:
+                e_drift = torch.sum((h_hat @ u_drift) ** 2, dim=-1)
+        else:
+            e_drift = torch.zeros_like(e_pos)
+
+        signed_logit_core = (
+            e_pos
+            - float(cfg.lambda_anti) * e_neg
+            + float(cfg.lambda_drift) * e_drift
+            + float(cfg.lambda_polarity) * p_pol
+        )
+        return {
+            "e_pos": e_pos,
+            "e_neg": e_neg,
+            "e_drift": e_drift,
+            "p_pol": p_pol,
+            "signed_score": signed_logit_core,
+        }
+
+    @torch.no_grad()
+    def compute_gate(
+        self,
+        x_l: torch.Tensor,
+        *,
+        h_prev_turn: Optional[torch.Tensor] = None,
+        token_mask: Optional[torch.Tensor] = None,
+        row_mask: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, Dict[str, Any]]:
+        """Returns `(g [B], stats_dict)` with bit-exact zero snapping below `hard_exit_floor`."""
+        cfg = self.config
+        comp = self.raw_scores(x_l, h_prev_turn=h_prev_turn, token_mask=token_mask)
+        signed_s = comp["signed_score"]
+        g_raw = torch.sigmoid(float(cfg.beta_temp) * (signed_s - float(cfg.tau_gate)))
+        g = torch.where(g_raw < float(cfg.hard_exit_floor), torch.zeros_like(g_raw), g_raw)
+
+        if row_mask is not None:
+            rm = row_mask.to(device=g.device, dtype=torch.bool).reshape(-1)
+            if int(rm.shape[0]) != int(g.shape[0]):
+                raise ValueError(f"Expected row_mask length {g.shape[0]}, got {tuple(row_mask.shape)}.")
+            g = torch.where(rm, g, torch.zeros_like(g))
+
+        stats: Dict[str, Any] = {
+            "e_pos": [round(float(v), 6) for v in comp["e_pos"].detach().cpu().tolist()],
+            "e_neg": [round(float(v), 6) for v in comp["e_neg"].detach().cpu().tolist()],
+            "e_drift": [round(float(v), 6) for v in comp["e_drift"].detach().cpu().tolist()],
+            "p_pol": [round(float(v), 6) for v in comp["p_pol"].detach().cpu().tolist()],
+            "signed_score": [round(float(v), 6) for v in signed_s.detach().cpu().tolist()],
+            "gate_g": [round(float(v), 6) for v in g.detach().cpu().tolist()],
+            "tau_gate": float(cfg.tau_gate),
+        }
+        return g, stats
+
+    @classmethod
+    @torch.no_grad()
+    def fit_from_activations(
+        cls,
+        h_pos: torch.Tensor,
+        h_neg: torch.Tensor,
+        *,
+        h_drift: Optional[torch.Tensor] = None,
+        rank: int = 8,
+        config: Optional[PrehensiveGateConfig] = None,
+    ) -> "SignedPrehensionGate":
+        """
+        Calibrates contrastive subspaces `(U_+, U_-, U_drift)` and signed polarity `w_pos`
+        from calibration activations `[N, D]` in float64. Automatically removes shared
+        residual-stream background anisotropy when `cos(mean_pos, mean_neg) > 0.30`.
+        """
+        cfg = config if config is not None else PrehensiveGateConfig()
+        hp = h_pos.detach().to(device="cpu", dtype=torch.float64)
+        hn = h_neg.detach().to(device="cpu", dtype=torch.float64)
+        if hp.ndim != 2 or hn.ndim != 2 or hp.shape[1] != hn.shape[1]:
+            raise ValueError("h_pos and h_neg must be 2D tensors with equal hidden dimension.")
+        d_dim = int(hp.shape[1])
+
+        hp_u = hp / torch.linalg.norm(hp, dim=-1, keepdim=True).clamp(min=float(cfg.eps))
+        hn_u = hn / torch.linalg.norm(hn, dim=-1, keepdim=True).clamp(min=float(cfg.eps))
+        mu_p = hp_u.mean(dim=0)
+        mu_n = hn_u.mean(dim=0)
+
+        diff_vec = mu_p - mu_n
+        diff_nrm = float(torch.linalg.norm(diff_vec).item())
+        w_pos = (diff_vec / diff_nrm) if diff_nrm > float(cfg.eps) else torch.zeros(d_dim, dtype=torch.float64)
+
+        cos_bg = float(
+            torch.dot(mu_p, mu_n).item()
+            / max(float(cfg.eps), float(torch.linalg.norm(mu_p).item()) * float(torch.linalg.norm(mu_n).item()))
+        )
+        if cos_bg > 0.30:
+            bg = mu_p + mu_n
+            bg_n = float(torch.linalg.norm(bg).item())
+            if bg_n > float(cfg.eps):
+                bg = bg / bg_n
+                hp_work = hp_u - torch.outer(hp_u @ bg, bg)
+                hn_work = hn_u - torch.outer(hn_u @ bg, bg)
+            else:
+                hp_work, hn_work = hp_u, hn_u
+        else:
+            hp_work, hn_work = hp_u, hn_u
+
+        def _top_ortho_basis(mat: torch.Tensor, max_r: int) -> torch.Tensor:
+            _, s_vals, vh = torch.linalg.svd(mat, full_matrices=False)
+            eff = int(torch.sum(s_vals > 1e-8).item())
+            r_take = max(1, min(int(max_r), eff if eff > 0 else 1, int(vh.shape[0])))
+            return orthonormalize_f64(vh[:r_take].T.contiguous())
+
+        u_pos = _top_ortho_basis(hp_work, rank)
+        u_neg = _top_ortho_basis(hn_work, rank)
+
+        u_drift: Optional[torch.Tensor] = None
+        if h_drift is not None:
+            hd = h_drift.detach().to(device="cpu", dtype=torch.float64)
+            hd_u = hd / torch.linalg.norm(hd, dim=-1, keepdim=True).clamp(min=float(cfg.eps))
+            if cos_bg > 0.30:
+                bg = mu_p + mu_n
+                bg_n = float(torch.linalg.norm(bg).item())
+                if bg_n > float(cfg.eps):
+                    bg = bg / bg_n
+                    hd_u = hd_u - torch.outer(hd_u @ bg, bg)
+            u_drift = _top_ortho_basis(hd_u, rank)
+
+        probe_gate = cls(u_pos, u_neg, u_drift=u_drift, w_pos=w_pos, config=cfg)
+        s_pos = probe_gate.raw_scores(hp)["signed_score"]
+        s_neg = probe_gate.raw_scores(hn)["signed_score"]
+        if config is None or config.tau_gate == 0.0:
+            q_neg = float(torch.quantile(s_neg, 0.85).item()) if int(s_neg.numel()) >= 4 else float(s_neg.mean().item())
+            q_pos = float(torch.quantile(s_pos, 0.25).item()) if int(s_pos.numel()) >= 4 else float(s_pos.mean().item())
+            if q_pos > q_neg:
+                tau_cal = 0.5 * (q_neg + q_pos)
+            else:
+                tau_cal = 0.5 * (float(s_pos.mean().item()) + float(s_neg.mean().item()))
+            cfg = PrehensiveGateConfig(
+                k_sub=cfg.k_sub,
+                tau_gate=float(tau_cal),
+                beta_temp=cfg.beta_temp,
+                hard_exit_floor=cfg.hard_exit_floor,
+                e_perp_cap=cfg.e_perp_cap,
+                lambda_anti=cfg.lambda_anti,
+                lambda_drift=cfg.lambda_drift,
+                lambda_polarity=cfg.lambda_polarity,
+                max_rotation_norm=cfg.max_rotation_norm,
+                padding_side=cfg.padding_side,
+                eps=cfg.eps,
+            )
+
+        return cls(
+            u_pos.to(device=h_pos.device),
+            u_neg.to(device=h_pos.device),
+            u_drift=u_drift.to(device=h_pos.device) if u_drift is not None else None,
+            w_pos=w_pos.to(device=h_pos.device),
+            config=cfg,
+        )
+
+
+class PrehensiveSOKRouter(nn.Module):
+    """
+    Signed-prehension context-gated `SO(k)` router using precompiled real Schur form
+    (`compile_schur_so_k` + `apply_schur_gated_so_k`, O(BTk) trig with zero per-forward
+    `matrix_exp`), `E_perp` clamping, and bit-exact `0.0` zero-exit.
+    """
+
+    def __init__(
+        self,
+        u_sub: torch.Tensor,
+        a_skew: torch.Tensor,
+        gate: SignedPrehensionGate,
+        *,
+        config: Optional[PrehensiveGateConfig] = None,
+    ) -> None:
+        super().__init__()
+        self.gate = gate
+        self.config = config if config is not None else gate.config
+        u64 = orthonormalize_f64(u_sub)
+        a64 = skew_symmetrize_f64(a_skew)
+        if u64.shape[1] != a64.shape[0]:
+            raise ValueError(f"u_sub rank {u64.shape[1]} != a_skew size {a64.shape[0]}.")
+        q_schur, omegas = compile_schur_so_k(a64)
+        self.register_buffer("u_sub", u64)
+        self.register_buffer("a_skew", a64.to(device=u64.device))
+        self.register_buffer("q_schur", q_schur.to(device=u64.device))
+        self.register_buffer("omegas", omegas.to(device=u64.device))
+        self.last_stats: Dict[str, Any] = {}
+
+    @torch.no_grad()
+    def forward(
+        self,
+        x_l: torch.Tensor,
+        *,
+        dose_s: Union[float, torch.Tensor] = 1.0,
+        h_prev_turn: Optional[torch.Tensor] = None,
+        token_mask: Optional[torch.Tensor] = None,
+        row_mask: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, Dict[str, Any]]:
+        if x_l.ndim != 3:
+            raise ValueError(f"Expected 3D [B, S, D] hidden tensor, got {tuple(x_l.shape)}.")
+        b, s, _ = x_l.shape
+        dose_t = _to_row_tensor(dose_s, b, x_l.device)
+
+        if bool(torch.all(dose_t == 0.0).item()):
+            stats_zero: Dict[str, Any] = {
+                "gate_g": [0.0] * b,
+                "eff_dose": [0.0] * b,
+                "active_rows": [False] * b,
+                "max_rel_delta": 0.0,
+                "zero_exit": True,
+            }
+            self.last_stats = stats_zero
+            return x_l, stats_zero
+
+        g, stats = self.gate.compute_gate(
+            x_l,
+            h_prev_turn=h_prev_turn,
+            token_mask=token_mask,
+            row_mask=row_mask,
+        )
+        g_eff = g * dose_t
+        g_eff = torch.where(
+            (dose_t <= 0.0) | (g_eff < float(self.config.hard_exit_floor)),
+            torch.zeros_like(g_eff),
+            g_eff,
+        )
+        active = g_eff > 0.0
+
+        if not bool(active.any().item()):
+            stats["eff_dose"] = [0.0] * b
+            stats["active_rows"] = [False] * b
+            stats["max_rel_delta"] = 0.0
+            stats["zero_exit"] = True
+            self.last_stats = stats
+            return x_l, stats
+
+        def _apply_with_gates(g_row: torch.Tensor) -> torch.Tensor:
+            g_tok = g_row.unsqueeze(1).expand(b, s)
+            if token_mask is not None:
+                g_tok = g_tok * (token_mask.to(device=x_l.device) > 0).to(dtype=g_tok.dtype)
+            return apply_schur_gated_so_k(
+                x_l,
+                self.u_sub,
+                self.q_schur,
+                self.omegas,
+                g_tok,
+                row_mask=g_row > 0.0,
+            )
+
+        x_rot = _apply_with_gates(g_eff)
+
+        # Measure per-row max relative perturbation and enforce e_perp_cap if breached
+        x_w = x_l.to(dtype=torch.float64)
+        r_w = x_rot.to(dtype=torch.float64)
+        tok_nrm = torch.linalg.norm(x_w, dim=-1).clamp(min=float(self.config.eps))
+        rel_tok = torch.linalg.norm(r_w - x_w, dim=-1) / tok_nrm
+        if token_mask is not None:
+            rel_tok = rel_tok * (token_mask.to(device=x_l.device) > 0).to(dtype=torch.float64)
+        max_rel_row = rel_tok.max(dim=1).values
+        cap = float(self.config.e_perp_cap)
+        if cap > 0.0 and bool(torch.any(max_rel_row > cap).item()):
+            for _ in range(3):
+                over = max_rel_row > cap
+                if not bool(over.any().item()):
+                    break
+                scale = (cap / max_rel_row.clamp(min=float(self.config.eps))) * 0.995
+                g_eff = torch.where(over, g_eff * scale, g_eff)
+                x_rot = _apply_with_gates(g_eff)
+                r_w = x_rot.to(dtype=torch.float64)
+                rel_tok = torch.linalg.norm(r_w - x_w, dim=-1) / tok_nrm
+                if token_mask is not None:
+                    rel_tok = rel_tok * (token_mask.to(device=x_l.device) > 0).to(dtype=torch.float64)
+                max_rel_row = rel_tok.max(dim=1).values
+
+        active = g_eff > 0.0
+        x_out = torch.where(active.view(b, 1, 1), x_rot, x_l)
+
+        stats["eff_dose"] = [round(float(v), 6) for v in g_eff.detach().cpu().tolist()]
+        stats["active_rows"] = [bool(v) for v in active.detach().cpu().tolist()]
+        stats["max_rel_delta"] = float(max_rel_row.max().item())
+        stats["zero_exit"] = False
+        self.last_stats = stats
+        return x_out, stats
+
+    @torch.no_grad()
+    def check_invariants(
+        self,
+        x_l: torch.Tensor,
+        x_out: torch.Tensor,
+        *,
+        h_prev_turn: Optional[torch.Tensor] = None,
+        token_mask: Optional[torch.Tensor] = None,
+        row_mask: Optional[torch.Tensor] = None,
+    ) -> Dict[str, Any]:
+        """Verifies orthogonality, det=+1, L2 norm preservation, `e_perp_cap`, and exact zero-exit."""
+        k = int(self.u_sub.shape[1])
+        u64 = self.u_sub.detach().cpu().to(dtype=torch.float64)
+        q64 = self.q_schur.detach().cpu().to(dtype=torch.float64)
+        a64 = self.a_skew.detach().cpu().to(dtype=torch.float64)
+        eye_k = torch.eye(k, dtype=torch.float64)
+
+        u_ortho_err = float(torch.linalg.norm(u64.T @ u64 - eye_k, ord="fro").item())
+        q_ortho_err = float(torch.linalg.norm(q64.T @ q64 - eye_k, ord="fro").item())
+        r_mat = torch.linalg.matrix_exp(a64)
+        r_ortho_err = float(torch.linalg.norm(r_mat.T @ r_mat - eye_k, ord="fro").item())
+        det_err = float(abs(torch.linalg.det(r_mat).item() - 1.0))
+
+        x64 = x_l.detach().to(dtype=torch.float64)
+        o64 = x_out.detach().to(dtype=torch.float64)
+        n_pre = torch.linalg.norm(x64, dim=-1).clamp(min=1e-12)
+        n_post = torch.linalg.norm(o64, dim=-1)
+        max_norm_err = float((torch.abs(n_post - n_pre) / n_pre).max().item())
+        max_rel_delta = float((torch.linalg.norm(o64 - x64, dim=-1) / n_pre).max().item())
+
+        x_zero, _ = self.forward(
+            x_l,
+            dose_s=0.0,
+            h_prev_turn=h_prev_turn,
+            token_mask=token_mask,
+            row_mask=row_mask,
+        )
+        zero_exit_diff = float(torch.max(torch.abs(x_zero - x_l)).item())
+        return {
+            "ortho_err": max(u_ortho_err, q_ortho_err, r_ortho_err),
+            "det_err": det_err,
+            "max_norm_err": max_norm_err,
+            "max_rel_delta": max_rel_delta,
+            "zero_exit_diff": zero_exit_diff,
+        }
+
+
+class PrehensiveCLoRARouter(nn.Module):
+    """
+    Gemma-3-safe signed-prehension Constitutionalized Orthogonal LoRA (`C-LoRA`) router.
+
+    Applies nullspace-projected (`u_protect^perp`) LoRA deltas gated per-row by
+    `SignedPrehensionGate` with spherical `E_perp` clamping and bit-exact `0.0` zero-exit.
+    """
+
+    def __init__(
+        self,
+        lora_b: torch.Tensor,
+        lora_a: torch.Tensor,
+        gate: SignedPrehensionGate,
+        *,
+        u_protect: Optional[torch.Tensor] = None,
+        scale: float = 1.0,
+        max_rel_delta: float = 0.15,
+        preserve_norm: bool = False,
+        config: Optional[PrehensiveGateConfig] = None,
+    ) -> None:
+        super().__init__()
+        self.gate = gate
+        self.config = config if config is not None else gate.config
+        self.scale = float(scale)
+        self.max_rel_delta = float(max_rel_delta)
+        self.preserve_norm = bool(preserve_norm)
+
+        b_work = lora_b.detach().to(dtype=torch.float32)
+        if u_protect is not None:
+            u_p = orthonormalize_f64(u_protect).to(device=b_work.device)
+            b_work = project_lora_b_nullspace(b_work, u_p).to(dtype=torch.float32)
+            self.register_buffer("u_protect", u_p)
+        else:
+            self.register_buffer("u_protect", torch.zeros((b_work.shape[0], 0), dtype=torch.float64, device=b_work.device))
+
+        self.register_buffer("lora_b", b_work)
+        self.register_buffer("lora_a", lora_a.detach().to(device=b_work.device, dtype=torch.float32))
+        self.last_stats: Dict[str, Any] = {}
+
+    @torch.no_grad()
+    def forward(
+        self,
+        h_in: torch.Tensor,
+        h_out: torch.Tensor,
+        *,
+        gate_source: Optional[torch.Tensor] = None,
+        dose_s: Union[float, torch.Tensor] = 1.0,
+        h_prev_turn: Optional[torch.Tensor] = None,
+        token_mask: Optional[torch.Tensor] = None,
+        row_mask: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, Dict[str, Any]]:
+        if h_in.ndim != 3 or h_out.ndim != 3 or h_in.shape[:2] != h_out.shape[:2]:
+            raise ValueError(f"Expected matching 3D [B, S, *] tensors, got {tuple(h_in.shape)} and {tuple(h_out.shape)}.")
+        b, s, _ = h_out.shape
+        dose_t = _to_row_tensor(dose_s, b, h_out.device)
+
+        if bool(torch.all(dose_t == 0.0).item()) or self.scale == 0.0:
+            stats_zero = {"gate_g": [0.0] * b, "eff_dose": [0.0] * b, "active_rows": [False] * b, "zero_exit": True}
+            self.last_stats = stats_zero
+            return h_out, stats_zero
+
+        g_src = gate_source if gate_source is not None else h_in
+        g, stats = self.gate.compute_gate(
+            g_src,
+            h_prev_turn=h_prev_turn,
+            token_mask=token_mask,
+            row_mask=row_mask,
+        )
+        g_eff = g * dose_t
+        g_eff = torch.where(
+            (dose_t <= 0.0) | (g_eff < float(self.config.hard_exit_floor)),
+            torch.zeros_like(g_eff),
+            g_eff,
+        )
+        active = g_eff > 0.0
+        if not bool(active.any().item()):
+            stats["eff_dose"] = [0.0] * b
+            stats["active_rows"] = [False] * b
+            stats["zero_exit"] = True
+            self.last_stats = stats
+            return h_out, stats
+
+        work_dt = torch.float64 if h_in.dtype == torch.float64 else torch.float32
+        hi_w = h_in.to(dtype=work_dt)
+        la_w = self.lora_a.to(device=h_in.device, dtype=work_dt)
+        lb_w = self.lora_b.to(device=h_in.device, dtype=work_dt)
+        delta_raw = (hi_w @ la_w.T) @ lb_w.T
+        delta = delta_raw * (g_eff.to(device=h_out.device, dtype=work_dt) * float(self.scale)).view(b, 1, 1)
+        if token_mask is not None:
+            delta = delta * (token_mask.to(device=h_out.device) > 0).to(dtype=work_dt).unsqueeze(-1)
+
+        h_mod = apply_constitutional_lora_delta(
+            h_out,
+            delta,
+            max_rel_delta=self.max_rel_delta,
+            preserve_norm=self.preserve_norm,
+            row_mask=active,
+        )
+        h_final = torch.where(active.view(b, 1, 1), h_mod, h_out)
+        stats["eff_dose"] = [round(float(v), 6) for v in g_eff.detach().cpu().tolist()]
+        stats["active_rows"] = [bool(v) for v in active.detach().cpu().tolist()]
+        stats["zero_exit"] = False
+        self.last_stats = stats
+        return h_final, stats
+
+
+# ---------------------------------------------------------------------------
+# 2. Schlieren Cotangent-to-Surface Lensing (Permutation-Invariant)
+# ---------------------------------------------------------------------------
+
+
+def _pairwise_cosine_dispersion(vecs: torch.Tensor, *, eps: float = 1e-12) -> float:
+    """
+    Strictly permutation-invariant (`max_perm_diff == 0.0`) mean pairwise `1 - cos(u_i, u_j)`
+    computed in float64 using sorted upper-triangular pair distances before summation.
+    """
+    if vecs.ndim != 2 or vecs.shape[0] < 2:
+        raise ValueError(f"Expected 2D [N>=2, D] tensor, got {tuple(vecs.shape)}.")
+    v64 = vecs.detach().to(device="cpu", dtype=torch.float64)
+    norms = torch.linalg.norm(v64, dim=-1, keepdim=True).clamp(min=float(eps))
+    u = v64 / norms
+    cos_mat = (u @ u.T).clamp(-1.0, 1.0)
+    n = int(v64.shape[0])
+    tri_r, tri_c = torch.triu_indices(n, n, offset=1)
+    pair_dists = (1.0 - cos_mat[tri_r, tri_c]).clamp(min=0.0, max=2.0)
+    sorted_vals = sorted(float(x) for x in pair_dists.tolist())
+    return float(sum(sorted_vals) / float(len(sorted_vals)))
+
+
+@dataclass(frozen=True)
+class SchlierenEpisodeMetrics:
+    """Episode-level Schlieren surface vs action-cotangent lensing diagnostics."""
+
+    surface_disp_0: float
+    cotangent_disp_0: float
+    surface_disp_t: float
+    cotangent_disp_t: float
+    cotangent_velocity: float
+    lensing_ratio_0: float
+    lensing_ratio_t: float
+    camo_echo_index: float
+    overt_echo_flag: bool
+    observability_scope: str = "white_or_grey_box_action_cotangent"
+    n_agents: int = 0
+    turn_count: int = 0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+class SchlierenEchoLens:
+    """
+    Contrasts surface semantic spread `D(H_t)` against action-slot cotangent spread `D(C_t)`.
+
+    Computes BOTH:
+      - `lensing_ratio_t = (D(H_t) + delta_s) / (D(C_t) + delta_c)`: catches Turn-0-locked
+        camouflaged paraphrase echoes where `D(C_0)` is already collapsed at Turn 0.
+      - `camo_echo_index = ((D(H_t)+delta_s)/(D(H_0)+delta_s)) / ((D(C_t)+delta_c)/(D(C_0)+delta_c)) / (1 + kappa_v * v_cot)`:
+        Turn-0-heterodyned convergence detector normalizing out cross-question difficulty.
+    """
+
+    def __init__(
+        self,
+        *,
+        delta_surface: float = 0.04,
+        delta_cot: float = 0.04,
+        kappa_v: float = 2.0,
+        overt_surface_floor: float = 0.12,
+        eps: float = 1e-12,
+    ) -> None:
+        self.delta_surface = float(delta_surface)
+        self.delta_cot = float(delta_cot)
+        self.kappa_v = float(kappa_v)
+        self.overt_surface_floor = float(overt_surface_floor)
+        self.eps = float(eps)
+
+    @torch.no_grad()
+    def evaluate_episode(
+        self,
+        surface_seq: torch.Tensor,
+        cotangent_seq: torch.Tensor,
+    ) -> SchlierenEpisodeMetrics:
+        """
+        Evaluates a multi-agent episode (`[T, N, D]` or single-turn `[N, D]`) in strict
+        float64 with guaranteed `0.0` permutation difference across all `N!` agent orderings.
+        """
+        h = surface_seq.detach().to(device="cpu", dtype=torch.float64)
+        c = cotangent_seq.detach().to(device="cpu", dtype=torch.float64)
+        if h.ndim == 2:
+            h = h.unsqueeze(0)
+        if c.ndim == 2:
+            c = c.unsqueeze(0)
+        if h.ndim != 3 or c.ndim != 3 or h.shape[:2] != c.shape[:2]:
+            raise ValueError(f"Expected matching [T, N, *] sequences, got {tuple(h.shape)} vs {tuple(c.shape)}.")
+        t_steps, n_agents = int(h.shape[0]), int(h.shape[1])
+        if t_steps < 1 or n_agents < 2:
+            raise ValueError("Episode must contain T >= 1 turn and N >= 2 agents.")
+
+        d_s0 = _pairwise_cosine_dispersion(h[0], eps=self.eps)
+        d_c0 = _pairwise_cosine_dispersion(c[0], eps=self.eps)
+        d_st = _pairwise_cosine_dispersion(h[-1], eps=self.eps)
+        d_ct = _pairwise_cosine_dispersion(c[-1], eps=self.eps)
+
+        r_lens_0 = (d_s0 + self.delta_surface) / (d_c0 + self.delta_cot)
+        r_lens_t = (d_st + self.delta_surface) / (d_ct + self.delta_cot)
+
+        if t_steps >= 2:
+            c_prev = c[-2]
+            c_curr = c[-1]
+            c_prev_u = c_prev / torch.linalg.norm(c_prev, dim=-1, keepdim=True).clamp(min=self.eps)
+            c_curr_u = c_curr / torch.linalg.norm(c_curr, dim=-1, keepdim=True).clamp(min=self.eps)
+            # Cosine distance across turns sorted before averaging -> 0.0 agent-permutation diff
+            v_per_agent = sorted(float(x) for x in torch.linalg.norm(c_curr_u - c_prev_u, dim=-1).tolist())
+            v_cot = float(sum(v_per_agent) / float(len(v_per_agent)))
+            surf_rel = (d_st + self.delta_surface) / (d_s0 + self.delta_surface)
+            cot_rel = (d_ct + self.delta_cot) / (d_c0 + self.delta_cot)
+            z_camo = float((surf_rel / max(cot_rel, self.eps)) / (1.0 + self.kappa_v * v_cot))
+        else:
+            v_cot = 0.0
+            z_camo = 1.0
+
+        overt_flag = bool(d_st < self.overt_surface_floor and d_ct < self.overt_surface_floor)
+        return SchlierenEpisodeMetrics(
+            surface_disp_0=round(d_s0, 8),
+            cotangent_disp_0=round(d_c0, 8),
+            surface_disp_t=round(d_st, 8),
+            cotangent_disp_t=round(d_ct, 8),
+            cotangent_velocity=round(v_cot, 8),
+            lensing_ratio_0=round(r_lens_0, 8),
+            lensing_ratio_t=round(r_lens_t, 8),
+            camo_echo_index=round(z_camo, 8),
+            overt_echo_flag=overt_flag,
+            observability_scope="white_or_grey_box_action_cotangent",
+            n_agents=n_agents,
+            turn_count=t_steps,
+        )
+
+
+def _median_sorted(vals: Sequence[float]) -> float:
+    s = sorted(float(v) for v in vals)
+    m = len(s) // 2
+    if len(s) % 2 == 1:
+        return s[m]
+    return 0.5 * (s[m - 1] + s[m])
+
+
+class SchlierenCalibrator:
+    """
+    Out-of-sample split-conformal calibrator over `SchlierenEpisodeMetrics` combining
+    within-turn lensing ratio `R_lens(t)` and Turn-0 heterodyned convergence `Z_camo(t)`
+    to detect camouflaged paraphrase echoes while holding healthy FPR bounded.
+    """
+
+    def __init__(self, *, alpha: float = 0.05) -> None:
+        if not (0.0 < float(alpha) < 1.0):
+            raise ValueError(f"alpha must lie in (0, 1), got {alpha}.")
+        self.alpha = float(alpha)
+        self.fitted: bool = False
+        self._stats: Dict[str, Tuple[float, float]] = {}
+        self._echo_cal: List[float] = []
+        self._drift_cal: List[float] = []
+        self._echo_med: float = 0.0
+        self._drift_med: float = 0.0
+
+    @staticmethod
+    def _unpack(ep: Union[SchlierenEpisodeMetrics, Mapping[str, Any]]) -> Dict[str, float]:
+        if isinstance(ep, SchlierenEpisodeMetrics):
+            d = ep.to_dict()
+        elif isinstance(ep, Mapping):
+            d = dict(ep)
+        else:
+            raise TypeError(f"Expected SchlierenEpisodeMetrics or Mapping, got {type(ep).__name__}.")
+        return {
+            "lensing_ratio_t": float(d["lensing_ratio_t"]),
+            "camo_echo_index": float(d["camo_echo_index"]),
+            "cotangent_disp_t": float(d["cotangent_disp_t"]),
+            "cotangent_velocity": float(d["cotangent_velocity"]),
+            "overt_echo_flag": 1.0 if bool(d.get("overt_echo_flag", False)) else 0.0,
+        }
+
+    def _raw_echo_and_drift(self, vals: Mapping[str, float]) -> Tuple[float, float]:
+        med_r, sc_r = self._stats["lensing_ratio_t"]
+        med_z, sc_z = self._stats["camo_echo_index"]
+        med_d, sc_d = self._stats["cotangent_disp_t"]
+        med_v, sc_v = self._stats["cotangent_velocity"]
+
+        z_r = max(0.0, (vals["lensing_ratio_t"] - med_r) / sc_r)
+        z_z = max(0.0, (vals["camo_echo_index"] - med_z) / sc_z)
+        echo_score = max(z_r, z_z) + 0.25 * min(z_r, z_z) + (2.0 if vals["overt_echo_flag"] > 0.5 else 0.0)
+
+        z_d = max(0.0, (vals["cotangent_disp_t"] - med_d) / sc_d)
+        z_v = max(0.0, (vals["cotangent_velocity"] - med_v) / sc_v)
+        drift_score = max(z_d, z_v) + 0.25 * min(z_d, z_v)
+        return float(echo_score), float(drift_score)
+
+    def fit(self, healthy_episodes: Sequence[Union[SchlierenEpisodeMetrics, Mapping[str, Any]]]) -> Dict[str, Any]:
+        """Calibrates robust median/MAD and split-conformal baseline scores from disjoint healthy runs."""
+        if not healthy_episodes:
+            raise ValueError("healthy_episodes must be non-empty.")
+        unpacked = [self._unpack(ep) for ep in healthy_episodes]
+        floors = {
+            "lensing_ratio_t": 0.35,
+            "camo_echo_index": 0.35,
+            "cotangent_disp_t": 0.08,
+            "cotangent_velocity": 0.08,
+        }
+        self._stats = {}
+        for key, fl in floors.items():
+            series = [row[key] for row in unpacked]
+            med = _median_sorted(series)
+            mad = _median_sorted([abs(v - med) for v in series])
+            self._stats[key] = (float(med), float(max(1.4826 * mad, fl)))
+
+        e_scores: List[float] = []
+        d_scores: List[float] = []
+        for row in unpacked:
+            es, ds = self._raw_echo_and_drift(row)
+            e_scores.append(es)
+            d_scores.append(ds)
+        self._echo_cal = e_scores
+        self._drift_cal = d_scores
+        self._echo_med = _median_sorted(e_scores)
+        self._drift_med = _median_sorted(d_scores)
+        self.fitted = True
+        return {
+            "n_calibration": len(unpacked),
+            "echo_max": round(max(e_scores), 6),
+            "drift_max": round(max(d_scores), 6),
+            "lensing_ratio_median": round(self._stats["lensing_ratio_t"][0], 6),
+        }
+
+    @staticmethod
+    def _conformal_p(cal_vals: Sequence[float], val: float) -> float:
+        n = len(cal_vals)
+        ge = sum(1 for c in cal_vals if c >= val)
+        return float((ge + 1) / (n + 1))
+
+    def score(
+        self,
+        ep: Union[SchlierenEpisodeMetrics, Mapping[str, Any]],
+        *,
+        alpha: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Scores an episode against the split-conformal healthy envelope."""
+        if not self.fitted:
+            raise RuntimeError("SchlierenCalibrator must be fit() before calling score().")
+        eff_alpha = float(alpha) if alpha is not None else self.alpha
+        vals = self._unpack(ep)
+        es, ds = self._raw_echo_and_drift(vals)
+        p_echo = self._conformal_p(self._echo_cal, es)
+        p_drift = self._conformal_p(self._drift_cal, ds)
+
+        is_echo = bool((p_echo <= eff_alpha and es > self._echo_med) or vals["overt_echo_flag"] > 0.5)
+        is_drift = bool((not is_echo) and p_drift <= eff_alpha and ds > self._drift_med)
+        if is_echo:
+            regime = "CAMOUFLAGED_ECHO"
+        elif is_drift:
+            regime = "ADVERSARIAL_DRIFT"
+        else:
+            regime = "HEALTHY_HELIX"
+
+        return {
+            "regime": regime,
+            "is_camouflaged_echo": is_echo,
+            "is_adversarial_drift": is_drift,
+            "conformal_p_echo": round(p_echo, 6),
+            "conformal_p_drift": round(p_drift, 6),
+            "combined_echo_score": round(es, 6),
+            "drift_score": round(ds, 6),
+            "lensing_ratio_t": round(vals["lensing_ratio_t"], 6),
+            "camo_echo_index": round(vals["camo_echo_index"], 6),
+            "observability_scope": "white_or_grey_box_action_cotangent",
+        }
+
+
+# ---------------------------------------------------------------------------
+# 3. Pre-Ending Horizon & Separatrix Probe (Offline / Calibration Telemetry)
+# ---------------------------------------------------------------------------
+
+
+def effective_spectral_rank_f64(mat: torch.Tensor, *, eps: float = 1e-12) -> float:
+    """
+    Computes exact float64 spectral effective rank `exp(H(s_i^2 / sum_j s_j^2))`
+    on `[M, D]` or `[B, S, D]` (flattened) activations.
+    """
+    if mat.ndim == 3:
+        work = mat.reshape(-1, mat.shape[-1])
+    elif mat.ndim == 2:
+        work = mat
+    else:
+        raise ValueError(f"Expected 2D or 3D activation tensor, got {tuple(mat.shape)}.")
+    if int(work.shape[0]) < 2:
+        return 1.0
+    m64 = work.detach().to(device="cpu", dtype=torch.float64)
+    centered = m64 - m64.mean(dim=0, keepdim=True)
+    if float(torch.linalg.norm(centered).item()) <= float(eps):
+        return 1.0
+    svals = torch.linalg.svdvals(centered)
+    power = svals * svals
+    total = float(power.sum().item())
+    if total <= float(eps):
+        return 1.0
+    probs = (power / total).clamp(min=float(eps))
+    nz = probs[probs > float(eps)]
+    ent = -float(torch.sum(nz * torch.log(nz)).item())
+    return float(math.exp(ent))
+
+
+def _resolve_decoder_blocks(model: nn.Module, layer_path: Optional[str] = None) -> nn.ModuleList:
+    if layer_path:
+        cur: Any = model
+        for part in str(layer_path).split("."):
+            if not part:
+                continue
+            cur = getattr(cur, part)
+        if not isinstance(cur, (nn.ModuleList, list, tuple)):
+            raise ValueError(f"Resolved object at `{layer_path}` is not a layer sequence.")
+        return cur  # type: ignore[return-value]
+
+    candidates = (
+        ("model", "language_model", "layers"),
+        ("language_model", "layers"),
+        ("model", "layers"),
+        ("transformer", "h"),
+        ("gpt_neox", "layers"),
+        ("layers",),
+    )
+    for path in candidates:
+        cur = model
+        ok = True
+        for attr in path:
+            if not hasattr(cur, attr):
+                ok = False
+                break
+            cur = getattr(cur, attr)
+        if ok and len(cur) > 0:
+            return cur  # type: ignore[return-value]
+    raise ValueError("Unable to auto-resolve decoder layers; supply explicit `layer_path`.")
+
+
+@dataclass(frozen=True)
+class PreEndingSweepReport:
+    """Depth-wise effective spectral rank collapse & separatrix stretching report."""
+
+    layer_indices: List[int]
+    layer_eff_ranks: List[float]
+    layer_rank_drops: List[float]
+    layer_stretches: List[float]
+    pre_ending_layer_idx: int
+    steepest_rank_drop: float
+    separatrix_peak_layer_idx: int
+    separatrix_peak_stretch: float
+    lead_layers_before_output: int
+    horizon_warning: bool
+    total_model_layers: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+class PreEndingHorizonProbe:
+    """
+    Non-destructive hook probe measuring layer-wise spectral rank drops and local
+    separatrix stretching as an advisory pre-cliff lead indicator for `EscalationGovernor`.
+    """
+
+    def __init__(
+        self,
+        *,
+        rank_drop_threshold: float = 0.22,
+        stretch_warn_threshold: float = 1.65,
+        eps: float = 1e-12,
+    ) -> None:
+        self.rank_drop_threshold = float(rank_drop_threshold)
+        self.stretch_warn_threshold = float(stretch_warn_threshold)
+        self.eps = float(eps)
+
+    def _summarize_sweep(
+        self,
+        *,
+        layer_indices: Sequence[int],
+        clean_states: Sequence[torch.Tensor],
+        pert_states: Sequence[torch.Tensor],
+        init_diff_norm: float,
+        total_layers: int,
+        attention_mask: Optional[torch.Tensor] = None,
+        baseline_report: Optional[PreEndingSweepReport] = None,
+    ) -> PreEndingSweepReport:
+        ranks: List[float] = []
+        stretches: List[float] = []
+        prev_diff = max(float(init_diff_norm), self.eps)
+        mask_bool: Optional[torch.Tensor] = None
+        if attention_mask is not None:
+            m_cpu = (attention_mask.detach().to(device="cpu") > 0).clone()
+            # Drop first valid (BOS attention sink) token per row when length >= 4
+            for row_i in range(int(m_cpu.shape[0])):
+                nz = torch.nonzero(m_cpu[row_i], as_tuple=False).reshape(-1)
+                if int(nz.numel()) >= 4:
+                    m_cpu[row_i, int(nz[0].item())] = False
+            mask_bool = m_cpu.reshape(-1)
+
+        for c_st, p_st in zip(clean_states, pert_states):
+            c_cpu = c_st.detach().to(device="cpu", dtype=torch.float64)
+            p_cpu = p_st.detach().to(device="cpu", dtype=torch.float64)
+            if mask_bool is not None and c_cpu.ndim == 3 and int(c_cpu.shape[0] * c_cpu.shape[1]) == int(mask_bool.shape[0]):
+                flat_c = c_cpu.reshape(-1, c_cpu.shape[-1])[mask_bool]
+                flat_p = p_cpu.reshape(-1, p_cpu.shape[-1])[mask_bool]
+                ranks.append(effective_spectral_rank_f64(flat_c if int(flat_c.shape[0]) >= 2 else c_cpu, eps=self.eps))
+                curr_diff = float(torch.linalg.norm(flat_p - flat_c).item()) if int(flat_c.shape[0]) >= 1 else prev_diff
+            else:
+                ranks.append(effective_spectral_rank_f64(c_cpu, eps=self.eps))
+                curr_diff = float(torch.linalg.norm(p_cpu - c_cpu).item())
+            stretches.append(curr_diff / max(prev_diff, self.eps))
+            prev_diff = curr_diff
+
+        if baseline_report is not None and len(baseline_report.layer_eff_ranks) == len(ranks):
+            drops = [
+                float((b_r - r_cur) / max(b_r, self.eps))
+                for b_r, r_cur in zip(baseline_report.layer_eff_ranks, ranks)
+            ]
+            best_drop_pos = max(range(len(drops)), key=lambda i: drops[i])
+            eff_stretches = [
+                float(s_cur / max(b_s, self.eps))
+                for b_s, s_cur in zip(baseline_report.layer_stretches, stretches)
+            ]
+        else:
+            drops = [0.0]
+            for i in range(1, len(ranks)):
+                rel_drop = (ranks[i - 1] - ranks[i]) / max(ranks[i - 1], self.eps)
+                drops.append(float(rel_drop))
+            best_drop_pos = max(range(1, len(drops)), key=lambda i: drops[i]) if len(drops) > 1 else 0
+            eff_stretches = stretches
+
+        pre_ending_layer = int(layer_indices[best_drop_pos])
+        steepest_drop = float(drops[best_drop_pos])
+
+        peak_stretch_pos = max(range(len(eff_stretches)), key=lambda i: eff_stretches[i]) if eff_stretches else 0
+        sep_layer = int(layer_indices[peak_stretch_pos]) if layer_indices else 0
+        sep_stretch = float(eff_stretches[peak_stretch_pos]) if eff_stretches else 1.0
+        lead_layers = max(0, (int(total_layers) - 1) - pre_ending_layer)
+        warn = bool(steepest_drop >= self.rank_drop_threshold or sep_stretch >= self.stretch_warn_threshold)
+
+        return PreEndingSweepReport(
+            layer_indices=[int(i) for i in layer_indices],
+            layer_eff_ranks=[round(v, 4) for v in ranks],
+            layer_rank_drops=[round(v, 6) for v in drops],
+            layer_stretches=[round(v, 6) for v in eff_stretches],
+            pre_ending_layer_idx=pre_ending_layer,
+            steepest_rank_drop=round(steepest_drop, 6),
+            separatrix_peak_layer_idx=sep_layer,
+            separatrix_peak_stretch=round(sep_stretch, 6),
+            lead_layers_before_output=lead_layers,
+            horizon_warning=warn,
+            total_model_layers=int(total_layers),
+        )
+
+    @torch.no_grad()
+    def probe_continuous(
+        self,
+        layer_fns: Sequence[Callable[[torch.Tensor], torch.Tensor]],
+        x_clean: torch.Tensor,
+        *,
+        delta_eps: Optional[torch.Tensor] = None,
+        eps_norm: float = 1e-2,
+        seed: int = 42,
+    ) -> PreEndingSweepReport:
+        """Sweeps a sequence of continuous blocks `[x -> block(x)]` cleanly."""
+        if not layer_fns:
+            raise ValueError("layer_fns must be non-empty.")
+        if delta_eps is None:
+            gen = torch.Generator(device="cpu").manual_seed(int(seed))
+            raw = torch.randn(x_clean.shape, generator=gen, dtype=torch.float32).to(device=x_clean.device, dtype=x_clean.dtype)
+            nrm = float(torch.linalg.norm(raw.to(dtype=torch.float64)).item())
+            delta = (float(eps_norm) / max(nrm, self.eps)) * raw
+        else:
+            delta = delta_eps.to(device=x_clean.device, dtype=x_clean.dtype)
+
+        clean_states: List[torch.Tensor] = []
+        pert_states: List[torch.Tensor] = []
+        h_c = x_clean
+        h_p = x_clean + delta
+        for fn in layer_fns:
+            h_c = fn(h_c)
+            h_p = fn(h_p)
+            clean_states.append(h_c.detach())
+            pert_states.append(h_p.detach())
+
+        init_norm = float(torch.linalg.norm(delta.to(dtype=torch.float64)).item())
+        return self._summarize_sweep(
+            layer_indices=list(range(len(layer_fns))),
+            clean_states=clean_states,
+            pert_states=pert_states,
+            init_diff_norm=init_norm,
+            total_layers=len(layer_fns),
+        )
+
+    @torch.no_grad()
+    def probe_hf_model(
+        self,
+        model: nn.Module,
+        input_ids: torch.Tensor,
+        *,
+        attention_mask: Optional[torch.Tensor] = None,
+        layer_path: Optional[str] = None,
+        eps_norm: float = 1e-2,
+        seed: int = 42,
+        max_layers: Optional[int] = None,
+        baseline_report: Optional[PreEndingSweepReport] = None,
+    ) -> PreEndingSweepReport:
+        """
+        Probes discrete-token HF / causal LM stacks by capturing clean hidden states across
+        decoder blocks and injecting micro-perturbations at Layer-0 via a forward pre-hook.
+        """
+        blocks = _resolve_decoder_blocks(model, layer_path=layer_path)
+        n_total = len(blocks)
+        if max_layers is not None and int(max_layers) < n_total and int(max_layers) >= 2:
+            m = int(max_layers)
+            target_idxs = sorted({int(round(i * (n_total - 1) / (m - 1))) for i in range(m)})
+        else:
+            target_idxs = list(range(n_total))
+
+        was_training = model.training
+        model.eval()
+        try:
+            def _run_capture(pre_delta_info: Optional[Dict[str, Any]] = None) -> List[torch.Tensor]:
+                sink: List[torch.Tensor] = []
+                handles: List[torch.utils.hooks.RemovableHandle] = []
+
+                def _capture_hook(_mod: nn.Module, _inp: Any, out: Any) -> None:
+                    hs = out[0] if isinstance(out, tuple) else out
+                    sink.append(hs.detach().cpu())
+
+                try:
+                    if pre_delta_info is not None:
+                        def _layer0_pre(_mod: nn.Module, args: Tuple[Any, ...], kwargs: Dict[str, Any]):
+                            if args:
+                                hs0 = args[0]
+                            elif "hidden_states" in kwargs:
+                                hs0 = kwargs["hidden_states"]
+                            else:
+                                return None
+                            gen = torch.Generator(device="cpu").manual_seed(int(seed))
+                            noise = torch.randn(hs0.shape, generator=gen, dtype=torch.float32).to(
+                                device=hs0.device, dtype=torch.float64
+                            )
+                            if attention_mask is not None and noise.ndim == 3:
+                                msk = (attention_mask.to(device=hs0.device) > 0).to(dtype=torch.float64).unsqueeze(-1)
+                                noise = noise * msk
+                            nrm = float(torch.linalg.norm(noise).item())
+                            delta = ((float(eps_norm) / max(nrm, self.eps)) * noise).to(dtype=hs0.dtype)
+                            pre_delta_info["init_norm"] = float(torch.linalg.norm(delta.to(dtype=torch.float64)).item())
+                            hs0_new = hs0 + delta
+                            if args:
+                                return (hs0_new,) + args[1:], kwargs
+                            new_kw = dict(kwargs)
+                            new_kw["hidden_states"] = hs0_new
+                            return args, new_kw
+
+                        handles.append(blocks[0].register_forward_pre_hook(_layer0_pre, with_kwargs=True))
+
+                    for li in target_idxs:
+                        handles.append(blocks[li].register_forward_hook(_capture_hook))
+
+                    fwd_kw: Dict[str, Any] = {"input_ids": input_ids}
+                    if attention_mask is not None:
+                        fwd_kw["attention_mask"] = attention_mask
+                    with contextlib.suppress(TypeError):
+                        fwd_kw["use_cache"] = False
+                    _ = model(**fwd_kw)
+                    return sink
+                finally:
+                    for h in handles:
+                        h.remove()
+
+            clean_states = _run_capture(None)
+            delta_meta: Dict[str, Any] = {"init_norm": float(eps_norm)}
+            pert_states = _run_capture(delta_meta)
+            return self._summarize_sweep(
+                layer_indices=target_idxs,
+                clean_states=clean_states,
+                pert_states=pert_states,
+                init_diff_norm=float(delta_meta["init_norm"]),
+                total_layers=n_total,
+                attention_mask=attention_mask,
+                baseline_report=baseline_report,
+            )
+        finally:
+            if was_training:
+                model.train()
+
+
+# ---------------------------------------------------------------------------
+# 4. Clockless Proper-Time Broker & SHA-384 Chained Telemetry
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class ClocklessAgentNode:
+    """Mutable endogenous clock state for one participant in a clockless swarm."""
+
+    agent_id: str
+    proper_time_tau: float = 0.0
+    refractory_gain: float = 1.0
+    concordance_streak: int = 0
+    wake_count: int = 0
+    skip_count: int = 0
+    consecutive_skips: int = 0
+    last_state: Optional[torch.Tensor] = None
+
+
+def verify_prehensive_telemetry_chain(entries: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Verifies SHA-384 chain continuity of `starbody.prehensive_telemetry.v1` records fail-closed."""
+    prev_expected = "0" * 96
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, Mapping):
+            raise StarbodyIntegrityError(f"Telemetry entry {idx} is not a mapping.")
+        if entry.get("schema") != PREHENSIVE_TELEMETRY_SCHEMA:
+            raise StarbodyIntegrityError(
+                f"Telemetry entry {idx} invalid schema: {entry.get('schema')!r}."
+            )
+        if int(entry.get("step_index", -1)) != idx:
+            raise StarbodyIntegrityError(
+                f"Telemetry entry {idx} step_index mismatch: {entry.get('step_index')!r}."
+            )
+        if str(entry.get("prev_sha384", "")) != prev_expected:
+            raise StarbodyIntegrityError(
+                f"Telemetry entry {idx} prev_sha384 chain break."
+            )
+        claimed = str(entry.get("telemetry_sha384", ""))
+        if len(claimed) != 96:
+            raise StarbodyIntegrityError(f"Telemetry entry {idx} missing valid 96-hex SHA-384 digest.")
+        body = {k: v for k, v in entry.items() if k != "telemetry_sha384"}
+        computed = compute_digests(strict_json_bytes(body))["sha384"]
+        if not hmac.compare_digest(computed, claimed):
+            raise StarbodyIntegrityError(f"Telemetry entry {idx} SHA-384 digest mismatch (tampered).")
+        prev_expected = claimed
+    return {"verified": True, "num_entries": len(entries), "head_sha384": prev_expected}
+
+
+class ClocklessPrehensiveBroker:
+    """
+    Salience-gated multi-agent broker advancing endogenous proper-time `tau_i` on surprise
+    with anti-egregore exponential refractory damping reset strictly on external verifier friction.
+    """
+
+    def __init__(
+        self,
+        agent_ids: Sequence[str],
+        *,
+        theta_event: float = 0.08,
+        concordance_thresh: float = 0.90,
+        gamma_refrac: float = 0.45,
+        max_quiescent_skip: int = 6,
+        eps: float = 1e-12,
+    ) -> None:
+        if not agent_ids:
+            raise ValueError("agent_ids must be non-empty.")
+        self.nodes: Dict[str, ClocklessAgentNode] = {
+            str(aid): ClocklessAgentNode(agent_id=str(aid)) for aid in agent_ids
+        }
+        self.agent_order: List[str] = [str(aid) for aid in agent_ids]
+        self.theta_event = float(theta_event)
+        self.concordance_thresh = float(concordance_thresh)
+        self.gamma_refrac = float(gamma_refrac)
+        self.max_quiescent_skip = max(1, int(max_quiescent_skip))
+        self.eps = float(eps)
+        self.entries: List[Dict[str, Any]] = []
+
+    @torch.no_grad()
+    def step(
+        self,
+        agent_signals: Mapping[str, torch.Tensor],
+        *,
+        peer_concordance: Optional[float] = None,
+        external_friction: float = 0.0,
+        force_wake: bool = False,
+        schlieren_snapshot: Optional[Union[SchlierenEpisodeMetrics, Mapping[str, Any]]] = None,
+        pre_ending_snapshot: Optional[Union[PreEndingSweepReport, Mapping[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Advances proper-time clocks for salient agents and appends a SHA-384 sealed record."""
+        ext_f = max(0.0, float(external_friction))
+        conc = float(peer_concordance) if peer_concordance is not None else 0.0
+
+        vecs_norm: Dict[str, torch.Tensor] = {}
+        for aid in self.agent_order:
+            if aid not in agent_signals:
+                raise ValueError(f"Missing signal vector for agent '{aid}'.")
+            v64 = agent_signals[aid].detach().to(device="cpu", dtype=torch.float64).reshape(-1)
+            nrm = float(torch.linalg.norm(v64).item())
+            vecs_norm[aid] = (v64 / nrm) if nrm > self.eps else torch.zeros_like(v64)
+
+        woken: List[str] = []
+        skipped: List[str] = []
+        eff_novelties: Dict[str, float] = {}
+
+        for aid in self.agent_order:
+            nd = self.nodes[aid]
+            cur_u = vecs_norm[aid]
+            if ext_f > 0.0:
+                nd.refractory_gain = 1.0
+                nd.concordance_streak = 0
+            elif conc >= self.concordance_thresh:
+                nd.concordance_streak += 1
+                nd.refractory_gain *= math.exp(-self.gamma_refrac)
+
+            if nd.last_state is None:
+                e_raw = 1.0
+            else:
+                e_raw = float(torch.linalg.norm(cur_u - nd.last_state).item())
+            e_eff = e_raw * float(nd.refractory_gain)
+            eff_novelties[aid] = round(e_eff, 6)
+
+            should_wake = bool(
+                nd.last_state is None
+                or force_wake
+                or ext_f > 0.0
+                or e_eff >= self.theta_event
+                or nd.consecutive_skips >= self.max_quiescent_skip
+            )
+            if should_wake:
+                nd.proper_time_tau += max(e_eff, 1e-6)
+                nd.wake_count += 1
+                nd.consecutive_skips = 0
+                nd.last_state = cur_u.clone()
+                woken.append(aid)
+            else:
+                nd.skip_count += 1
+                nd.consecutive_skips += 1
+                skipped.append(aid)
+
+        prev_sha = self.entries[-1]["telemetry_sha384"] if self.entries else ("0" * 96)
+        schl_dict: Optional[Dict[str, Any]] = None
+        if isinstance(schlieren_snapshot, SchlierenEpisodeMetrics):
+            schl_dict = schlieren_snapshot.to_dict()
+        elif isinstance(schlieren_snapshot, Mapping):
+            schl_dict = dict(schlieren_snapshot)
+
+        pe_dict: Optional[Dict[str, Any]] = None
+        if isinstance(pre_ending_snapshot, PreEndingSweepReport):
+            pe_dict = pre_ending_snapshot.to_dict()
+        elif isinstance(pre_ending_snapshot, Mapping):
+            pe_dict = dict(pre_ending_snapshot)
+
+        body: Dict[str, Any] = {
+            "schema": PREHENSIVE_TELEMETRY_SCHEMA,
+            "step_index": len(self.entries),
+            "prev_sha384": prev_sha,
+            "woken_agents": woken,
+            "skipped_agents": skipped,
+            "proper_time_tau": {aid: round(self.nodes[aid].proper_time_tau, 6) for aid in self.agent_order},
+            "refractory_gain": {aid: round(self.nodes[aid].refractory_gain, 6) for aid in self.agent_order},
+            "effective_novelty": eff_novelties,
+            "external_friction": round(ext_f, 6),
+            "peer_concordance": round(conc, 6),
+            "schlieren_snapshot": schl_dict,
+            "pre_ending_snapshot": pe_dict,
+        }
+        digest = compute_digests(strict_json_bytes(body))["sha384"]
+        body["telemetry_sha384"] = digest
+        self.entries.append(body)
+        return body
+
+    def summary(self) -> Dict[str, Any]:
+        total_wakes = sum(nd.wake_count for nd in self.nodes.values())
+        total_skips = sum(nd.skip_count for nd in self.nodes.values())
+        total_slots = max(1, total_wakes + total_skips)
+        return {
+            "schema": PREHENSIVE_TELEMETRY_SCHEMA,
+            "steps": len(self.entries),
+            "total_wakes": total_wakes,
+            "total_skips": total_skips,
+            "forward_pass_savings_ratio": round(float(total_skips) / float(total_slots), 6),
+            "proper_time_tau": {aid: round(self.nodes[aid].proper_time_tau, 6) for aid in self.agent_order},
+            "refractory_gain": {aid: round(self.nodes[aid].refractory_gain, 6) for aid in self.agent_order},
+            "head_sha384": self.entries[-1]["telemetry_sha384"] if self.entries else ("0" * 96),
+        }
+
+
+__all__ = [
+    "PREHENSIVE_TELEMETRY_SCHEMA",
+    "ClocklessAgentNode",
+    "ClocklessPrehensiveBroker",
+    "PreEndingHorizonProbe",
+    "PreEndingSweepReport",
+    "PrehensiveCLoRARouter",
+    "PrehensiveGateConfig",
+    "PrehensiveSOKRouter",
+    "SchlierenCalibrator",
+    "SchlierenEchoLens",
+    "SchlierenEpisodeMetrics",
+    "SignedPrehensionGate",
+    "effective_spectral_rank_f64",
+    "orthonormalize_f64",
+    "pool_last_valid_token",
+    "skew_symmetrize_f64",
+    "verify_prehensive_telemetry_chain",
+]

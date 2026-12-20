@@ -236,6 +236,7 @@ from starbody.serve import (
     create_serving_app,
 )
 from starbody.vis_frame import (
+    PREHENSIVE_TELEMETRY_SCHEMA,
     ROLE_BASE_HUES_DEG,
     VALID_HELICAL_REGIMES,
     VIS_FRAME_FORMAT,
@@ -356,6 +357,24 @@ from starbody.domains import (
     unregister_domain_profile,
     validate_dispatch_command_envelope,
     verify_robotics_ota_patch,
+)
+from starbody.prehension import (
+    ClocklessAgentNode,
+    ClocklessPrehensiveBroker,
+    PreEndingHorizonProbe,
+    PreEndingSweepReport,
+    PrehensiveCLoRARouter,
+    PrehensiveGateConfig,
+    PrehensiveSOKRouter,
+    SchlierenCalibrator,
+    SchlierenEchoLens,
+    SchlierenEpisodeMetrics,
+    SignedPrehensionGate,
+    effective_spectral_rank_f64,
+    orthonormalize_f64,
+    pool_last_valid_token,
+    skew_symmetrize_f64,
+    verify_prehensive_telemetry_chain,
 )
 
 try:
@@ -655,4 +674,21 @@ __all__ = [
     "fold_pareto_candidates",
     "project_domain_navigation",
     "verify_escalation_brief",
+    "PREHENSIVE_TELEMETRY_SCHEMA",
+    "ClocklessAgentNode",
+    "ClocklessPrehensiveBroker",
+    "PreEndingHorizonProbe",
+    "PreEndingSweepReport",
+    "PrehensiveCLoRARouter",
+    "PrehensiveGateConfig",
+    "PrehensiveSOKRouter",
+    "SchlierenCalibrator",
+    "SchlierenEchoLens",
+    "SchlierenEpisodeMetrics",
+    "SignedPrehensionGate",
+    "effective_spectral_rank_f64",
+    "orthonormalize_f64",
+    "pool_last_valid_token",
+    "skew_symmetrize_f64",
+    "verify_prehensive_telemetry_chain",
 ]

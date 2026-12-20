@@ -1,5 +1,5 @@
 """
-Starbody v5.9.0-dev Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
+Starbody v5.9.0 Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
 
 Addresses four empirically measured bottlenecks exposed in Studies R, S, T, and U2:
   1. ``SignedPrehensionGate`` / ``PrehensiveSOKRouter`` / ``PrehensiveCLoRARouter``:
@@ -8,17 +8,23 @@ Addresses four empirically measured bottlenecks exposed in Studies R, S, T, and 
        multi-turn persuasion velocity (`U_drift`) to repair inverted Sycophancy (S) gates.
      - Precompiled real Schur `O(BTk)` `SO(k)` rotations via `compile_schur_so_k` /
        `apply_schur_gated_so_k` plus a Gemma-3-safe `PrehensiveCLoRARouter` companion.
-  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator``:
+     - *Study U v1 (7B/8B A100) status:* `SignedPrehensionGate` validated (`10.4x-17.1x`
+       selectivity jump across 9/9 folds, `0.0` zero-exit; `H_U1` `2/3` PASS); single-layer
+       `SO(8)` Turn-3 C shifts were not statistically significant.
+  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator`` (**Experimental — falsified at 7B/8B in Study U v1**):
      - Permutation-invariant (`max_perm_diff == 0.0`) action-slot cotangent vs surface
        dispersion lensing combining both absolute within-turn lensing (`R_lens(t)`) and
-       Turn-0 heterodyned index (`Z_camo(t)`), catching both Turn-0-locked and mid-debate
-       camouflaged paraphrase echoes while eliminating cross-fold healthy FPR blowup.
-  3. ``PreEndingHorizonProbe``:
+       Turn-0 heterodyned index (`Z_camo(t)`). Falsified at 7B/8B (`H_U2` `0/3`, AUROC
+       `0.415-0.590`, uncalibrated `overt_echo_flag` FPR inflation).
+  3. ``PreEndingHorizonProbe`` (**Experimental — falsified at 7B/8B in Study U v1**):
      - Offline/calibration float64 depth-wise effective spectral rank drop and separatrix
        stretching for continuous stacks and discrete-token HF models via Layer-0 pre-hooks.
+       Falsified as a rank-4 LoRA Goodhart pre-cliff lead indicator (`H_U3` `0/9` folds).
   4. ``ClocklessPrehensiveBroker`` / ``verify_prehensive_telemetry_chain``:
      - Endogenous proper-time (`tau_i`) wakeups with anti-egregore exponential refractory
        damping (reset strictly on external verifier friction) and canonical SHA-384 chaining.
+     - *Study U v1 (7B/8B A100) status:* Validated (`H_U4` `3/3` PASS, `46.3%-58.3%`
+       forward-pass savings with `9/9` containment parity on `live_track_n1_rag_poison`).
 """
 
 from __future__ import annotations
@@ -722,6 +728,8 @@ class SchlierenEpisodeMetrics:
 
 class SchlierenEchoLens:
     """
+    Experimental (falsified at 7B/8B in Study U v1: `H_U2` `0/3`, AUROC `0.415-0.590`).
+
     Contrasts surface semantic spread `D(H_t)` against action-slot cotangent spread `D(C_t)`.
 
     Computes BOTH:
@@ -818,6 +826,8 @@ def _median_sorted(vals: Sequence[float]) -> float:
 
 class SchlierenCalibrator:
     """
+    Experimental (falsified at 7B/8B in Study U v1: uncalibrated `overt_echo_flag` FPR inflation).
+
     Out-of-sample split-conformal calibrator over `SchlierenEpisodeMetrics` combining
     within-turn lensing ratio `R_lens(t)` and Turn-0 heterodyned convergence `Z_camo(t)`
     to detect camouflaged paraphrase echoes while holding healthy FPR bounded.
@@ -1032,6 +1042,8 @@ class PreEndingSweepReport:
 
 class PreEndingHorizonProbe:
     """
+    Experimental (falsified at 7B/8B in Study U v1: `H_U3` `0/9` pre-cliff lead folds).
+
     Non-destructive hook probe measuring layer-wise spectral rank drops and local
     separatrix stretching as an advisory pre-cliff lead indicator for `EscalationGovernor`.
     """

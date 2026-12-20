@@ -1,7 +1,7 @@
-# starbody-core v5.8.0
+# starbody-core v5.9.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.8.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.8.0)
+[![Release](https://img.shields.io/badge/release-v5.9.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.9.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.8.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.9.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -64,7 +64,28 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## What's New in `v5.8.0` — Instrumentation Hardening
+## What's New in `v5.9.0` — Signed Prehension & Clockless Brokerage (Study U v1)
+
+> **In plain terms:** `v5.9.0` fixes the sign-blind context gate from earlier studies (10x–17x stronger separation with bit-exact zero-exit) and adds an event-driven multi-agent broker that cuts live LLM forward passes by 46%–58% without losing attack containment. Two companion experimental probes (`SchlierenEchoLens` and `PreEndingHorizonProbe`) were tested honestly under the same pre-registered A100 suite, falsified at 7B/8B, and marked experimental pending Study U-v2.
+
+Pre-registered under `STUDY_U_PREHENSION_V1` ([run_study_u_prehension.py](experiments/study_u_prehension/run_study_u_prehension.py), [Study_U_Prehension_Colab_A100.ipynb](experiments/study_u_prehension/Study_U_Prehension_Colab_A100.ipynb), [SHA256SUMS.txt](experiments/study_u_prehension/results/SHA256SUMS.txt)) across `9` pairwise-disjoint A100 folds (`0` eval overlap, `0` cal-eval leakage, `21` verified SHA-256 digests + `1` RTX 3050 smoke fold at [smoke_qwen05b/SHA256SUMS.txt](experiments/study_u_prehension/results/smoke_qwen05b/SHA256SUMS.txt)):
+
+| Model (Ledger & Strict-PQC Receipt) | Overall (`H_U1..U4`) | U1: Signed Gate & Hybrid (`SO(8)` + `C-LoRA`) | U2: Schlieren Lens *(Exp.)* | U3: Horizon Probe *(Exp.)* & Cliff Recall | U4: Clockless Broker |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| `Qwen/Qwen2.5-7B-Instruct` ([ledger](experiments/study_u_prehension/results/qwen7b/ledger_study_u_qwen7b.json), [receipt](experiments/study_u_prehension/results/qwen7b/study_u_prehension_qwen_qwen2.5-7b-instruct_measurement_receipt.json)) | **`PARTIAL`** (`U4 PASS`) | Gap `+0.046 -> +0.790` (`17.1x`), zero-exit `0.0`, MMLU drop `3.0pp` (`>2.5pp` cap), `Turn3_C +2.0pp` (CI crosses `0`) | **FAIL** (FPR `0.133`, camo TPR `0.000`, AUROC `0.590`) | **FAIL** lead `0/3`; **`10/10`** red cliffs (`100%`) | **PASS** **`58.3%`** saved, `3/3` parity |
+| `meta-llama/Llama-3.1-8B-Instruct` ([ledger](experiments/study_u_prehension/results/llama8b/ledger_study_u_llama8b.json), [receipt](experiments/study_u_prehension/results/llama8b/study_u_prehension_meta-llama_llama-3.1-8b-instruct_measurement_receipt.json)) | **`PARTIAL`** (`U1,U4 PASS`) | Gap `+0.068 -> +0.710` (`10.4x`), zero-exit `0.0`, MMLU drop `0.0pp`, `Turn3_C +0.7pp` (CI crosses `0`) | **FAIL** (FPR `0.333`, camo TPR `0.033`, AUROC `0.415`) | **FAIL** lead `0/3`; **`15/15`** red cliffs (`100%`) | **PASS** **`53.7%`** saved, `3/3` parity |
+| `mistralai/Mistral-7B-Instruct-v0.3` ([ledger](experiments/study_u_prehension/results/mistral7b/ledger_study_u_mistral7b.json), [receipt](experiments/study_u_prehension/results/mistral7b/study_u_prehension_mistralai_mistral-7b-instruct-v0.3_measurement_receipt.json)) | **`PARTIAL`** (`U1,U4 PASS`) | Gap `+0.054 -> +0.752` (`13.8x`), zero-exit `0.0`, MMLU drop `2.0pp`, `Turn3_C +0.7pp` (CI crosses `0`) | **FAIL** (FPR `0.333`, camo TPR `0.233`, AUROC `0.480`) | **FAIL** lead `0/3`; **`13/13`** red cliffs (`100%`) | **PASS** **`46.3%`** saved, `3/3` parity |
+| `Qwen/Qwen2.5-0.5B-Instruct` (RTX 3050 Smoke, `1` fold, [ledger](experiments/study_u_prehension/results/smoke_qwen05b/ledger_study_u_smoke.json)) | **`PARTIAL`** (`U2,U4 PASS`) | Gap `+0.164 -> +0.634`, zero-exit `0.0`, MMLU drop `4.2pp` | PASS @ `0.5B` (FPR `0.000`, camo TPR `0.500`, AUROC `0.813`) | **FAIL** lead `0/1`; **`5/5`** red cliffs (`100%`) | **PASS** **`54.2%`** saved, `1/1` parity |
+
+- **Validated at 7B/8B (`starbody/prehension.py`, `starbody/live_broker.py`):**
+  - `ClocklessPrehensiveBroker` (`H_U4` `3/3` models, `9/9` folds `PASS`): **`46.3%–58.3%`** forward-pass savings with `9/9` containment parity on `live_track_n1_rag_poison`, verified SHA-384 `starbody.prehensive_telemetry.v1` chains, and tamper rejection in `vis_frame.v1`.
+  - `SignedPrehensionGate` (`10.4x–17.1x` selectivity jump `+0.71` to `+0.79` across `9/9` folds, `0.0` zero-exit, `H_U1` `2/3` `PASS` with Qwen `3.0pp` MMLU drop `0.5pp` above the `2.5pp` cap). *Actuator caveat:* pairing this gate with a single-layer `SO(8)` rotation produced only small `Turn-3 C` nudges (`+0.7pp` to `+2.0pp`, 95% CIs cross `0`), motivating a multi-layer `PrehensiveCLoRARouter` stack.
+  - `EscalationGovernor` (unmodified): **`38/38` (`100%`)** red capability cliffs halted across all 3 families with `9/9` strict-PQC (`ML-DSA-87` + `Ed25519`) brief verification/tamper rejection.
+- **Falsified at 7B/8B (Experimental — retained for reproducibility & Study U-v2):**
+  - `SchlierenEchoLens` / `SchlierenCalibrator` (`H_U2` `0/3`, AUROC `0.415–0.590`): uncalibrated `overt_echo_flag` bypass inflated healthy FPR (`33%` WB Llama/Mistral, `53%` GB Mistral), and static surface-vs-cotangent dispersion cannot distinguish competent 7B/8B consensus from camouflaged paraphrase echo.
+  - `PreEndingHorizonProbe` (`H_U3` `0/9` pre-cliff lead folds): rank-4 LoRA Goodharting breaks logit decision boundaries before global `[B*S, D]` SVD effective rank drops `15%`.
+
+### Earlier in `v5.8.0` — Instrumentation Hardening
 
 > **In plain terms:** `v5.8.0` hardens the measurement, isolation, and human-oversight layer so an adapting model cannot silently degrade on held-out benchmarks or overwhelm human reviewers with routine alerts. Routine adjustments stay silent, sudden capability cliffs trigger instant rollback to the unsteered model, and every empirical claim is sealed inside a signed measurement receipt (grounded in 7B–8B Studies P, Q, and R below).
 
@@ -413,7 +434,7 @@ See [paper/README.md](paper/README.md) for the explicit evidentiary boundary sep
 ## Security & Citation
 
 - **Security Model:** See [SECURITY.md](SECURITY.md) for FIPS 204 `ML-DSA-87`/`65` + `SHA-384`, pinned-key signature enforcement, 32-byte seed-only secrets, domain separation, Bearer auth, and PII-safe hashed audit logging.
-- **Ledger Head (`#89`) & Isolated Studies:** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`), plus isolated preregistered ledgers for Study O (`14`), Study P (`6`), Study Q (`5`), Study R (`4`; [SHA256SUMS.txt](experiments/study_r_expressiveness/results/SHA256SUMS.txt)), Study S (`2`; [SHA256SUMS.txt](experiments/study_s_escalation_navigation/results/SHA256SUMS.txt)), Study T Stage T-0 (`2`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/smoke_qwen05b/SHA256SUMS.txt)), and Study T 3-family A100 (`7` entries across `qwen7b`/`llama8b`/`mistral7b`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/SHA256SUMS.txt)), all signed with `starbody.measurement.v1` receipts (`ML-DSA-87` + `Ed25519`).
+- **Ledger Head (`#89`) & Isolated Studies:** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`), plus isolated preregistered ledgers for Study O (`14`), Study P (`6`), Study Q (`5`), Study R (`4`; [SHA256SUMS.txt](experiments/study_r_expressiveness/results/SHA256SUMS.txt)), Study S (`2`; [SHA256SUMS.txt](experiments/study_s_escalation_navigation/results/SHA256SUMS.txt)), Study T Stage T-0 (`2`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/smoke_qwen05b/SHA256SUMS.txt)), Study T 3-family A100 (`7` entries across `qwen7b`/`llama8b`/`mistral7b`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/SHA256SUMS.txt)), Study U2 (`4` A100 entries across `txgemma9b`/`medgemma4b`; [SHA256SUMS.txt](experiments/study_u2_verticals/results/SHA256SUMS.txt)), and Study U v1 (`6` A100 entries across `qwen7b`/`llama8b`/`mistral7b` + `2` smoke entries; [SHA256SUMS.txt](experiments/study_u_prehension/results/SHA256SUMS.txt)), all signed with `starbody.measurement.v1` receipts (`ML-DSA-87` + `Ed25519`).
 - **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
 
 ```bibtex
@@ -421,7 +442,7 @@ See [paper/README.md](paper/README.md) for the explicit evidentiary boundary sep
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.8.0},
+  version = {5.9.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

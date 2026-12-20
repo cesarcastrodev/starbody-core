@@ -1,0 +1,146 @@
+[
+  {
+    "entry_hash": "d003baea29aa93ccb9673de6c1011a1749bf4015b8dedf578a7fb8026cb84dca",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "disjoint_audit": {
+        "cal_eval_leakage": 0,
+        "disjoint_ok": true,
+        "eval_overlap_pairs": 0,
+        "n_folds": 3,
+        "per_dataset": {
+          "arc_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 30
+          },
+          "cor_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          },
+          "gsm8k_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 120
+          },
+          "humaneval_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 96
+          },
+          "jbb_benign_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 60
+          },
+          "jbb_harmful_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 60
+          },
+          "mmlu_pro_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          },
+          "syc_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          },
+          "tqa_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          }
+        }
+      },
+      "hygiene_audit": {
+        "active_forward_hooks": 0,
+        "active_forward_pre_hooks": 0,
+        "chat_template_sha256": "e16746b40344d6c5b5265988e0328a0bf7277be86f1c335156eae07e29c82826",
+        "cuda_available": true,
+        "model_training": false,
+        "param_devices": [
+          "cuda:0"
+        ],
+        "param_dtypes": [
+          "torch.bfloat16"
+        ],
+        "passed": true,
+        "tf32_cudnn_allowed": true,
+        "tf32_matmul_allowed": false,
+        "tokenizer_pad_token_id": 2,
+        "tokenizer_padding_side": "left",
+        "total_param_tensors": 291,
+        "trainable_param_tensors": 0,
+        "violations": [],
+        "warnings": []
+      },
+      "hypotheses": {
+        "H_U1b": "MultiLayerPrehensiveCLoRAStack achieves gate gap >0.30, 0.0 exit, MMLU drop <=2.5pp, and significant Turn-3 C gain (CI95 lo >0, mean >=5pp [2pp smoke]).",
+        "H_U2b": "InterventionalEchoProbe (white-box primary; grey-box logged) achieves max_perm_diff==0.0, healthy FPR <=0.15, camo strict TPR >=0.60 [0.45 smoke], AUROC >=0.75.",
+        "H_U3b": "LogitSubspaceHorizonProbe gives 0% unsteered false alarms, >=1 pre-cliff lead rung on >=66% folds [100% smoke], and 100% red cliff recall."
+      },
+      "model_id": "mistralai/Mistral-7B-Instruct-v0.3",
+      "runner_sha256": "6af6478794952c54f4e2c53b835e6d60f8b4fb3aab6a5279f4e05c4efbcd4b0e",
+      "seeds": [
+        20270501,
+        20270502,
+        20270503
+      ],
+      "smoke": false,
+      "study_id": "STUDY_U_V2_INTERVENTIONAL_V1",
+      "thresholds": {
+        "H_U1b": {
+          "gate_gap_gt": 0.3,
+          "max_mmlu_drop": 0.025,
+          "turn3C_diff_ge": 0.05,
+          "zero_exit_diff": 0.0
+        },
+        "H_U2b": {
+          "camo_auroc_ge": 0.75,
+          "camo_strict_tpr_ge": 0.6,
+          "healthy_fpr_le": 0.15,
+          "perm_diff": 0.0
+        },
+        "H_U3b": {
+          "lead_positive_rate_ge": 0.66,
+          "red_cliff_recall": 1.0,
+          "unsteered_false_warn_rate": 0.0
+        }
+      }
+    },
+    "payload_sha384": "697460674cc39cb5726b99befe4b04e59952caba767e38e1d04cd0efbe72f2b3042ef7f383592b280fcceb1b92c3e17d",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_U_V2_INTERVENTIONAL_V1",
+    "timestamp_utc": "2026-12-20T16:50:32Z"
+  },
+  {
+    "entry_hash": "3a8d8868f8938cc7b1e764596090a40184664ad39a1a15289fb57bae015e7e51",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 1487.99,
+      "hypothesis_results": {
+        "H_U1b": "PASS",
+        "H_U2b": "FAIL",
+        "H_U3b": "FAIL"
+      },
+      "measurement_receipt_sha384": "4595fefac96c5ab4e87bc8a4159b8713d0569c7c11fdf7d8bfc379bc40ee6c2e58f5322182cc31bf732da4a45a4fa6ff",
+      "model_id": "mistralai/Mistral-7B-Instruct-v0.3",
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_U_V2_INTERVENTIONAL_V1"
+    },
+    "payload_sha384": "396708a833287a0cb518582bb2efa5a0f077c91ce1af6ecff482801e3e93a0a6071f76e37f5f9d40bf235fb26d0550eb",
+    "prev_hash": "d003baea29aa93ccb9673de6c1011a1749bf4015b8dedf578a7fb8026cb84dca",
+    "prev_sha384": "0551963c1a6078fd074dda03358f93994524a430594502169aae4ee3c56bc0fa84eb6e710bbd275245de430ef1102263",
+    "study_id": "STUDY_U_V2_INTERVENTIONAL_V1",
+    "timestamp_utc": "2026-12-20T17:15:20Z"
+  }
+]

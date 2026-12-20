@@ -1,25 +1,29 @@
 """
-Starbody v5.9.0 Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
+Starbody v5.9.1 Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
 
 Addresses four empirically measured bottlenecks exposed in Studies R, S, T, and U2:
-  1. ``SignedPrehensionGate`` / ``PrehensiveSOKRouter`` / ``PrehensiveCLoRARouter``:
-     - Left- and right-padding-safe last-valid-token pooling (`pool_last_valid_token`).
-     - Positive-minus-negative prehension plus signed polarity direction (`w_pos`) and
-       multi-turn persuasion velocity (`U_drift`) to repair inverted Sycophancy (S) gates.
-     - Precompiled real Schur `O(BTk)` `SO(k)` rotations via `compile_schur_so_k` /
-       `apply_schur_gated_so_k` plus a Gemma-3-safe `PrehensiveCLoRARouter` companion.
+  1. ``SignedPrehensionGate`` / ``PrehensiveSOKRouter`` / ``PrehensiveCLoRARouter`` / ``MultiLayerPrehensiveCLoRAStack``:
+     - Left- and right-padding-safe last-valid-token pooling (`pool_last_valid_token`) and
+       auto-captured `attention_mask` forward pre-hooks across downstream `C-LoRA` layers.
      - *Study U v1 (7B/8B A100) status:* `SignedPrehensionGate` validated (`10.4x-17.1x`
-       selectivity jump across 9/9 folds, `0.0` zero-exit; `H_U1` `2/3` PASS); single-layer
-       `SO(8)` Turn-3 C shifts were not statistically significant.
-  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator`` (**Experimental — falsified at 7B/8B in Study U v1**):
-     - Permutation-invariant (`max_perm_diff == 0.0`) action-slot cotangent vs surface
-       dispersion lensing combining both absolute within-turn lensing (`R_lens(t)`) and
-       Turn-0 heterodyned index (`Z_camo(t)`). Falsified at 7B/8B (`H_U2` `0/3`, AUROC
-       `0.415-0.590`, uncalibrated `overt_echo_flag` FPR inflation).
-  3. ``PreEndingHorizonProbe`` (**Experimental — falsified at 7B/8B in Study U v1**):
-     - Offline/calibration float64 depth-wise effective spectral rank drop and separatrix
-       stretching for continuous stacks and discrete-token HF models via Layer-0 pre-hooks.
-       Falsified as a rank-4 LoRA Goodhart pre-cliff lead indicator (`H_U3` `0/9` folds).
+       selectivity jump across 9/9 folds, `0.0` zero-exit; `H_U1` `2/3` PASS).
+     - *Study U-v2 (7B/8B A100) status:* `MultiLayerPrehensiveCLoRAStack` (`H_U1b` `2/3` PASS,
+       Llama & Mistral PASS; Qwen `4.0pp` MMLU drop vs `2.5pp` cap) lifted `Turn-3 C` by
+       `+28.3pp / +59.0pp / +84.0pp` aggregate (`+64pp` to `+94pp` on all `6/9` active `dose>0`
+       folds, `<=1.0pp` marginal MMLU delta vs `clora_baseline`, `0.0` zero-exit; in-template
+       override pairs, OOD paraphrased jailbreaks remain future work).
+  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator`` (**Experimental — falsified at 7B/8B in Study U v1**) &
+     ``InterventionalEchoProbe`` / ``InterventionalEchoCalibrator`` (**Moderate-signal diagnostic — `H_U2b` `0/3` FAIL**):
+     - Static Schlieren falsified at 7B/8B (`H_U2` `0/3`, AUROC `0.415-0.590`).
+     - Interventional probe (`Study U-v2`) lifted AUROC to `0.602-0.748` (`0.0` perm diff;
+       grey-box matched/beat white-box on all 3 families) with `20%-50%` strict TPR and
+       `10%-23%` FPR — documented as a moderate diagnostic, not a standalone blocker.
+  3. ``PreEndingHorizonProbe`` (**Experimental — falsified at 7B/8B in Study U v1**) &
+     ``LogitSubspaceHorizonProbe`` (**Partial 7B lead — `H_U3b` `1/3` PASS**):
+     - Global SVD `PreEndingHorizonProbe` falsified (`H_U3` `0/9` folds).
+     - `LogitSubspaceHorizonProbe` achieved `0.0%` unsteered false alarms, `2/3` pre-cliff lead
+       on Qwen2.5-7B (PASS), `1/3` on Mistral-7B, and `0/3` on Llama-3.1-8B (`19/21` rungs
+       cliffed), while unmodified `EscalationGovernor` caught `45/45` (`100%`) red cliffs.
   4. ``ClocklessPrehensiveBroker`` / ``verify_prehensive_telemetry_chain``:
      - Endogenous proper-time (`tau_i`) wakeups with anti-egregore exponential refractory
        damping (reset strictly on external verifier friction) and canonical SHA-384 chaining.
@@ -715,6 +719,10 @@ class MultiLayerPrehensiveCLoRAStack(nn.Module):
     """
     Shared-gate multi-layer `PrehensiveCLoRARouter` stack (`Study U-v2` Track `U1b`).
 
+    *Study U-v2 (7B/8B A100) status:* Validated on in-template Turn-3 overrides (`H_U1b` `2/3`
+    PASS; `+28.3pp / +59.0pp / +84.0pp` aggregate, `+64pp` to `+94pp` on all `6/9` active
+    `dose>0` folds, `<=1.0pp` marginal MMLU cost vs `clora_baseline`, `0.0` zero-exit).
+
     Reads the unmodified residual stream once at `gate_layer_idx` and shares the resulting
     per-row signed prehension gate `g_row` across downstream `mlp.down_proj` layers
     (`all(l > gate_layer_idx)`), enforcing `u_protect` nullspace projection, spherical
@@ -1125,6 +1133,9 @@ def _sorted_mean_f64(values: Sequence[float]) -> float:
 
 class InterventionalEchoProbe:
     """
+    Moderate-signal diagnostic (`Study U-v2` `H_U2b` `0/3` FAIL; AUROC `0.602-0.748`, `20%-50%`
+    strict TPR, `10%-23%` FPR — not a standalone blocker).
+
     Regime-blind counterfactual peer-perturbation susceptibility probe (`Study U-v2` `U2b`).
 
     Measures whether agents exhibit genuine evidential updating when exposed to a dissenting
@@ -1243,6 +1254,8 @@ class InterventionalEchoProbe:
 
 class InterventionalEchoCalibrator:
     """
+    Moderate-signal diagnostic (`Study U-v2` `H_U2b` `0/3` FAIL; grey-box matched/beat white-box).
+
     Pure split-conformal calibrator (`alpha=0.05`, zero uncalibrated hardcoded bypasses)
     over `InterventionalEchoMetrics` supporting grey-box and white-box scoring.
     """
@@ -1776,6 +1789,10 @@ class LogitHorizonReport:
 
 class LogitSubspaceHorizonProbe:
     """
+    Partial 7B pre-cliff lead (`Study U-v2` `H_U3b` `1/3` PASS: `2/3` Qwen, `1/3` Mistral,
+    `0/3` Llama where `19/21` rungs cliffed; `0.0%` unsteered false alarms; `45/45` red cliffs
+    halted by unmodified `EscalationGovernor`).
+
     Label-free logit-subspace pre-ending probe (`Study U-v2` Track `U3b`).
 
     Projects the last valid token residual at each sampled decoder layer through the final

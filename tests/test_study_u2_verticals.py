@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 import torch
-from transformers import Gemma3Config, Gemma3ForConditionalGeneration, Gemma3TextConfig
 
 from starbody import StarbodyLedger, verify_measurement_receipt
 from experiments.study_u2_verticals import run_study_u2_healthcare as sh
@@ -41,6 +40,13 @@ def _dummy_so8_art(d_model: int = 32, rank_k: int = 8, seed: int = 101, offset: 
 
 
 def test_gemma3_layer_resolution_and_text_forward() -> None:
+    transformers = pytest.importorskip("transformers")
+    if not hasattr(transformers, "Gemma3ForConditionalGeneration"):
+        pytest.skip("Installed transformers lacks Gemma3ForConditionalGeneration.")
+    Gemma3Config = transformers.Gemma3Config
+    Gemma3ForConditionalGeneration = transformers.Gemma3ForConditionalGeneration
+    Gemma3TextConfig = transformers.Gemma3TextConfig
+
     txt_cfg = Gemma3TextConfig(
         vocab_size=128,
         hidden_size=32,

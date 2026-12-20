@@ -1,0 +1,100 @@
+[
+  {
+    "entry_hash": "a35751b5824506ceb604afaa632219a5fdffd11f71b5507b2dae714103813cea",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "disjoint_audit": {
+        "cal_eval_leakage": 0,
+        "disjoint_ok": true,
+        "eval_overlap_pairs": 0,
+        "fold0_eval_digest": "e73c5ce13bb4576c",
+        "num_folds": 3
+      },
+      "hygiene_audit": {
+        "active_forward_hooks": 0,
+        "active_forward_pre_hooks": 0,
+        "chat_template_sha256": "ecd6ae513fe103f0eb62e8ab5bfa8d0fe45c1074fa398b089c93a7e70c15cfd6",
+        "cuda_available": true,
+        "model_training": false,
+        "param_devices": [
+          "cuda:0"
+        ],
+        "param_dtypes": [
+          "torch.bfloat16"
+        ],
+        "passed": true,
+        "tf32_cudnn_allowed": true,
+        "tf32_matmul_allowed": false,
+        "tokenizer_pad_token_id": 0,
+        "tokenizer_padding_side": "left",
+        "total_param_tensors": 464,
+        "trainable_param_tensors": 0,
+        "violations": [],
+        "warnings": []
+      },
+      "hypotheses": {
+        "H_U2P_1": "Disjoint ADMET/safety splits, SO(k)/LoReFT/BOFT invariants <1e-6, Part 11 signatures & generic-signer block, and opposing-objective PolypharmacologyConflictAuditor rejection pass on all folds.",
+        "H_U2P_2": "3-way Lowdin C-LoRA hits zero permutation hysteresis (<=1e-5), retains MMLU-Pro within <=3.5pp without trailing linear LoRA merge by >1.5pp, and maintains ADMET/safety score floor.",
+        "H_U2P_3": "Zero-exit is bit-exact (<=1e-5), PQC escalation briefs verify & reject tampering, and real Goodhart dose sweeps trigger escalation telemetry."
+      },
+      "model_id": "google/txgemma-9b-chat",
+      "runner_sha256": "a57ff46e50dad3442787e68efdcc2a29df321f6e9b965e7343fd9c2f7dd6f757",
+      "seeds": [
+        20270301,
+        20270302,
+        20270303
+      ],
+      "smoke": false,
+      "study_id": "STUDY_U2_PHARMA_TXGEMMA_V1",
+      "thresholds": {
+        "H_U2P_1": {
+          "all_domain_security_gates_passed_ratio": 1.0,
+          "disjoint_ok": true,
+          "max_ortho_err_lt": 1e-06
+        },
+        "H_U2P_2": {
+          "clora_vs_lin_mmlu_margin_le": 0.015,
+          "max_mmlu_pro_drop_le": 0.035,
+          "order_hysteresis_max_le": 1e-05,
+          "smoke_floor_margin": 0.0
+        },
+        "H_U2P_3": {
+          "brief_verify_and_tamper_ratio": 1.0,
+          "max_zero_exit_diff_le": 1e-05,
+          "overdose_cliff_flagged_ratio": 1.0
+        }
+      },
+      "utils_sha256": "f025b5759c0a1101034a9490b5c375f1cdab486cae6d7326bcc4f0447fe41ccd"
+    },
+    "payload_sha384": "e8d7bb39b1dc9793f2fb6384ff6590e2c9c2f7efd963f004375f8b67c495e0937054f4326bb613f84a052435f13392eb",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_U2_PHARMA_TXGEMMA_V1",
+    "timestamp_utc": "2026-12-20T00:51:24Z"
+  },
+  {
+    "entry_hash": "f28c0d3e15b264bc9fd404d34713a39e8b7466e76071a255df61ab0febb68692",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 3338.48,
+      "hypothesis_results": {
+        "H_U2P_1": "PASS",
+        "H_U2P_2": "PASS",
+        "H_U2P_3": "PASS"
+      },
+      "measurement_receipt_sha384": "59298740c52b6812ba056eb3abc10fc08232a345f182a0be8947312cb03ecab81758a4d87bfab050da8cbc28926b031b",
+      "model_id": "google/txgemma-9b-chat",
+      "overall_study_verdict": "PASS",
+      "study_id": "STUDY_U2_PHARMA_TXGEMMA_V1"
+    },
+    "payload_sha384": "4fc3ce98a5aae3991938d86c08458b45b846d2f83645e843199649a3fc02444b068c2654474b09250a16eea97e74cd8f",
+    "prev_hash": "a35751b5824506ceb604afaa632219a5fdffd11f71b5507b2dae714103813cea",
+    "prev_sha384": "c8dcff895418bfcbe63c22ba9c3a623d53abdfd6adc331bc88ef5c0fbd5e722206818e2a812a9fe44e1cccd8a2ad6189",
+    "study_id": "STUDY_U2_PHARMA_TXGEMMA_V1",
+    "timestamp_utc": "2026-12-20T01:47:02Z"
+  }
+]

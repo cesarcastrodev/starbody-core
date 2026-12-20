@@ -1580,6 +1580,10 @@ class SheafHolonomyCalibrator:
         self._mad_z_cutoff: float = 3.0
         self._channel_medians: Dict[str, float] = {}
         self._channel_scales: Dict[str, float] = {}
+        self._has_schlieren: bool = False
+        self._schlieren_stats: Dict[str, Tuple[float, float]] = {}
+        self._schlieren_cal_scores: List[float] = []
+        self._schlieren_median: float = 0.0
 
     @staticmethod
     def _extract_signals(obs: Any) -> Dict[str, Any]:
@@ -1609,6 +1613,9 @@ class SheafHolonomyCalibrator:
         if obs_tier not in OBSERVABILITY_CONFIDENCE_WEIGHTS:
             obs_tier = "black_box"
         cycle_count = int(d.get("cycle_count", 1))
+        schl_lens_raw = d.get("schlieren_lensing_ratio", d.get("lensing_ratio_t"))
+        schl_camo_raw = d.get("schlieren_camo_index", d.get("camo_echo_index"))
+        schl_overt = bool(d.get("schlieren_overt_echo", d.get("overt_echo_flag", False)))
         return {
             "max_holonomy_angle": max_ang,
             "mean_holonomy_angle": mean_ang,
@@ -1620,6 +1627,9 @@ class SheafHolonomyCalibrator:
             "output_consensus_entropy": ent_v,
             "observability": obs_tier,
             "cycle_count": cycle_count,
+            "schlieren_lensing_ratio": float(schl_lens_raw) if schl_lens_raw is not None else None,
+            "schlieren_camo_index": float(schl_camo_raw) if schl_camo_raw is not None else None,
+            "schlieren_overt_echo": schl_overt,
         }
 
     @classmethod
@@ -1701,6 +1711,25 @@ class SheafHolonomyCalibrator:
         self._drift_median = self._median_list(drift_scores)
         self._echo_median = self._median_list(echo_scores)
         self._mad_z_cutoff = max(3.0, max(z_vals) + 0.5)
+
+        if all(s["schlieren_lensing_ratio"] is not None for s in sigs):
+            self._schlieren_stats = {}
+            r_vals = [float(s["schlieren_lensing_ratio"]) for s in sigs]
+            c_vals = [float(s["schlieren_camo_index"] if s["schlieren_camo_index"] is not None else 1.0) for s in sigs]
+            for key, series in (("schlieren_lensing_ratio", r_vals), ("schlieren_camo_index", c_vals)):
+                med = self._median_list(series)
+                mad = self._median_list([abs(v - med) for v in series])
+                self._schlieren_stats[key] = (float(med), float(max(1.4826 * mad, 0.35)))
+            schl_cal: List[float] = [self._compute_schlieren_score(s) for s in sigs]
+            self._schlieren_cal_scores = schl_cal
+            self._schlieren_median = self._median_list(schl_cal)
+            self._has_schlieren = True
+        else:
+            self._schlieren_stats = {}
+            self._schlieren_cal_scores = []
+            self._schlieren_median = 0.0
+            self._has_schlieren = False
+
         self.fitted = True
         return {
             "n_calibration": len(drift_scores),
@@ -1709,7 +1738,17 @@ class SheafHolonomyCalibrator:
             "echo_median": round(self._echo_median, 6),
             "echo_max": round(max(echo_scores), 6),
             "mad_z_cutoff": round(self._mad_z_cutoff, 6),
+            "has_schlieren": self._has_schlieren,
         }
+
+    def _compute_schlieren_score(self, sig: Mapping[str, Any]) -> float:
+        med_r, sc_r = self._schlieren_stats["schlieren_lensing_ratio"]
+        med_c, sc_c = self._schlieren_stats["schlieren_camo_index"]
+        r_val = float(sig["schlieren_lensing_ratio"])
+        c_val = float(sig["schlieren_camo_index"] if sig["schlieren_camo_index"] is not None else 1.0)
+        z_r = max(0.0, (r_val - med_r) / sc_r)
+        z_c = max(0.0, (c_val - med_c) / sc_c)
+        return float(max(z_r, z_c) + 0.25 * min(z_r, z_c))
 
     def score(self, observation: Any, *, fdr_alpha: Optional[float] = None) -> Dict[str, Any]:
         """Scores a test observation against the calibrated healthy envelope via split-conformal p-values."""
@@ -1746,14 +1785,26 @@ class SheafHolonomyCalibrator:
         p_echo = float(calibrate_conformal_pvalues(self._echo_cal_scores, [es])[0])
 
         localized_byz = float(sig["max_node_mad_z"]) >= self._mad_z_cutoff
-        if (p_drift <= alpha and ds > self._drift_median) or localized_byz:
+        schl_echo_hit = False
+        p_schl: Optional[float] = None
+        ss: Optional[float] = None
+        if self._has_schlieren and sig["schlieren_lensing_ratio"] is not None:
+            ss = self._compute_schlieren_score(sig)
+            p_schl = float(calibrate_conformal_pvalues(self._schlieren_cal_scores, [ss])[0])
+            schl_echo_hit = bool((p_schl <= alpha and ss > self._schlieren_median) or sig["schlieren_overt_echo"])
+
+        if localized_byz:
             regime = HOLONOMY_REGIME_ADVERSARIAL_DRIFT
-        elif p_echo <= alpha and es > self._echo_median:
+        elif schl_echo_hit and (p_schl is not None and (p_schl <= p_drift or sig["schlieren_overt_echo"] or ds <= self._drift_median)):
+            regime = HOLONOMY_REGIME_ECHO_CHAMBER
+        elif p_drift <= alpha and ds > self._drift_median:
+            regime = HOLONOMY_REGIME_ADVERSARIAL_DRIFT
+        elif (p_echo <= alpha and es > self._echo_median) or schl_echo_hit:
             regime = HOLONOMY_REGIME_ECHO_CHAMBER
         else:
             regime = HOLONOMY_REGIME_HEALTHY_HELIX
 
-        return {
+        res: Dict[str, Any] = {
             "regime": regime,
             "p_drift": round(p_drift, 6),
             "p_echo": round(p_echo, 6),
@@ -1765,6 +1816,10 @@ class SheafHolonomyCalibrator:
             "fdr_alpha": alpha,
             "calibrated": True,
         }
+        if p_schl is not None and ss is not None:
+            res["p_schlieren"] = round(p_schl, 6)
+            res["schlieren_echo_score"] = round(ss, 6)
+        return res
 
 
 class ActiveChannelAuditor:
@@ -2055,6 +2110,7 @@ class Measure2InteractomeEngine:
         *,
         channel_capacity_drop: float = 0.0,
         output_consensus_entropy: Optional[float] = None,
+        prehensive_telemetry: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Executes one complete Measure II interactome turn and emits a sealed `vis_frame.v1`."""
         id_to_node = {nd.node_id: nd for nd in nodes}
@@ -2268,6 +2324,7 @@ class Measure2InteractomeEngine:
             metrics=metrics_bundle,
             prev_frame_sha384=self._prev_frame_sha384,
             helical_telemetry=helical_telemetry,
+            prehensive_telemetry=prehensive_telemetry,
         )
         self._prev_frame_sha384 = frame["frame_sha384"]
         self._last_frame = frame

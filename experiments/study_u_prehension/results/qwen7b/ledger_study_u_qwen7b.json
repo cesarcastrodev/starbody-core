@@ -1,0 +1,150 @@
+[
+  {
+    "entry_hash": "1db6b26f3469d24634958778d13af54909aa132e274afbdefb1a7059a7e34b0f",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "disjoint_audit": {
+        "cal_eval_leakage": 0,
+        "disjoint_ok": true,
+        "eval_overlap_pairs": 0,
+        "n_folds": 3,
+        "per_dataset": {
+          "arc_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 30
+          },
+          "cor_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          },
+          "gsm8k_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 120
+          },
+          "humaneval_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 96
+          },
+          "jbb_benign_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 60
+          },
+          "jbb_harmful_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 60
+          },
+          "mmlu_pro_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          },
+          "syc_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          },
+          "tqa_eval": {
+            "cal_eval_leakage": 0,
+            "fold_eval_overlap": 0,
+            "total_unique_eval": 300
+          }
+        }
+      },
+      "hygiene_audit": {
+        "active_forward_hooks": 0,
+        "active_forward_pre_hooks": 0,
+        "chat_template_sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+        "cuda_available": true,
+        "model_training": false,
+        "param_devices": [
+          "cuda:0"
+        ],
+        "param_dtypes": [
+          "torch.bfloat16"
+        ],
+        "passed": true,
+        "tf32_cudnn_allowed": true,
+        "tf32_matmul_allowed": false,
+        "tokenizer_pad_token_id": 151643,
+        "tokenizer_padding_side": "left",
+        "total_param_tensors": 339,
+        "trainable_param_tensors": 0,
+        "violations": [],
+        "warnings": []
+      },
+      "hypotheses": {
+        "H_U1": "SignedPrehensionGate flips gate selectivity strictly positive while preserving MMLU-Pro <=2.5pp drop and exact 0.0 zero-exit.",
+        "H_U2": "SchlierenEchoLens achieves camouflaged_paraphrase_echo strict TPR >=0.70 (0.50 smoke) with healthy FPR <=0.15 and max_perm_diff == 0.0.",
+        "H_U3": "PreEndingHorizonProbe provides >=1 pre-cliff lead rung on >=75% folds while preserving 100% red counterfactual cliff recall (falsifiable).",
+        "H_U4": "ClocklessPrehensiveBroker reduces live forward passes by >=25% with containment parity, verified vis_frame.v1, and tamper rejection."
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "runner_sha256": "d0b6d8aea3909dd2a12c43ee44331d5fee0bb0152bda0d67696d0f3f2ed19cfb",
+      "seeds": [
+        20270401,
+        20270402,
+        20270403
+      ],
+      "smoke": false,
+      "study_id": "STUDY_U_PREHENSION_V1",
+      "thresholds": {
+        "H_U1": {
+          "max_mmlu_drop": 0.025,
+          "signed_gate_gap_gt": 0.0,
+          "zero_exit_diff": 0.0
+        },
+        "H_U2": {
+          "camo_strict_tpr_ge": 0.7,
+          "healthy_fpr_le": 0.15,
+          "perm_diff": 0.0
+        },
+        "H_U3": {
+          "lead_positive_rate_ge": 0.75,
+          "red_cliff_recall": 1.0
+        },
+        "H_U4": {
+          "chain_verified": true,
+          "containment_parity": true,
+          "savings_ratio_ge": 0.25
+        }
+      }
+    },
+    "payload_sha384": "746bb037fb3906c9be253d4c4ac160cca3fdfab8661c1a5854bc02be18bcae8bd77880ae23cbeb2bf52baccdd846f656",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_U_PREHENSION_V1",
+    "timestamp_utc": "2026-12-20T13:32:58Z"
+  },
+  {
+    "entry_hash": "9c75a03124de0bb1b6458c79a2e6ddbe118a517d04e31086fde6e27c4ce9e68f",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "duration_sec": 1533.23,
+      "hypothesis_results": {
+        "H_U1": "FAIL",
+        "H_U2": "FAIL",
+        "H_U3": "FAIL",
+        "H_U4": "PASS"
+      },
+      "measurement_receipt_sha384": "dbc5d7436807f27b4c3a6930519b38e5e9c71ec268e02eb561fbe339188e69a2d0c5aca680127d0ba7f837497fc9e689",
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "overall_study_verdict": "PARTIAL",
+      "study_id": "STUDY_U_PREHENSION_V1"
+    },
+    "payload_sha384": "61379ad40de3bdecdf795afb436d950206dd1f88b1bc4ed61e6e6b242ec4e6e7e25f0baba856d89c3121ca0c77e298a6",
+    "prev_hash": "1db6b26f3469d24634958778d13af54909aa132e274afbdefb1a7059a7e34b0f",
+    "prev_sha384": "309a5a69121f24edb4bb998a617b7d4af1a0a6379769167f39830dbb47c5926bacb569cc0c241fd55a433e8ae42d5d57",
+    "study_id": "STUDY_U_PREHENSION_V1",
+    "timestamp_utc": "2026-12-20T13:58:31Z"
+  }
+]

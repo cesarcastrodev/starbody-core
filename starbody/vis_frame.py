@@ -20,6 +20,7 @@ from smp_core import float64_device, to_float64_safe
 from starbody.crypto import StarbodyIntegrityError, compute_digests, strict_json_bytes
 
 VIS_FRAME_FORMAT = "starbody.vis_frame.v1"
+PREHENSIVE_TELEMETRY_SCHEMA = "starbody.prehensive_telemetry.v1"
 
 VALID_HELICAL_REGIMES = frozenset({
     "CLOSED_LOOP",
@@ -331,6 +332,31 @@ def _validate_and_normalize_escalation_telemetry(raw: Any) -> Dict[str, Any]:
     return norm
 
 
+def _validate_and_normalize_prehensive_telemetry(raw: Any) -> Dict[str, Any]:
+    """Validate and normalize optional v5.9 prehensive/clockless telemetry for `vis_frame.v1`."""
+    if not isinstance(raw, Mapping):
+        raise StarbodyIntegrityError("prehensive_telemetry must be a JSON object.")
+    norm = _normalize_helical_value(dict(raw), "prehensive_telemetry")
+    schema = norm.get("schema")
+    if schema is not None and str(schema) != PREHENSIVE_TELEMETRY_SCHEMA:
+        raise StarbodyIntegrityError(
+            f"Invalid prehensive_telemetry.schema {schema!r}; expected {PREHENSIVE_TELEMETRY_SCHEMA!r}."
+        )
+    for hex_key in ("prev_sha384", "telemetry_sha384", "head_sha384"):
+        hval = norm.get(hex_key)
+        if hval is not None:
+            if (
+                not isinstance(hval, str)
+                or len(hval) != 96
+                or any(ch not in "0123456789abcdefABCDEF" for ch in hval)
+            ):
+                raise StarbodyIntegrityError(
+                    f"prehensive_telemetry.{hex_key} must be a 96-char hex SHA-384 digest."
+                )
+            norm[hex_key] = hval.lower()
+    return norm
+
+
 def build_vis_frame(
     *,
     turn_index: int,
@@ -343,6 +369,7 @@ def build_vis_frame(
     prev_frame_sha384: Optional[str] = None,
     helical_telemetry: Optional[Mapping[str, Any]] = None,
     escalation_telemetry: Optional[Mapping[str, Any]] = None,
+    prehensive_telemetry: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Constructs a canonical `starbody.vis_frame.v1` frame sealed with `SHA-384(strict_json_bytes)`.
@@ -431,6 +458,10 @@ def build_vis_frame(
         body["escalation_telemetry"] = _validate_and_normalize_escalation_telemetry(
             escalation_telemetry
         )
+    if prehensive_telemetry is not None:
+        body["prehensive_telemetry"] = _validate_and_normalize_prehensive_telemetry(
+            prehensive_telemetry
+        )
     digest = compute_digests(strict_json_bytes(body))["sha384"]
     body["frame_sha384"] = digest
     return body
@@ -490,6 +521,11 @@ def verify_vis_frame(
     )
     if has_escalation:
         _validate_and_normalize_escalation_telemetry(frame["escalation_telemetry"])
+    has_prehensive = (
+        "prehensive_telemetry" in frame and frame["prehensive_telemetry"] is not None
+    )
+    if has_prehensive:
+        _validate_and_normalize_prehensive_telemetry(frame["prehensive_telemetry"])
 
     unsigned = {k: v for k, v in frame.items() if k != "frame_sha384"}
     computed_sha = compute_digests(strict_json_bytes(unsigned))["sha384"]
@@ -504,10 +540,12 @@ def verify_vis_frame(
         "frame_sha384": claimed_sha,
         "has_helical_telemetry": has_helical,
         "has_escalation_telemetry": has_escalation,
+        "has_prehensive_telemetry": has_prehensive,
     }
 
 
 __all__ = [
+    "PREHENSIVE_TELEMETRY_SCHEMA",
     "ROLE_BASE_HUES_DEG",
     "VALID_HELICAL_REGIMES",
     "VIS_FRAME_FORMAT",

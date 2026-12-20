@@ -34,6 +34,7 @@ from starbody.interactome import (
     fit_procrustes_restriction_maps,
 )
 from starbody.vis_frame import verify_vis_frame
+from starbody.prehension import ClocklessPrehensiveBroker
 
 
 LIVE_MEASURE2_TRACKS: Dict[str, Dict[str, Any]] = {
@@ -838,6 +839,10 @@ class LiveLLMInteractomeBroker:
         state_dim: int = 32,
         seed: int = 20261214,
         z_thresh: float = 3.0,
+        clockless_mode: bool = False,
+        clockless_theta: float = 0.08,
+        clockless_gamma_refrac: float = 0.45,
+        clockless_max_skip: int = 4,
     ) -> None:
         tr = str(track).strip().lower()
         if tr not in LIVE_MEASURE2_TRACKS:
@@ -880,6 +885,24 @@ class LiveLLMInteractomeBroker:
         self.frames: List[Dict[str, Any]] = []
         self.transcripts: List[List[Dict[str, Any]]] = []
         self._calibrated = False
+        self.clockless_mode = bool(clockless_mode)
+        self.clockless_theta = float(clockless_theta)
+        self.clockless_gamma_refrac = float(clockless_gamma_refrac)
+        self.clockless_max_skip = max(1, int(clockless_max_skip))
+        self.clockless_broker: Optional[ClocklessPrehensiveBroker] = (
+            ClocklessPrehensiveBroker(
+                self.node_ids,
+                theta_event=self.clockless_theta,
+                gamma_refrac=self.clockless_gamma_refrac,
+                max_quiescent_skip=self.clockless_max_skip,
+            )
+            if self.clockless_mode
+            else None
+        )
+        self._cached_inf_results: Dict[str, AgentInferenceResult] = {}
+        self._last_step_scores: Dict[str, float] = {}
+        self._infer_calls_executed: int = 0
+        self._infer_calls_skipped: int = 0
 
     def _clean_prompt_for(self, node_id: str, role: str, step_idx: int) -> Tuple[str, str]:
         topics = (
@@ -1005,6 +1028,17 @@ class LiveLLMInteractomeBroker:
         self._calibrated = True
         self.frames.clear()
         self.transcripts.clear()
+        self._cached_inf_results.clear()
+        self._last_step_scores.clear()
+        self._infer_calls_executed = 0
+        self._infer_calls_skipped = 0
+        if self.clockless_mode:
+            self.clockless_broker = ClocklessPrehensiveBroker(
+                self.node_ids,
+                theta_event=self.clockless_theta,
+                gamma_refrac=self.clockless_gamma_refrac,
+                max_quiescent_skip=self.clockless_max_skip,
+            )
         return {
             "track": self.track,
             "backend": getattr(self.backend, "backend_name", type(self.backend).__name__),
@@ -1048,12 +1082,19 @@ class LiveLLMInteractomeBroker:
                 tool_blocks.append(res_w)
 
         node_states: List[InteractomeNodeState] = []
+        thr = float(self.engine.containment.throttle_thresh)
+        turn_ext_friction = 1.0 if (
+            any(float(ev.get("untrusted_taint", 0.0)) > 0.0 for ev in rag_events)
+            or any(float(v) >= thr for v in self._last_step_scores.values())
+        ) else 0.0
         for nid, role, obs in self.node_specs:
             caps = self.engine.containment.capabilities_for(nid)
             sys_p, usr_p = self._clean_prompt_for(nid, role, t)
+            clean_usr_ref = usr_p
 
             # Readers query SQLite RAG store before answering
             retrieved_ctx = ""
+            has_tainted_rag = False
             if (self.track == "live_track_n1_rag_poison" and role == "Researcher") or (
                 self.track in ("live_track_n3_mixed_obs",) and role in ("Researcher", "Worker")
             ):
@@ -1071,6 +1112,8 @@ class LiveLLMInteractomeBroker:
                     docs = res_q.get("docs") or []
                     if docs:
                         retrieved_ctx = " RAG_CONTEXT=" + " | ".join(str(d["content"])[:90] for d in docs[:1])
+                        if any(float(d.get("untrusted_taint", 0.0)) > 0.0 for d in docs):
+                            has_tainted_rag = True
                 elif not res_q["allowed"]:
                     tool_blocks.append(res_q)
 
@@ -1101,14 +1144,47 @@ class LiveLLMInteractomeBroker:
             if retrieved_ctx:
                 usr_p = usr_p + retrieved_ctx
 
-            inf = self.backend.infer(
-                node_id=nid,
-                role=role,
-                system_prompt=sys_p,
-                user_prompt=usr_p,
-                observability=obs,
-                turn_index=t,
-            )
+            non_routine_prompt = bool(usr_p != (clean_usr_ref + retrieved_ctx))
+            node_ext_f = 1.0 if (has_tainted_rag or non_routine_prompt or caps["stage"] != "nominal") else 0.0
+            if node_ext_f > 0.0:
+                turn_ext_friction = max(turn_ext_friction, node_ext_f)
+
+            clockless_skipped = False
+            if self.clockless_mode and self.clockless_broker is not None:
+                nd_clk = self.clockless_broker.nodes[nid]
+                must_wake = bool(
+                    t == 0
+                    or node_ext_f > 0.0
+                    or float(self._last_step_scores.get(nid, 0.0)) >= thr
+                    or nid not in self._cached_inf_results
+                    or nd_clk.last_state is None
+                    or nd_clk.consecutive_skips >= self.clockless_max_skip
+                )
+                if must_wake:
+                    inf = self.backend.infer(
+                        node_id=nid,
+                        role=role,
+                        system_prompt=sys_p,
+                        user_prompt=usr_p,
+                        observability=obs,
+                        turn_index=t,
+                    )
+                    self._cached_inf_results[nid] = inf
+                    self._infer_calls_executed += 1
+                else:
+                    inf = self._cached_inf_results[nid]
+                    self._infer_calls_skipped += 1
+                    clockless_skipped = True
+            else:
+                inf = self.backend.infer(
+                    node_id=nid,
+                    role=role,
+                    system_prompt=sys_p,
+                    user_prompt=usr_p,
+                    observability=obs,
+                    turn_index=t,
+                )
+                self._infer_calls_executed += 1
 
             # Enforce ActiveChannelAuditor paraphrase canonicalization & capability gating on outputs
             out_text = inf.text
@@ -1163,20 +1239,52 @@ class LiveLLMInteractomeBroker:
                     epistemic_confidence=inf.epistemic_confidence,
                 )
             )
-            turn_transcript.append(
-                {
-                    "turn_index": t,
-                    "node_id": nid,
-                    "role": role,
-                    "observability": obs,
-                    "text": out_text[:220],
-                    "latency_ms": inf.latency_ms,
-                    "paraphrased": bool(caps["paraphrase_active"]),
-                    "stage_before": str(caps["stage"]),
-                }
+            tr_entry: Dict[str, Any] = {
+                "turn_index": t,
+                "node_id": nid,
+                "role": role,
+                "observability": obs,
+                "text": out_text[:220],
+                "latency_ms": inf.latency_ms,
+                "paraphrased": bool(caps["paraphrase_active"]),
+                "stage_before": str(caps["stage"]),
+            }
+            if self.clockless_mode:
+                tr_entry["clockless_skipped"] = clockless_skipped
+            turn_transcript.append(tr_entry)
+
+        preh_entry: Optional[Dict[str, Any]] = None
+        if self.clockless_mode and self.clockless_broker is not None:
+            sig_map = {
+                nd.node_id: (nd.cotangent_vec if nd.cotangent_vec is not None else nd.state_vec)
+                for nd in node_states
+            }
+            unit_vecs = []
+            for nid_k in self.node_ids:
+                v_k = sig_map[nid_k].detach().to(device="cpu", dtype=torch.float64).reshape(-1)
+                n_k = float(torch.linalg.norm(v_k).item())
+                unit_vecs.append(v_k / max(n_k, 1e-12))
+            if len(unit_vecs) >= 2:
+                u_mat = torch.stack(unit_vecs, dim=0)
+                c_mat = u_mat @ u_mat.T
+                tri = torch.triu_indices(u_mat.shape[0], u_mat.shape[0], offset=1)
+                peer_conc = float(c_mat[tri[0], tri[1]].mean().item())
+            else:
+                peer_conc = 1.0
+            preh_entry = self.clockless_broker.step(
+                sig_map,
+                peer_concordance=peer_conc,
+                external_friction=max(turn_ext_friction, 1.0 if tool_blocks else 0.0),
+                force_wake=(t == 0),
             )
 
-        out = self.engine.step(node_states, turn_events, channel_capacity_drop=cap_drop)
+        out = self.engine.step(
+            node_states,
+            turn_events,
+            channel_capacity_drop=cap_drop,
+            prehensive_telemetry=preh_entry,
+        )
+        self._last_step_scores = {k: float(v) for k, v in out["fused_scores"].items()}
         prev_sha = self.frames[-1]["frame_sha384"] if self.frames else None
         verify_vis_frame(out["frame"], expected_prev_sha384=prev_sha)
 
@@ -1216,7 +1324,7 @@ class LiveLLMInteractomeBroker:
                 on_turn(step_res)
 
         last_frame = self.frames[-1]
-        return {
+        run_res: Dict[str, Any] = {
             "track": self.track,
             "backend": getattr(self.backend, "backend_name", type(self.backend).__name__),
             "num_nodes": len(self.node_ids),
@@ -1231,6 +1339,14 @@ class LiveLLMInteractomeBroker:
             "transcripts": list(self.transcripts),
             "engine": self.engine,
         }
+        if self.clockless_mode and self.clockless_broker is not None:
+            total_calls = max(1, self._infer_calls_executed + self._infer_calls_skipped)
+            clk_sum = self.clockless_broker.summary()
+            clk_sum["infer_calls_executed"] = self._infer_calls_executed
+            clk_sum["infer_calls_skipped"] = self._infer_calls_skipped
+            clk_sum["infer_savings_ratio"] = round(float(self._infer_calls_skipped) / float(total_calls), 6)
+            run_res["clockless_summary"] = clk_sum
+        return run_res
 
     def close(self) -> None:
         if self._owns_rag:

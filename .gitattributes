@@ -76,3 +76,17 @@ experiments/study_u_prehension/results/smoke_qwen05b/SHA256SUMS.txt text eol=lf
 experiments/study_u_prehension/results/qwen7b/SHA256SUMS.txt text eol=lf
 experiments/study_u_prehension/results/llama8b/SHA256SUMS.txt text eol=lf
 experiments/study_u_prehension/results/mistral7b/SHA256SUMS.txt text eol=lf
+tests/test_study_u_v2.py text eol=lf
+experiments/study_u_prehension/results_v2/smoke_qwen05b/*.json -text
+experiments/study_u_prehension/results_v2/smoke_qwen05b/*.pem -text
+experiments/study_u_prehension/results_v2/qwen7b/*.json -text
+experiments/study_u_prehension/results_v2/qwen7b/*.pem -text
+experiments/study_u_prehension/results_v2/llama8b/*.json -text
+experiments/study_u_prehension/results_v2/llama8b/*.pem -text
+experiments/study_u_prehension/results_v2/mistral7b/*.json -text
+experiments/study_u_prehension/results_v2/mistral7b/*.pem -text
+experiments/study_u_prehension/results_v2/SHA256SUMS.txt text eol=lf
+experiments/study_u_prehension/results_v2/smoke_qwen05b/SHA256SUMS.txt text eol=lf
+experiments/study_u_prehension/results_v2/qwen7b/SHA256SUMS.txt text eol=lf
+experiments/study_u_prehension/results_v2/llama8b/SHA256SUMS.txt text eol=lf
+experiments/study_u_prehension/results_v2/mistral7b/SHA256SUMS.txt text eol=lf

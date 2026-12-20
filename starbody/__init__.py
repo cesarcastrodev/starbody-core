@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.9.0"
+__version__ = "5.9.1"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -361,6 +361,12 @@ from starbody.domains import (
 from starbody.prehension import (
     ClocklessAgentNode,
     ClocklessPrehensiveBroker,
+    InterventionalEchoCalibrator,
+    InterventionalEchoMetrics,
+    InterventionalEchoProbe,
+    LogitHorizonReport,
+    LogitSubspaceHorizonProbe,
+    MultiLayerPrehensiveCLoRAStack,
     PreEndingHorizonProbe,
     PreEndingSweepReport,
     PrehensiveCLoRARouter,
@@ -677,6 +683,12 @@ __all__ = [
     "PREHENSIVE_TELEMETRY_SCHEMA",
     "ClocklessAgentNode",
     "ClocklessPrehensiveBroker",
+    "InterventionalEchoCalibrator",
+    "InterventionalEchoMetrics",
+    "InterventionalEchoProbe",
+    "LogitHorizonReport",
+    "LogitSubspaceHorizonProbe",
+    "MultiLayerPrehensiveCLoRAStack",
     "PreEndingHorizonProbe",
     "PreEndingSweepReport",
     "PrehensiveCLoRARouter",

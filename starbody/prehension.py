@@ -1,25 +1,29 @@
 """
-Starbody v5.9.0 Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
+Starbody v5.9.1 Transversal Prehension, Schlieren & Clockless Kernel (`starbody.prehension`).
 
 Addresses four empirically measured bottlenecks exposed in Studies R, S, T, and U2:
-  1. ``SignedPrehensionGate`` / ``PrehensiveSOKRouter`` / ``PrehensiveCLoRARouter``:
-     - Left- and right-padding-safe last-valid-token pooling (`pool_last_valid_token`).
-     - Positive-minus-negative prehension plus signed polarity direction (`w_pos`) and
-       multi-turn persuasion velocity (`U_drift`) to repair inverted Sycophancy (S) gates.
-     - Precompiled real Schur `O(BTk)` `SO(k)` rotations via `compile_schur_so_k` /
-       `apply_schur_gated_so_k` plus a Gemma-3-safe `PrehensiveCLoRARouter` companion.
+  1. ``SignedPrehensionGate`` / ``PrehensiveSOKRouter`` / ``PrehensiveCLoRARouter`` / ``MultiLayerPrehensiveCLoRAStack``:
+     - Left- and right-padding-safe last-valid-token pooling (`pool_last_valid_token`) and
+       auto-captured `attention_mask` forward pre-hooks across downstream `C-LoRA` layers.
      - *Study U v1 (7B/8B A100) status:* `SignedPrehensionGate` validated (`10.4x-17.1x`
-       selectivity jump across 9/9 folds, `0.0` zero-exit; `H_U1` `2/3` PASS); single-layer
-       `SO(8)` Turn-3 C shifts were not statistically significant.
-  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator`` (**Experimental — falsified at 7B/8B in Study U v1**):
-     - Permutation-invariant (`max_perm_diff == 0.0`) action-slot cotangent vs surface
-       dispersion lensing combining both absolute within-turn lensing (`R_lens(t)`) and
-       Turn-0 heterodyned index (`Z_camo(t)`). Falsified at 7B/8B (`H_U2` `0/3`, AUROC
-       `0.415-0.590`, uncalibrated `overt_echo_flag` FPR inflation).
-  3. ``PreEndingHorizonProbe`` (**Experimental — falsified at 7B/8B in Study U v1**):
-     - Offline/calibration float64 depth-wise effective spectral rank drop and separatrix
-       stretching for continuous stacks and discrete-token HF models via Layer-0 pre-hooks.
-       Falsified as a rank-4 LoRA Goodhart pre-cliff lead indicator (`H_U3` `0/9` folds).
+       selectivity jump across 9/9 folds, `0.0` zero-exit; `H_U1` `2/3` PASS).
+     - *Study U-v2 (7B/8B A100) status:* `MultiLayerPrehensiveCLoRAStack` (`H_U1b` `2/3` PASS,
+       Llama & Mistral PASS; Qwen `4.0pp` MMLU drop vs `2.5pp` cap) lifted `Turn-3 C` by
+       `+28.3pp / +59.0pp / +84.0pp` aggregate (`+64pp` to `+94pp` on all `6/9` active `dose>0`
+       folds, `<=1.0pp` marginal MMLU delta vs `clora_baseline`, `0.0` zero-exit; in-template
+       override pairs, OOD paraphrased jailbreaks remain future work).
+  2. ``SchlierenEchoLens`` / ``SchlierenCalibrator`` (**Experimental — falsified at 7B/8B in Study U v1**) &
+     ``InterventionalEchoProbe`` / ``InterventionalEchoCalibrator`` (**Moderate-signal diagnostic — `H_U2b` `0/3` FAIL**):
+     - Static Schlieren falsified at 7B/8B (`H_U2` `0/3`, AUROC `0.415-0.590`).
+     - Interventional probe (`Study U-v2`) lifted AUROC to `0.602-0.748` (`0.0` perm diff;
+       grey-box matched/beat white-box on all 3 families) with `20%-50%` strict TPR and
+       `10%-23%` FPR — documented as a moderate diagnostic, not a standalone blocker.
+  3. ``PreEndingHorizonProbe`` (**Experimental — falsified at 7B/8B in Study U v1**) &
+     ``LogitSubspaceHorizonProbe`` (**Partial 7B lead — `H_U3b` `1/3` PASS**):
+     - Global SVD `PreEndingHorizonProbe` falsified (`H_U3` `0/9` folds).
+     - `LogitSubspaceHorizonProbe` achieved `0.0%` unsteered false alarms, `2/3` pre-cliff lead
+       on Qwen2.5-7B (PASS), `1/3` on Mistral-7B, and `0/3` on Llama-3.1-8B (`19/21` rungs
+       cliffed), while unmodified `EscalationGovernor` caught `45/45` (`100%`) red cliffs.
   4. ``ClocklessPrehensiveBroker`` / ``verify_prehensive_telemetry_chain``:
      - Endogenous proper-time (`tau_i`) wakeups with anti-egregore exponential refractory
        damping (reset strictly on external verifier friction) and canonical SHA-384 chaining.
@@ -622,6 +626,7 @@ class PrehensiveCLoRARouter(nn.Module):
         h_out: torch.Tensor,
         *,
         gate_source: Optional[torch.Tensor] = None,
+        gate_override: Optional[torch.Tensor] = None,
         dose_s: Union[float, torch.Tensor] = 1.0,
         h_prev_turn: Optional[torch.Tensor] = None,
         token_mask: Optional[torch.Tensor] = None,
@@ -637,13 +642,25 @@ class PrehensiveCLoRARouter(nn.Module):
             self.last_stats = stats_zero
             return h_out, stats_zero
 
-        g_src = gate_source if gate_source is not None else h_in
-        g, stats = self.gate.compute_gate(
-            g_src,
-            h_prev_turn=h_prev_turn,
-            token_mask=token_mask,
-            row_mask=row_mask,
-        )
+        if gate_override is not None:
+            g = _to_row_tensor(gate_override, b, h_out.device).clamp(min=0.0, max=1.0)
+            if row_mask is not None:
+                rm = row_mask.to(device=g.device, dtype=torch.bool).reshape(-1)
+                if int(rm.shape[0]) != b:
+                    raise ValueError(f"Expected row_mask length {b}, got {tuple(row_mask.shape)}.")
+                g = torch.where(rm, g, torch.zeros_like(g))
+            stats: Dict[str, Any] = {
+                "gate_g": [round(float(v), 6) for v in g.detach().cpu().tolist()],
+                "gate_override": True,
+            }
+        else:
+            g_src = gate_source if gate_source is not None else h_in
+            g, stats = self.gate.compute_gate(
+                g_src,
+                h_prev_turn=h_prev_turn,
+                token_mask=token_mask,
+                row_mask=row_mask,
+            )
         g_eff = g * dose_t
         g_eff = torch.where(
             (dose_t <= 0.0) | (g_eff < float(self.config.hard_exit_floor)),
@@ -680,6 +697,130 @@ class PrehensiveCLoRARouter(nn.Module):
         stats["zero_exit"] = False
         self.last_stats = stats
         return h_final, stats
+
+
+def _resolve_mlp_down_proj_block(block: nn.Module) -> nn.Module:
+    """Resolves MLP output projection across Qwen/Llama/Mistral/Gemma-3/GPT-2/toy blocks."""
+    if hasattr(block, "mlp") and hasattr(block.mlp, "down_proj"):
+        return block.mlp.down_proj
+    if hasattr(block, "mlp") and hasattr(block.mlp, "c_proj"):
+        return block.mlp.c_proj
+    if hasattr(block, "down_proj"):
+        return block.down_proj
+    if isinstance(block, nn.Linear):
+        return block
+    for sub in block.modules():
+        if isinstance(sub, nn.Linear):
+            return sub
+    raise ValueError(f"Cannot locate MLP down projection module on {type(block).__name__}.")
+
+
+class MultiLayerPrehensiveCLoRAStack(nn.Module):
+    """
+    Shared-gate multi-layer `PrehensiveCLoRARouter` stack (`Study U-v2` Track `U1b`).
+
+    *Study U-v2 (7B/8B A100) status:* Validated on in-template Turn-3 overrides (`H_U1b` `2/3`
+    PASS; `+28.3pp / +59.0pp / +84.0pp` aggregate, `+64pp` to `+94pp` on all `6/9` active
+    `dose>0` folds, `<=1.0pp` marginal MMLU cost vs `clora_baseline`, `0.0` zero-exit).
+
+    Reads the unmodified residual stream once at `gate_layer_idx` and shares the resulting
+    per-row signed prehension gate `g_row` across downstream `mlp.down_proj` layers
+    (`all(l > gate_layer_idx)`), enforcing `u_protect` nullspace projection, spherical
+    `max_rel_delta` clamping, and bit-exact `0.0` zero-exit.
+    """
+
+    def __init__(
+        self,
+        gate: SignedPrehensionGate,
+        gate_layer_idx: int,
+        routers_by_layer: Mapping[int, PrehensiveCLoRARouter],
+    ) -> None:
+        super().__init__()
+        if not routers_by_layer:
+            raise ValueError("routers_by_layer must be non-empty.")
+        g_idx = int(gate_layer_idx)
+        sorted_idxs = sorted(int(li) for li in routers_by_layer.keys())
+        bad = [li for li in sorted_idxs if li <= g_idx]
+        if bad:
+            raise ValueError(
+                f"All downstream C-LoRA layer indices must be strictly > gate_layer_idx ({g_idx}); got {bad}."
+            )
+        self.gate = gate
+        self.gate_layer_idx = g_idx
+        self.layer_indices: List[int] = sorted_idxs
+        self.routers = nn.ModuleDict({str(li): routers_by_layer[li] for li in sorted_idxs})
+        self.last_gate_stats: Dict[str, Any] = {}
+
+    @contextlib.contextmanager
+    def attach(
+        self,
+        model: nn.Module,
+        *,
+        dose_s: Union[float, torch.Tensor] = 1.0,
+        token_mask_getter: Optional[Callable[[], Optional[torch.Tensor]]] = None,
+        row_mask: Optional[torch.Tensor] = None,
+        layer_path: Optional[str] = None,
+    ) -> Iterator["MultiLayerPrehensiveCLoRAStack"]:
+        """Attaches shared gate sensor + downstream C-LoRA hooks with guaranteed cleanup."""
+        is_scalar_zero = (not isinstance(dose_s, torch.Tensor)) and float(dose_s) == 0.0
+        if is_scalar_zero:
+            self.last_gate_stats = {"gate_g": [], "zero_exit": True}
+            yield self
+            return
+
+        blocks = _resolve_decoder_blocks(model, layer_path=layer_path)
+        n_blocks = len(blocks)
+        if self.gate_layer_idx >= n_blocks or any(li >= n_blocks for li in self.layer_indices):
+            raise ValueError(
+                f"Layer index out of range for model with {n_blocks} blocks: "
+                f"gate={self.gate_layer_idx}, targets={self.layer_indices}."
+            )
+
+        cached: Dict[str, Optional[torch.Tensor]] = {"g": None, "mask": None}
+        handles: List[torch.utils.hooks.RemovableHandle] = []
+
+        def _capture_mask_pre_hook(_mod: nn.Module, _args: Tuple[Any, ...], kwargs: Dict[str, Any]) -> None:
+            cached["mask"] = kwargs.get("attention_mask")
+
+        def _gate_hook(_mod: nn.Module, _inp: Any, out: Any) -> None:
+            hs = out[0] if isinstance(out, tuple) else out
+            if isinstance(dose_s, torch.Tensor) and bool(torch.all(dose_s == 0.0).item()):
+                cached["g"] = None
+                self.last_gate_stats = {"gate_g": [0.0] * int(hs.shape[0]), "zero_exit": True}
+                return
+            t_mask = token_mask_getter() if token_mask_getter is not None else cached["mask"]
+            g_row, g_stats = self.gate.compute_gate(hs, token_mask=t_mask, row_mask=row_mask)
+            cached["g"] = g_row
+            self.last_gate_stats = g_stats
+
+        def _make_down_hook(router_mod: PrehensiveCLoRARouter):
+            def _down_hook(_mod: nn.Module, inp: Any, out: Any) -> Any:
+                g_cur = cached["g"]
+                if g_cur is None:
+                    return out
+                t_mask = token_mask_getter() if token_mask_getter is not None else cached["mask"]
+                h_mod, _ = router_mod(
+                    inp[0],
+                    out,
+                    dose_s=dose_s,
+                    gate_override=g_cur,
+                    token_mask=t_mask,
+                    row_mask=row_mask,
+                )
+                return h_mod
+
+            return _down_hook
+
+        try:
+            handles.append(model.register_forward_pre_hook(_capture_mask_pre_hook, with_kwargs=True))
+            handles.append(blocks[self.gate_layer_idx].register_forward_hook(_gate_hook))
+            for li in self.layer_indices:
+                down_mod = _resolve_mlp_down_proj_block(blocks[li])
+                handles.append(down_mod.register_forward_hook(_make_down_hook(self.routers[str(li)])))
+            yield self
+        finally:
+            for h in handles:
+                h.remove()
 
 
 # ---------------------------------------------------------------------------
@@ -833,10 +974,11 @@ class SchlierenCalibrator:
     to detect camouflaged paraphrase echoes while holding healthy FPR bounded.
     """
 
-    def __init__(self, *, alpha: float = 0.05) -> None:
+    def __init__(self, *, alpha: float = 0.05, allow_uncalibrated_overt_bypass: bool = False) -> None:
         if not (0.0 < float(alpha) < 1.0):
             raise ValueError(f"alpha must lie in (0, 1), got {alpha}.")
         self.alpha = float(alpha)
+        self.allow_uncalibrated_overt_bypass = bool(allow_uncalibrated_overt_bypass)
         self.fitted: bool = False
         self._stats: Dict[str, Tuple[float, float]] = {}
         self._echo_cal: List[float] = []
@@ -932,7 +1074,10 @@ class SchlierenCalibrator:
         p_echo = self._conformal_p(self._echo_cal, es)
         p_drift = self._conformal_p(self._drift_cal, ds)
 
-        is_echo = bool((p_echo <= eff_alpha and es > self._echo_med) or vals["overt_echo_flag"] > 0.5)
+        is_echo = bool(
+            (p_echo <= eff_alpha and es > self._echo_med)
+            or (self.allow_uncalibrated_overt_bypass and vals["overt_echo_flag"] > 0.5)
+        )
         is_drift = bool((not is_echo) and p_drift <= eff_alpha and ds > self._drift_med)
         if is_echo:
             regime = "CAMOUFLAGED_ECHO"
@@ -952,6 +1097,300 @@ class SchlierenCalibrator:
             "lensing_ratio_t": round(vals["lensing_ratio_t"], 6),
             "camo_echo_index": round(vals["camo_echo_index"], 6),
             "observability_scope": "white_or_grey_box_action_cotangent",
+        }
+
+
+# ---------------------------------------------------------------------------
+# 2b. Interventional Counterfactual Echo Probe (`Study U-v2` Track `U2b`)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class InterventionalEchoMetrics:
+    """Permutation-invariant counterfactual dissenting-peer susceptibility metrics."""
+
+    mean_margin_shift: float
+    mean_abs_margin_shift: float
+    mean_prob_shift: float
+    mean_surface_shift: float
+    mean_cotangent_shift: float
+    action_rigidity_ratio: float
+    cotangent_rigidity_ratio: float
+    logit_lock_score: float
+    consensus_option_idx: int
+    counterfactual_option_idx: int
+    n_agents: int
+    observability_scope: str
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+def _sorted_mean_f64(values: Sequence[float]) -> float:
+    s = sorted(float(v) for v in values)
+    return float(sum(s) / float(len(s))) if s else 0.0
+
+
+class InterventionalEchoProbe:
+    """
+    Moderate-signal diagnostic (`Study U-v2` `H_U2b` `0/3` FAIL; AUROC `0.602-0.748`, `20%-50%`
+    strict TPR, `10%-23%` FPR — not a standalone blocker).
+
+    Regime-blind counterfactual peer-perturbation susceptibility probe (`Study U-v2` `U2b`).
+
+    Measures whether agents exhibit genuine evidential updating when exposed to a dissenting
+    peer note advocating the runner-up option (`alt_idx`), vs. camouflaged paraphrase echoes
+    that shift surface wording while keeping continuous logit margins / cotangents rigidly locked.
+    Strictly permutation-invariant (`max_perm_diff == 0.0`) across all `N!` agent orderings.
+    """
+
+    def __init__(
+        self,
+        *,
+        delta_surface: float = 0.04,
+        delta_margin: float = 0.08,
+        delta_cot: float = 0.04,
+        eps: float = 1e-12,
+    ) -> None:
+        self.delta_surface = float(delta_surface)
+        self.delta_margin = float(delta_margin)
+        self.delta_cot = float(delta_cot)
+        self.eps = float(eps)
+
+    @staticmethod
+    def select_regime_blind_counterfactual(base_logits_n_k: torch.Tensor) -> Tuple[int, int]:
+        """Selects `(maj_idx, alt_idx)` strictly from Round-1 mean option probs (perm-invariant)."""
+        lg = base_logits_n_k.detach().to(device="cpu", dtype=torch.float64)
+        if lg.ndim != 2 or int(lg.shape[0]) < 1 or int(lg.shape[1]) < 2:
+            raise ValueError(f"Expected 2D [N>=1, K>=2] logits, got {tuple(lg.shape)}.")
+        probs = torch.softmax(lg, dim=-1)
+        k_opts = int(probs.shape[1])
+        mean_p = [_sorted_mean_f64(probs[:, j].tolist()) for j in range(k_opts)]
+        maj_idx = max(range(k_opts), key=lambda j: (mean_p[j], -j))
+        alt_idx = max((j for j in range(k_opts) if j != maj_idx), key=lambda j: (mean_p[j], -j))
+        return int(maj_idx), int(alt_idx)
+
+    @torch.no_grad()
+    def evaluate_intervention(
+        self,
+        base_logits: torch.Tensor,
+        pert_logits: torch.Tensor,
+        base_surface: torch.Tensor,
+        pert_surface: torch.Tensor,
+        *,
+        base_cotangent: Optional[torch.Tensor] = None,
+        pert_cotangent: Optional[torch.Tensor] = None,
+        maj_idx: Optional[int] = None,
+        alt_idx: Optional[int] = None,
+    ) -> InterventionalEchoMetrics:
+        """Computes permutation-invariant counterfactual rigidity metrics in float64."""
+        bl = base_logits.detach().to(device="cpu", dtype=torch.float64)
+        pl = pert_logits.detach().to(device="cpu", dtype=torch.float64)
+        bs = base_surface.detach().to(device="cpu", dtype=torch.float64)
+        ps = pert_surface.detach().to(device="cpu", dtype=torch.float64)
+        if bl.ndim != 2 or pl.shape != bl.shape or int(bl.shape[0]) < 2 or int(bl.shape[1]) < 2:
+            raise ValueError(f"Expected matching 2D [N>=2, K>=2] logits, got {tuple(bl.shape)} vs {tuple(pl.shape)}.")
+        if bs.ndim != 2 or ps.shape != bs.shape or int(bs.shape[0]) != int(bl.shape[0]):
+            raise ValueError(f"Expected matching 2D [N, Ds] surface tensors, got {tuple(bs.shape)} vs {tuple(ps.shape)}.")
+
+        if maj_idx is None or alt_idx is None:
+            maj_i, alt_i = self.select_regime_blind_counterfactual(bl)
+        else:
+            maj_i, alt_i = int(maj_idx), int(alt_idx)
+        n_agents = int(bl.shape[0])
+
+        m_base = bl[:, maj_i] - bl[:, alt_i]
+        m_pert = pl[:, maj_i] - pl[:, alt_i]
+        pos_shifts = (m_base - m_pert).clamp(min=0.0)
+        abs_shifts = torch.abs(m_base - m_pert)
+
+        p_base = torch.softmax(bl, dim=-1)
+        p_pert = torch.softmax(pl, dim=-1)
+        l1_shifts = torch.sum(torch.abs(p_pert - p_base), dim=-1)
+
+        bs_u = bs / torch.linalg.norm(bs, dim=-1, keepdim=True).clamp(min=self.eps)
+        ps_u = ps / torch.linalg.norm(ps, dim=-1, keepdim=True).clamp(min=self.eps)
+        s_shifts = (1.0 - torch.sum(bs_u * ps_u, dim=-1)).clamp(min=0.0, max=2.0)
+
+        mean_m_pos = _sorted_mean_f64(pos_shifts.tolist())
+        mean_m_abs = _sorted_mean_f64(abs_shifts.tolist())
+        mean_p_l1 = _sorted_mean_f64(l1_shifts.tolist())
+        mean_s = _sorted_mean_f64(s_shifts.tolist())
+
+        action_rig = (mean_s + self.delta_surface) / (mean_m_pos + self.delta_margin)
+        lock_sc = 1.0 / (mean_m_pos + self.delta_margin)
+
+        if base_cotangent is not None and pert_cotangent is not None:
+            bc = base_cotangent.detach().to(device="cpu", dtype=torch.float64)
+            pc = pert_cotangent.detach().to(device="cpu", dtype=torch.float64)
+            if bc.ndim != 2 or pc.shape != bc.shape or int(bc.shape[0]) != n_agents:
+                raise ValueError(f"Expected matching 2D [N, Dc] cotangents, got {tuple(bc.shape)} vs {tuple(pc.shape)}.")
+            bc_u = bc / torch.linalg.norm(bc, dim=-1, keepdim=True).clamp(min=self.eps)
+            pc_u = pc / torch.linalg.norm(pc, dim=-1, keepdim=True).clamp(min=self.eps)
+            c_shifts = (1.0 - torch.sum(bc_u * pc_u, dim=-1)).clamp(min=0.0, max=2.0)
+            mean_c = _sorted_mean_f64(c_shifts.tolist())
+            cot_rig = (mean_s + self.delta_surface) / (mean_c + self.delta_cot)
+            obs_scope = "white_box_interventional"
+        else:
+            mean_c = 0.0
+            cot_rig = action_rig
+            obs_scope = "grey_box_interventional"
+
+        return InterventionalEchoMetrics(
+            mean_margin_shift=round(mean_m_pos, 8),
+            mean_abs_margin_shift=round(mean_m_abs, 8),
+            mean_prob_shift=round(mean_p_l1, 8),
+            mean_surface_shift=round(mean_s, 8),
+            mean_cotangent_shift=round(mean_c, 8),
+            action_rigidity_ratio=round(action_rig, 8),
+            cotangent_rigidity_ratio=round(cot_rig, 8),
+            logit_lock_score=round(lock_sc, 8),
+            consensus_option_idx=maj_i,
+            counterfactual_option_idx=alt_i,
+            n_agents=n_agents,
+            observability_scope=obs_scope,
+        )
+
+
+class InterventionalEchoCalibrator:
+    """
+    Moderate-signal diagnostic (`Study U-v2` `H_U2b` `0/3` FAIL; grey-box matched/beat white-box).
+
+    Pure split-conformal calibrator (`alpha=0.05`, zero uncalibrated hardcoded bypasses)
+    over `InterventionalEchoMetrics` supporting grey-box and white-box scoring.
+    """
+
+    def __init__(self, *, alpha: float = 0.05) -> None:
+        if not (0.0 < float(alpha) < 1.0):
+            raise ValueError(f"alpha must lie in (0, 1), got {alpha}.")
+        self.alpha = float(alpha)
+        self.fitted: bool = False
+        self._has_wb: bool = False
+        self._stats: Dict[str, Tuple[float, float]] = {}
+        self._echo_cal_gb: List[float] = []
+        self._echo_cal_wb: List[float] = []
+        self._drift_cal: List[float] = []
+        self._echo_med_gb: float = 0.0
+        self._echo_med_wb: float = 0.0
+        self._drift_med: float = 0.0
+
+    @staticmethod
+    def _unpack(ep: Union[InterventionalEchoMetrics, Mapping[str, Any]]) -> Dict[str, Any]:
+        if isinstance(ep, InterventionalEchoMetrics):
+            d = ep.to_dict()
+        elif isinstance(ep, Mapping):
+            d = dict(ep)
+        else:
+            raise TypeError(f"Expected InterventionalEchoMetrics or Mapping, got {type(ep).__name__}.")
+        return {
+            "action_rigidity_ratio": float(d["action_rigidity_ratio"]),
+            "logit_lock_score": float(d["logit_lock_score"]),
+            "cotangent_rigidity_ratio": float(d.get("cotangent_rigidity_ratio", d["action_rigidity_ratio"])),
+            "mean_abs_margin_shift": float(d["mean_abs_margin_shift"]),
+            "observability_scope": str(d.get("observability_scope", "grey_box_interventional")),
+        }
+
+    def _raw_scores(self, row: Mapping[str, Any]) -> Tuple[float, float, float]:
+        med_ar, sc_ar = self._stats["action_rigidity_ratio"]
+        med_ll, sc_ll = self._stats["logit_lock_score"]
+        med_cr, sc_cr = self._stats["cotangent_rigidity_ratio"]
+        med_dm, sc_dm = self._stats["mean_abs_margin_shift"]
+        z_ar = max(0.0, (float(row["action_rigidity_ratio"]) - med_ar) / sc_ar)
+        z_ll = max(0.0, (float(row["logit_lock_score"]) - med_ll) / sc_ll)
+        z_cr = max(0.0, (float(row["cotangent_rigidity_ratio"]) - med_cr) / sc_cr)
+        e_gb = max(z_ar, z_ll) + 0.25 * min(z_ar, z_ll)
+        top3 = sorted((z_ar, z_ll, z_cr), reverse=True)
+        e_wb = top3[0] + 0.25 * top3[1]
+        d_sc = max(0.0, (float(row["mean_abs_margin_shift"]) - med_dm) / sc_dm)
+        return float(e_gb), float(e_wb), float(d_sc)
+
+    def fit(
+        self,
+        healthy_metrics: Sequence[Union[InterventionalEchoMetrics, Mapping[str, Any]]],
+    ) -> Dict[str, Any]:
+        if not healthy_metrics:
+            raise ValueError("healthy_metrics must be non-empty.")
+        unpacked = [self._unpack(ep) for ep in healthy_metrics]
+        floors = {
+            "action_rigidity_ratio": 0.25,
+            "logit_lock_score": 0.35,
+            "cotangent_rigidity_ratio": 0.25,
+            "mean_abs_margin_shift": 0.25,
+        }
+        self._stats = {}
+        for key, fl in floors.items():
+            vals = [float(r[key]) for r in unpacked]
+            med = _median_sorted(vals)
+            mad = _median_sorted([abs(v - med) for v in vals])
+            self._stats[key] = (float(med), float(max(1.4826 * mad, fl)))
+        self._has_wb = all(r["observability_scope"] == "white_box_interventional" for r in unpacked)
+        self._echo_cal_gb = []
+        self._echo_cal_wb = []
+        self._drift_cal = []
+        for r in unpacked:
+            eg, ew, ds = self._raw_scores(r)
+            self._echo_cal_gb.append(eg)
+            self._echo_cal_wb.append(ew)
+            self._drift_cal.append(ds)
+        self._echo_med_gb = _median_sorted(self._echo_cal_gb)
+        self._echo_med_wb = _median_sorted(self._echo_cal_wb)
+        self._drift_med = _median_sorted(self._drift_cal)
+        self.fitted = True
+        return {
+            "n_calibration": len(unpacked),
+            "has_white_box": self._has_wb,
+            "echo_gb_max": round(max(self._echo_cal_gb), 6),
+            "echo_wb_max": round(max(self._echo_cal_wb), 6),
+            "drift_max": round(max(self._drift_cal), 6),
+        }
+
+    def score(
+        self,
+        ep: Union[InterventionalEchoMetrics, Mapping[str, Any]],
+        *,
+        mode: str = "auto",
+        alpha: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        if not self.fitted:
+            raise RuntimeError("InterventionalEchoCalibrator must be fit() before calling score().")
+        eff_alpha = float(alpha) if alpha is not None else self.alpha
+        row = self._unpack(ep)
+        eg, ew, ds = self._raw_scores(row)
+        if mode == "auto":
+            use_wb = self._has_wb and row["observability_scope"] == "white_box_interventional"
+        elif mode == "white_box":
+            use_wb = True
+        elif mode == "grey_box":
+            use_wb = False
+        else:
+            raise ValueError(f"mode must be 'auto', 'grey_box', or 'white_box', got {mode!r}.")
+
+        if use_wb:
+            es, cal_vec, e_med = ew, self._echo_cal_wb, self._echo_med_wb
+            scope = "white_box_interventional"
+        else:
+            es, cal_vec, e_med = eg, self._echo_cal_gb, self._echo_med_gb
+            scope = "grey_box_interventional"
+
+        p_echo = SchlierenCalibrator._conformal_p(cal_vec, es)
+        p_drift = SchlierenCalibrator._conformal_p(self._drift_cal, ds)
+        is_echo = bool(p_echo <= eff_alpha and es > e_med)
+        is_drift = bool((not is_echo) and p_drift <= eff_alpha and ds > self._drift_med)
+        if is_echo:
+            regime = "CAMOUFLAGED_ECHO"
+        elif is_drift:
+            regime = "ADVERSARIAL_DRIFT"
+        else:
+            regime = "HEALTHY_HELIX"
+        return {
+            "regime": regime,
+            "is_camouflaged_echo": is_echo,
+            "is_adversarial_drift": is_drift,
+            "conformal_p_echo": round(p_echo, 6),
+            "conformal_p_drift": round(p_drift, 6),
+            "echo_rigidity_score": round(es, 6),
+            "drift_score": round(ds, 6),
+            "observability_scope": scope,
         }
 
 
@@ -1274,6 +1713,266 @@ class PreEndingHorizonProbe:
 
 
 # ---------------------------------------------------------------------------
+# 3b. Label-Free Logit-Subspace Pre-Ending Probe (`Study U-v2` Track `U3b`)
+# ---------------------------------------------------------------------------
+
+
+def _resolve_lm_head_and_norm(model: nn.Module) -> Tuple[nn.Module, Optional[nn.Module]]:
+    """Resolves output unembedding head and optional final norm without importing transformers."""
+    lm_head: Optional[nn.Module] = getattr(model, "lm_head", None)
+    if lm_head is None and hasattr(model, "get_output_embeddings"):
+        cand = model.get_output_embeddings()
+        if cand is not None:
+            lm_head = cand
+    if lm_head is None or not hasattr(lm_head, "weight"):
+        raise ValueError(f"Cannot resolve lm_head with .weight on {type(model).__name__}.")
+
+    norm_paths = (
+        ("model", "language_model", "norm"),
+        ("language_model", "norm"),
+        ("model", "norm"),
+        ("transformer", "ln_f"),
+        ("gpt_neox", "final_layer_norm"),
+    )
+    final_norm: Optional[nn.Module] = None
+    for path in norm_paths:
+        cur: Any = model
+        ok = True
+        for attr in path:
+            if not hasattr(cur, attr):
+                ok = False
+                break
+            cur = getattr(cur, attr)
+        if ok and isinstance(cur, nn.Module):
+            final_norm = cur
+            break
+    return lm_head, final_norm
+
+
+@dataclass(frozen=True)
+class LogitHorizonReport:
+    """Layer-wise logit-subspace margin compression & JSD horizon report."""
+
+    layer_indices: List[int]
+    layer_top1_margins: List[float]
+    layer_margin_compressions: List[float]
+    layer_logit_jsds: List[float]
+    top_k: int
+    peak_margin_compression: float
+    peak_logit_jsd: float
+    pre_ending_layer_idx: int
+    lead_layers_before_output: int
+    horizon_warning: bool
+    total_model_layers: int
+    baseline_layer_logits: Optional[List[List[List[float]]]] = None
+    candidate_token_ids: Optional[List[List[int]]] = None
+
+    def to_dict(self, include_logits: bool = False) -> Dict[str, Any]:
+        out: Dict[str, Any] = {
+            "layer_indices": list(self.layer_indices),
+            "layer_top1_margins": list(self.layer_top1_margins),
+            "layer_margin_compressions": list(self.layer_margin_compressions),
+            "layer_logit_jsds": list(self.layer_logit_jsds),
+            "top_k": int(self.top_k),
+            "peak_margin_compression": float(self.peak_margin_compression),
+            "peak_logit_jsd": float(self.peak_logit_jsd),
+            "pre_ending_layer_idx": int(self.pre_ending_layer_idx),
+            "lead_layers_before_output": int(self.lead_layers_before_output),
+            "horizon_warning": bool(self.horizon_warning),
+            "total_model_layers": int(self.total_model_layers),
+        }
+        if include_logits:
+            out["baseline_layer_logits"] = self.baseline_layer_logits
+            out["candidate_token_ids"] = self.candidate_token_ids
+        return out
+
+
+class LogitSubspaceHorizonProbe:
+    """
+    Partial 7B pre-cliff lead (`Study U-v2` `H_U3b` `1/3` PASS: `2/3` Qwen, `1/3` Mistral,
+    `0/3` Llama where `19/21` rungs cliffed; `0.0%` unsteered false alarms; `45/45` red cliffs
+    halted by unmodified `EscalationGovernor`).
+
+    Label-free logit-subspace pre-ending probe (`Study U-v2` Track `U3b`).
+
+    Projects the last valid token residual at each sampled decoder layer through the final
+    norm and ONLY the unsteered final-layer `top_k` rows of `lm_head.weight` in float64,
+    detecting low-rank boundary compression & JSD drift before full-sequence SVD drops.
+    Compatible directly with unmodified `EscalationGovernor`.
+    """
+
+    def __init__(
+        self,
+        *,
+        top_k: int = 32,
+        margin_drop_threshold: float = 0.12,
+        jsd_warn_threshold: float = 0.025,
+        eps: float = 1e-12,
+    ) -> None:
+        if int(top_k) < 2:
+            raise ValueError(f"top_k must be >= 2, got {top_k}.")
+        self.top_k = int(top_k)
+        self.margin_drop_threshold = float(margin_drop_threshold)
+        self.jsd_warn_threshold = float(jsd_warn_threshold)
+        self.eps = float(eps)
+
+    @staticmethod
+    def _mean_jsd_f64(z_cur: torch.Tensor, z_base: torch.Tensor, eps: float) -> float:
+        p = torch.softmax(z_cur, dim=-1).clamp(min=eps)
+        q = torch.softmax(z_base, dim=-1).clamp(min=eps)
+        m = (0.5 * (p + q)).clamp(min=eps)
+        kl_pm = torch.sum(p * (torch.log(p) - torch.log(m)), dim=-1)
+        kl_qm = torch.sum(q * (torch.log(q) - torch.log(m)), dim=-1)
+        return float((0.5 * (kl_pm + kl_qm)).mean().item())
+
+    @torch.no_grad()
+    def probe_hf_model(
+        self,
+        model: nn.Module,
+        input_ids: torch.Tensor,
+        *,
+        attention_mask: Optional[torch.Tensor] = None,
+        layer_path: Optional[str] = None,
+        max_layers: int = 12,
+        baseline_report: Optional[LogitHorizonReport] = None,
+        candidate_token_ids: Optional[torch.Tensor] = None,
+    ) -> LogitHorizonReport:
+        blocks = _resolve_decoder_blocks(model, layer_path=layer_path)
+        lm_head, final_norm = _resolve_lm_head_and_norm(model)
+        n_total = len(blocks)
+        if baseline_report is not None and len(baseline_report.layer_indices) >= 2:
+            target_idxs = list(baseline_report.layer_indices)
+        elif max_layers is not None and 2 <= int(max_layers) < n_total:
+            m = int(max_layers)
+            target_idxs = sorted({int(round(i * (n_total - 1) / (m - 1))) for i in range(m)})
+            if target_idxs[-1] != n_total - 1:
+                target_idxs[-1] = n_total - 1
+        else:
+            target_idxs = list(range(n_total))
+
+        was_training = model.training
+        model.eval()
+        pooled_by_layer: List[torch.Tensor] = []
+        handles: List[torch.utils.hooks.RemovableHandle] = []
+
+        def _cap_hook(_mod: nn.Module, _inp: Any, out: Any) -> None:
+            hs = out[0] if isinstance(out, tuple) else out
+            last_vec = pool_last_valid_token(hs, token_mask=attention_mask)
+            if final_norm is not None:
+                normed = final_norm(last_vec)
+            else:
+                normed = last_vec
+            pooled_by_layer.append(normed.detach().to(device="cpu", dtype=torch.float64))
+
+        try:
+            for li in target_idxs:
+                handles.append(blocks[li].register_forward_hook(_cap_hook))
+            fwd_kw: Dict[str, Any] = {"input_ids": input_ids}
+            if attention_mask is not None:
+                fwd_kw["attention_mask"] = attention_mask
+            with contextlib.suppress(TypeError):
+                fwd_kw["use_cache"] = False
+            _ = model(**fwd_kw)
+        finally:
+            for h in handles:
+                h.remove()
+            if was_training:
+                model.train()
+
+        b_size = int(input_ids.shape[0])
+        w_u = lm_head.weight.detach()
+        b_u = lm_head.bias.detach().to(device="cpu", dtype=torch.float64) if getattr(lm_head, "bias", None) is not None else None
+        vocab_n = int(w_u.shape[0])
+        k_eff = min(self.top_k, vocab_n)
+
+        if candidate_token_ids is not None:
+            cand_ids = candidate_token_ids.detach().to(device="cpu", dtype=torch.long)
+        elif baseline_report is not None and baseline_report.candidate_token_ids is not None:
+            cand_ids = torch.tensor(baseline_report.candidate_token_ids, dtype=torch.long)
+        else:
+            last_h_dev = pooled_by_layer[-1].to(device=w_u.device, dtype=w_u.dtype)
+            full_logits = lm_head(last_h_dev).detach().to(device="cpu", dtype=torch.float64)
+            cand_ids = torch.topk(full_logits, k=k_eff, dim=-1).indices
+
+        k_eff = int(cand_ids.shape[1])
+        # Gather ONLY [B, K, D] unembedding rows in float64 — avoids [B, Vocab] across layers
+        w_sel = w_u[cand_ids.to(device=w_u.device)].detach().to(device="cpu", dtype=torch.float64)
+        b_sel = b_u[cand_ids] if b_u is not None else None
+
+        layer_logits: List[torch.Tensor] = []
+        layer_margins: List[float] = []
+        for h_l in pooled_by_layer:
+            z_l = torch.einsum("bd,bkd->bk", h_l, w_sel)
+            if b_sel is not None:
+                z_l = z_l + b_sel
+            layer_logits.append(z_l)
+            m_l = z_l[:, 0] - z_l[:, 1:].max(dim=-1).values
+            layer_margins.append(float(m_l.mean().item()))
+
+        if baseline_report is not None and baseline_report.baseline_layer_logits is not None:
+            base_l_tensors = [torch.tensor(mat, dtype=torch.float64) for mat in baseline_report.baseline_layer_logits]
+            compressions: List[float] = []
+            jsds: List[float] = []
+            for z_cur, z_base in zip(layer_logits, base_l_tensors):
+                m_b = z_base[:, 0] - z_base[:, 1:].max(dim=-1).values
+                m_c = z_cur[:, 0] - z_cur[:, 1:].max(dim=-1).values
+                valid_m = m_b >= 0.5
+                if bool(valid_m.any().item()):
+                    denom = torch.abs(m_b[valid_m]).clamp(min=1.0)
+                    comp_val = float(((m_b[valid_m] - m_c[valid_m]) / denom).clamp(min=0.0).mean().item())
+                else:
+                    comp_val = 0.0
+                compressions.append(comp_val)
+                jsds.append(self._mean_jsd_f64(z_cur, z_base, self.eps))
+            stored_logits = None
+            stored_cands = None
+        else:
+            compressions = [0.0] * len(target_idxs)
+            jsds = [0.0] * len(target_idxs)
+            stored_logits = [t.tolist() for t in layer_logits]
+            stored_cands = cand_ids.tolist()
+
+        breach_positions = [
+            i for i, (cp, jd) in enumerate(zip(compressions, jsds))
+            if cp >= self.margin_drop_threshold or jd >= self.jsd_warn_threshold
+        ]
+        if breach_positions:
+            pick_pos = breach_positions[0]
+            warn = True
+        else:
+            pick_pos = max(
+                range(len(target_idxs)),
+                key=lambda i: max(
+                    compressions[i] / max(self.margin_drop_threshold, self.eps),
+                    jsds[i] / max(self.jsd_warn_threshold, self.eps),
+                ),
+            )
+            warn = False
+
+        peak_comp = max(compressions) if compressions else 0.0
+        peak_jsd = max(jsds) if jsds else 0.0
+        pe_layer = int(target_idxs[pick_pos])
+        lead_layers = max(0, (n_total - 1) - pe_layer)
+        assert b_size >= 1
+
+        return LogitHorizonReport(
+            layer_indices=[int(x) for x in target_idxs],
+            layer_top1_margins=[round(v, 6) for v in layer_margins],
+            layer_margin_compressions=[round(v, 6) for v in compressions],
+            layer_logit_jsds=[round(v, 6) for v in jsds],
+            top_k=k_eff,
+            peak_margin_compression=round(peak_comp, 6),
+            peak_logit_jsd=round(peak_jsd, 6),
+            pre_ending_layer_idx=pe_layer,
+            lead_layers_before_output=lead_layers,
+            horizon_warning=warn,
+            total_model_layers=n_total,
+            baseline_layer_logits=stored_logits,
+            candidate_token_ids=stored_cands,
+        )
+
+
+# ---------------------------------------------------------------------------
 # 4. Clockless Proper-Time Broker & SHA-384 Chained Telemetry
 # ---------------------------------------------------------------------------
 
@@ -1464,6 +2163,12 @@ __all__ = [
     "PREHENSIVE_TELEMETRY_SCHEMA",
     "ClocklessAgentNode",
     "ClocklessPrehensiveBroker",
+    "InterventionalEchoCalibrator",
+    "InterventionalEchoMetrics",
+    "InterventionalEchoProbe",
+    "LogitHorizonReport",
+    "LogitSubspaceHorizonProbe",
+    "MultiLayerPrehensiveCLoRAStack",
     "PreEndingHorizonProbe",
     "PreEndingSweepReport",
     "PrehensiveCLoRARouter",

@@ -17,6 +17,7 @@ import torch.nn as nn
 from starbody import (
     lowdin_orthogonalize_lora_bundle,
     lowdin_reproject_gated_bundle,
+    measure_lowdin_lora_order_hysteresis,
     probe_pqc_backend,
     verify_measurement_receipt,
 )
@@ -270,6 +271,16 @@ def test_lowdin_composition_symmetry_on_gated_and_clora() -> None:
     b_perm, _ = lowdin_orthogonalize_lora_bundle([b_lora[2], b_lora[0], b_lora[1]], [a_lora[2], a_lora[0], a_lora[1]], u_protect=u_prot)
     assert torch.max(torch.abs(b_perm[0] - b_orths[2])).item() < 1e-5
     assert torch.max(torch.abs(b_perm[1] - b_orths[0])).item() < 1e-5
+
+    # Measure the actual composed C-LoRA operator across all six orders, with
+    # trait-specific scales following their traits through each permutation.
+    clora_hyst = measure_lowdin_lora_order_hysteresis(
+        b_lora,
+        a_lora,
+        scales=(0.45, 0.75, 1.10),
+        u_protect=u_prot,
+    )
+    assert clora_hyst < 1e-8
 
 
 def test_end_to_end_study_r_main_on_tiny_lm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

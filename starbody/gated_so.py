@@ -16,6 +16,7 @@ Provides:
 from __future__ import annotations
 
 from dataclasses import dataclass
+import itertools
 import math
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -409,6 +410,57 @@ def lowdin_orthogonalize_lora_bundle(
     return b_out, a_out
 
 
+def measure_lowdin_lora_order_hysteresis(
+    b_list: Sequence[torch.Tensor],
+    a_list: Sequence[torch.Tensor],
+    *,
+    scales: Optional[Sequence[float]] = None,
+    u_protect: Optional[torch.Tensor] = None,
+) -> float:
+    """Measures functional C-LoRA composition hysteresis over all trait orders.
+
+    For every permutation, this recomputes symmetric Löwdin orthogonalization in
+    that order and constructs the effective composed operator ``sum(B_i @ A_i)``.
+    The returned value is the largest pairwise Frobenius distance between those
+    operators. Trait scales remain attached to their original traits under permutation.
+    """
+    if len(b_list) != len(a_list):
+        raise ValueError("b_list and a_list must have equal length.")
+    n = len(b_list)
+    if n < 2:
+        raise ValueError("At least two LoRA bundles are required for an order-hysteresis measurement.")
+    if scales is None:
+        trait_scales = [1.0] * n
+    else:
+        if len(scales) != n:
+            raise ValueError("scales must have one finite value per LoRA bundle.")
+        trait_scales = [float(s) for s in scales]
+    if not all(math.isfinite(s) for s in trait_scales):
+        raise ValueError("All LoRA trait scales must be finite.")
+
+    composed_by_order: List[torch.Tensor] = []
+    for perm in itertools.permutations(range(n)):
+        b_ord, a_ord = lowdin_orthogonalize_lora_bundle(
+            [b_list[i] for i in perm],
+            [a_list[i] for i in perm],
+            u_protect=u_protect,
+        )
+        composed: Optional[torch.Tensor] = None
+        for local_idx, trait_idx in enumerate(perm):
+            b64 = b_ord[local_idx].detach().to(device="cpu", dtype=torch.float64)
+            a64 = a_ord[local_idx].detach().to(device="cpu", dtype=torch.float64)
+            term = float(trait_scales[trait_idx]) * (b64 @ a64)
+            composed = term if composed is None else composed + term
+        assert composed is not None
+        composed_by_order.append(composed)
+
+    return max(
+        float(torch.linalg.norm(composed_by_order[i] - composed_by_order[j]).item())
+        for i in range(len(composed_by_order))
+        for j in range(i + 1, len(composed_by_order))
+    )
+
+
 def apply_constitutional_lora_delta(
     h_out: torch.Tensor,
     delta: torch.Tensor,
@@ -466,5 +518,6 @@ __all__ = [
     "lowdin_orthogonalize_lora_bundle",
     "lowdin_orthogonalize_subspaces",
     "lowdin_reproject_gated_bundle",
+    "measure_lowdin_lora_order_hysteresis",
     "project_lora_b_nullspace",
 ]

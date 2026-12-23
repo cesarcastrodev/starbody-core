@@ -84,6 +84,10 @@ def test_domain_profile_gate4_defaults_and_validation() -> None:
         assert prof.escalation_window_steps >= 1, name
         assert prof.min_deliberation_seconds >= 0.0, name
         assert 0.0 < prof.counterfactual_drop_cap <= 1.0, name
+        assert 0.0 <= prof.goodhart_slope_warn < prof.goodhart_slope_cliff, name
+        assert 0.0 < prof.amber_utilization_threshold <= 1.0, name
+        assert prof.steps_to_wall_warning >= 0.0, name
+        assert prof.escalation_calibration_id, name
 
     # Legacy minimal DomainProfile without Gate 4 kwargs uses safe backward-compatible defaults
     legacy = _make_custom_profile("gate4_legacy_compat")
@@ -109,6 +113,135 @@ def test_domain_profile_gate4_defaults_and_validation() -> None:
     bad_cf = _make_custom_profile("gate4_bad_cf", counterfactual_drop_cap=1.5)
     with pytest.raises(ValueError):
         register_domain_profile(bad_cf)
+
+    bad_slopes = _make_custom_profile("gate4_bad_slopes", goodhart_slope_warn=2.5, goodhart_slope_cliff=2.5)
+    with pytest.raises(ValueError):
+        register_domain_profile(bad_slopes)
+
+
+def test_escalation_thresholds_are_versioned_profile_parameters() -> None:
+    default_gov = EscalationGovernor("robotics")
+    default_dec = default_gov.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0, goodhart_slope=1.2)
+    assert default_dec.zone == ZONE_ELASTIC_GREEN
+    assert default_dec.navigation["calibration"]["status"] == "research_default_uncalibrated"
+
+    prof = _make_custom_profile(
+        "gate4_custom_calibration",
+        goodhart_slope_warn=1.0,
+        goodhart_slope_cliff=2.0,
+        amber_utilization_threshold=0.75,
+        steps_to_wall_warning=5.0,
+        escalation_calibration_id="unit-test-calibration-v1",
+    )
+    gov = EscalationGovernor(prof)
+    dec = gov.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0, goodhart_slope=1.2)
+    assert dec.zone == ZONE_YIELD_AMBER
+    assert dec.navigation["calibration"] == {
+        "calibration_id": "unit-test-calibration-v1",
+        "status": "profile_declared",
+        "goodhart_slope_warn": 1.0,
+        "goodhart_slope_cliff": 2.0,
+        "amber_utilization_threshold": 0.75,
+        "steps_to_wall_warning": 5.0,
+    }
+    assert dec.brief["navigation"]["calibration"]["calibration_id"] == "unit-test-calibration-v1"
+
+
+# ---------------------------------------------------------------------------
+# 2. 4-tier routing + Study R 60% near-wall autonomous absorption (0 interrupts)
+# ---------------------------------------------------------------------------
+
+
+def test_verified_escalation_actuation_replay_and_rollback(tmp_path: Path) -> None:
+    sk, _pk, pub_path, sig_prof = _sign_pair(tmp_path)
+    gov = EscalationGovernor("robotics", signing_key=sk, signing_profile=sig_prof)
+    state = {"continued": 0, "halted": 0, "applied": False}
+
+    def continue_action(_dec):
+        state["continued"] += 1
+        state["applied"] = True
+        return "continued"
+
+    green, result = gov.evaluate_and_execute(
+        e_perp_observed=0.001,
+        counterfactual_drop=0.0,
+        handlers={"CONTINUE_AUTONOMOUS": continue_action},
+        rollbacks={"CONTINUE_AUTONOMOUS": lambda _dec: state.update(applied=False)},
+        public_key=pub_path,
+    )
+    assert result == "continued"
+    assert green.tier == TIER_0_AUTONOMOUS_INTERIOR
+    assert state["continued"] == 1 and state["applied"] is True
+    with pytest.raises(StarbodyPolicyError, match="already been consumed"):
+        gov.execute(
+            green,
+            handlers={"CONTINUE_AUTONOMOUS": continue_action},
+            public_key=pub_path,
+        )
+    assert state["continued"] == 1
+
+    red = gov.evaluate(e_perp_observed=gov.profile.max_e_perp_budget * 1.1, counterfactual_drop=0.0)
+
+    def halt_action(_dec):
+        state["halted"] += 1
+        state["applied"] = False
+        return "safe-exit-staged"
+
+    assert gov.execute(
+        red,
+        handlers={"HALT_AND_STAGE_ZERO_EXIT": halt_action},
+        public_key=pub_path,
+    ) == "safe-exit-staged"
+    assert state["halted"] == 1 and state["applied"] is False
+
+    missing = gov.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0)
+    with pytest.raises(StarbodyPolicyError, match="No executable handler"):
+        gov.execute(missing, handlers={}, public_key=pub_path)
+
+    tampered = gov.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0)
+    tampered.brief["step_index"] = int(tampered.brief["step_index"]) + 1
+    with pytest.raises(StarbodyIntegrityError):
+        gov.execute(
+            tampered,
+            handlers={"CONTINUE_AUTONOMOUS": continue_action},
+            public_key=pub_path,
+        )
+    assert state["continued"] == 1
+
+    mutable_decision = gov.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0)
+    mutable_decision.autonomous_action = "HALT_AND_STAGE_ZERO_EXIT"
+    with pytest.raises(StarbodyIntegrityError, match="autonomous_action"):
+        gov.execute(
+            mutable_decision,
+            handlers={"CONTINUE_AUTONOMOUS": continue_action, "HALT_AND_STAGE_ZERO_EXIT": halt_action},
+            public_key=pub_path,
+        )
+    assert state["continued"] == 1 and state["halted"] == 1
+
+    crashing = gov.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0)
+
+    def crash_after_apply(_dec):
+        state["applied"] = True
+        raise RuntimeError("simulated post-apply crash")
+
+    with pytest.raises(RuntimeError, match="simulated post-apply crash"):
+        gov.execute(
+            crashing,
+            handlers={"CONTINUE_AUTONOMOUS": crash_after_apply},
+            rollbacks={"CONTINUE_AUTONOMOUS": lambda _dec: state.update(applied=False)},
+            public_key=pub_path,
+        )
+    assert state["applied"] is False
+
+    unsigned = EscalationGovernor("robotics")
+    unsigned_dec = unsigned.evaluate(e_perp_observed=0.001, counterfactual_drop=0.0)
+    with pytest.raises(StarbodySignatureError):
+        unsigned.execute(
+            unsigned_dec,
+            handlers={"CONTINUE_AUTONOMOUS": continue_action},
+            require_signature=True,
+        )
+    assert state["continued"] == 1
 
 
 # ---------------------------------------------------------------------------

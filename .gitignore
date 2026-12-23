@@ -58,6 +58,8 @@ experiments/study_q_differentiation/results/smoke_qwen05b/*
 !experiments/study_q_differentiation/results/smoke_qwen05b/*.json
 !experiments/study_q_differentiation/results/smoke_qwen05b/*.pub.pem
 !experiments/study_q_differentiation/results/smoke_qwen05b/SHA256SUMS.txt
+!experiments/study_q_differentiation/results/smoke_qwen05b/SHA256SUMS.lf.txt
+!experiments/study_q_differentiation/results/smoke_qwen05b/SUPERSEDED.md
 experiments/study_q_differentiation/results/qwen7b/*
 !experiments/study_q_differentiation/results/qwen7b/*.json
 !experiments/study_q_differentiation/results/qwen7b/*.pub.pem

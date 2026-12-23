@@ -1,4 +1,4 @@
-# Starbody Core (`v5.7.0`) — Technical Pitch One-Pager
+# Starbody Core (`v5.9.1`) — Technical Pitch One-Pager
 
 > **Constitution and lineage machinery for systems whose intelligence may propose change, bounded by measurement, independent adjudication, explicit authority, preserved history, and exit — post-quantum signed `.starbody` v2.0.0 adapters and `SO(k)` runtime firewalls on one MIT core (`starbody-core`), verticalized into dedicated products.**
 
@@ -40,7 +40,7 @@ We separate **how we earn early engineering traction** from **the core regulated
 
 ### Built Today vs. Regulated Clinical / GxP Production Milestones
 
-| Capability Layer | Available Today in `starbody-core v5.7.0` | Required Milestone for Regulated Production |
+| Capability Layer | Available Today in `starbody-core v5.9.1` | Required Milestone for Regulated Production |
 | :--- | :--- | :--- |
 | **Artifacts & Crypto** | Zero-`pickle` `.starbody` v2.0.0, `ML-DSA-87`/`65` + `Ed25519`, local `StarbodyTrustStore`, revocation | HSM/KMS key custody (AWS KMS / Vault / hardware HSM) & independent third-party crypto audit |
 | **Human Attestation** | `HumanAttestationBuilder` w/ Unicode homoglyph defense & pluggable `identity_verifier` hook | Production X.509 / OIDC SSO / MFA identity binding per 21 CFR Part 11 organizational SOPs |
@@ -58,10 +58,10 @@ We separate **how we earn early engineering traction** from **the core regulated
 - **E3-int8 Compact Edge/Space Uplinks (`Qwen/Qwen2.5-3B-Instruct`, `Tesla T4`, Non-Ledger Pilot):**
   Short-axis `int8` shrank a 12-layer rank-1 `float16` adapter from `551,820 B` (`> 512 KiB`) to **`295,886 B`** (`1.86×` smaller than `float16`; `100%` anti-sycophancy, `100%` conciseness, `0%` over-refusal), packed **all 18 trained layers** into **`428,788 B`** (`<= 512 KiB` `space` cap; `83.33%` refusal, `93.75%` concise), and matched uncompressed quality across all 18 layers at rank-2 in **`842,671 B`** (`<= 2 MiB` `robotics` cap).
 - **E4 Live Multi-Agent Hijack Defense (`Qwen/Qwen2.5-0.5B-Instruct`, `RTX 3050`, Non-Ledger Pilot):**
-  Across `24` live 6-agent depot episodes, `extract_action_slot_cotangent` achieved `AUROC_mad_z = 1.0000`, `100.0%` overt & stealthy TPR (`12/12`), and `0.0%` clean FPR.
+  Across `24` live 6-agent depot episodes, `extract_action_slot_cotangent` achieved a point-estimate `AUROC_mad_z = 1.0000` (`12/12` overt & stealthy TPR, `0.0%` clean FPR). This is a small-sample point estimate, not a confidence interval.
 - **Standalone `v5.5.0` Dual-Barrier & Domain Studies (`prereg-enforced-v1`, Separate from `ledger_smp_v1.json`):**
   `Study E8c` (`Qwen/Qwen2.5-0.5B-Instruct`, RTX 3050): **`5/5 PASS`**, `100.0%` strict Suite C Turn-5 hold, `0.0%` barrier FPR; `Study E9b` (2-DOF SCARA Robotics): **`4/4 PASS`** on zero-text continuous kinematics; `Study E10` (`PharmaADMETScoreNet`): **`4/4 PASS`**, `0.002` clean `pIC50` MAE, `100.0%` simultaneous hERG/DILI trap detection + opposing-objective rejection + Part 11 audit.
-- **Study O Cross-Scale Open-Helix (`v5.7.0`, pinned tag commit `8e150672`, single seed per run, `Qwen2.5-0.5B -> 3B -> 7B` + simulated SCARA & `PharmaADMETScoreNet`, parameters sealed in-ledger before each run across 3 isolated `prereg-enforced-v1` JSON hash chains without an external TSA; threshold updates logged between runs):**
+- **Study O Cross-Scale Open-Helix (`v5.7.0` study; result files first committed in `ac87019` and first appearing in tag `v5.8.0`, not in `v5.7.0` / `8e150672`; single seed per run, `Qwen2.5-0.5B -> 3B -> 7B` + simulated SCARA & `PharmaADMETScoreNet`, parameters sealed in-ledger before each run across 3 isolated `prereg-enforced-v1` JSON hash chains without an external TSA; threshold updates logged between runs):**
   - `Tier 1b` (`3B`, Colab L4, seed `20261216`, [ledger_study_o_tier1.json](../experiments/study_o_open_helix/ledger_study_o_tier1.json)): **`PASS` (`3/3`)** — `O1` gate revised from abs to rel `< 1e-5` prior to run (`rel_l2 = 1.863e-7`, `BCH = 7.9799`, `orth = 0.623` vs linear `0.2535`, `ppl = 1.03066x`); `239` pre-computed canary PPL gate suppressions (`d4: 0.1622 -> 0.8908`, recall `22/22` CI `[0.846, 1.000]`, `0` breaches); `6-agent` synthetic debate (zero MMLU) hit `16/16` per regime (95% Clopper-Pearson CI `[0.794, 1.000]`), `AUROC = 1.0000`, `sym_byz = 4/4` (`[0.398, 1.000]`), `FPR = 4/80` (`0.050`, `[0.014, 0.123]`), acc `2/16 -> 12/16` (`[0.476, 0.927]`).
   - `Tier 2b + Exploratory Fix 1C` (`7B`, Colab A100, seed `20261218`, [ledger_study_o_tier2.json](../experiments/study_o_open_helix/ledger_study_o_tier2.json)): **`PASS` (`1/1`)** — Exploratory post-`T2-O3` Fix 1C (`echo_localized_z_threshold = 5.9175`) + clean-calibrated `cal_drift = 1.1491` reached **`16/16` each (`[0.794, 1.000]`)** on `6-agent` synthetic debate, `AUROC = 1.0000`, `sym_byz = 4/4` (`[0.398, 1.000]`), `FPR = 2/80` (`0.025`, `[0.003, 0.087]`), debate acc `1/16 -> 10/16` (`[0.354, 0.848]`), and `32` verified `vis_frame.v1` frames (`Tier 2` `T2-O2` also **`PASS`**, while an exploratory sub-cliff `theta=0.25` diagnostic picked in-run executed `320` `SO(8)` rotations at `1.07685x` canary PPL & `d4 = 0.8198`).
   - `Mech B O4b` (`0.5B` + simulated SCARA & `PharmaADMETScoreNet` MLPs, seed `20261215`): **`PASS`** — simulated SCARA `-87.83%` torque excess (`31.4x` less drift than SGD), simulated PharmaADMET `-41.59%` hERG MSE (distinct from exploratory `-53.53%` inside overall-failed `Tier 0 O4`), and `5/5` red-team governance blocks (`[0.478, 1.000]`). Raw artifacts & digests committed in [SHA256SUMS.txt](../experiments/study_o_open_helix/results/SHA256SUMS.txt).
@@ -94,7 +94,7 @@ Observed output (`examples/pitch_demo_90s.py` & `examples/helical_control_demo.p
 [3/5] Verified Unwrap: dtypes_preserved=True | mean_rel_l2_err=0.007215 | VERIFIED | v2.0.0 | format=safetensors (0 pickle)
 [4a-5b] [BLOCKED] 2/2 ZIP bit-flips, revoked key, seq=1 replay, 2/2 AI spoofs | [PASS] Dr. Elena Vance, MD
 
-=== Starbody Core v5.7.0 | Open-Helix Control Architecture Demo ===
+=== Starbody Core v5.9.1 | Open-Helix Control Architecture Demo ===
 [1/4] Closed-Loop Escape: regime=CLOSED_LOOP -> nudge_theta=0.1140 | ortho_err=2.32e-15 | det=1.000000 | L2_norm_delta=8.88e-16
 [2/4] Open-Helix Band (pitch~0.250 in [0.05,0.6]): dampings=[0.889, 0.764, 0.615] | secular_z=0.1248
 [3/4] Unravel Block + Healthcare Ratchet: unraveled_safe=False | unattested_blocked=True | signed_commit_seq=1 | ledger_chain_ok=True | replay_blocked=True

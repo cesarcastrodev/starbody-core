@@ -583,6 +583,8 @@ def load_private_key(
     pwd_bytes = _normalize_passphrase(passphrase)
     p = Path(source)
     raw = p.read_bytes()
+    if raw.lstrip().startswith(b"{") or p.suffix.lower() == ".json":
+        return _load_hybrid_signing_descriptor(p, raw, passphrase=pwd_bytes)
     if len(raw) == 32:
         inferred = alg
         if inferred is None:
@@ -629,6 +631,59 @@ def load_private_key(
         return kp
 
     raise StarbodyIntegrityError(f"Unrecognized private key format in {p} ({len(raw)} bytes).")
+
+
+HYBRID_SIGNING_KEY_FORMAT = "starbody.hybrid_signing_key.v1"
+
+
+def write_hybrid_signing_descriptor(
+    out_dir: Union[str, Path],
+    *,
+    mldsa_name: str,
+    ed25519_name: str,
+    filename: str = "starbody_hybrid.json",
+) -> Path:
+    """Write a non-secret pointer file naming the hybrid PEM/seed pair."""
+    target = Path(out_dir) / filename
+    payload = {
+        "format": HYBRID_SIGNING_KEY_FORMAT,
+        "ml-dsa-87": mldsa_name,
+        "ed25519": ed25519_name,
+    }
+    target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return target
+
+
+def _load_hybrid_signing_descriptor(
+    path: Path,
+    raw: bytes,
+    *,
+    passphrase: Optional[bytes] = None,
+) -> HybridKeypair:
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise StarbodyIntegrityError(f"Unrecognized private key JSON in {path}: {exc}") from exc
+    if not isinstance(doc, dict) or doc.get("format") != HYBRID_SIGNING_KEY_FORMAT:
+        raise StarbodyIntegrityError(
+            f"{path} is not a {HYBRID_SIGNING_KEY_FORMAT} signing descriptor "
+            "(public keysets cannot be used as --signing-key)."
+        )
+    mldsa_name = doc.get("ml-dsa-87")
+    ed_name = doc.get("ed25519")
+    if not isinstance(mldsa_name, str) or not isinstance(ed_name, str):
+        raise StarbodyIntegrityError(f"{path} is missing ml-dsa-87/ed25519 relative key paths.")
+    mldsa_path = (path.parent / mldsa_name).resolve()
+    ed_path = (path.parent / ed_name).resolve()
+    if path.parent.resolve() not in mldsa_path.parents and mldsa_path.parent != path.parent.resolve():
+        raise StarbodyIntegrityError(f"Hybrid signing descriptor path escapes key directory: {mldsa_name}")
+    if path.parent.resolve() not in ed_path.parents and ed_path.parent != path.parent.resolve():
+        raise StarbodyIntegrityError(f"Hybrid signing descriptor path escapes key directory: {ed_name}")
+    pq = load_private_key(mldsa_path, alg="ml-dsa-87", passphrase=passphrase)
+    ed = load_private_key(ed_path, alg="ed25519", passphrase=passphrase)
+    if not isinstance(pq, StarbodyKeypair) or not isinstance(ed, StarbodyKeypair):
+        raise StarbodyIntegrityError(f"Hybrid signing descriptor {path} did not resolve to ML-DSA-87 + Ed25519 keys.")
+    return HybridKeypair(ml_dsa_87=pq, ed25519=ed)
 
 
 def save_public_key(
@@ -834,6 +889,11 @@ def resolve_signing_profile(signing_key: Any, signing_profile: Optional[str] = N
 
     if isinstance(signing_key, (str, Path)):
         kp = load_private_key(signing_key)
+        if isinstance(kp, HybridKeypair):
+            prof = signing_profile or DEFAULT_HYBRID_PROFILE
+            if prof not in SIGNING_PROFILES:
+                raise StarbodyPolicyError(f"Unknown signing profile '{prof}'.")
+            return {"profile": prof, **SIGNING_PROFILES[prof]}
         assert isinstance(kp, StarbodyKeypair)
         detected_alg = kp.alg
     elif isinstance(signing_key, StarbodyKeypair):

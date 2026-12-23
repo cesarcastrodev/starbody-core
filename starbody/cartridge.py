@@ -423,8 +423,12 @@ def _expand_signing_keys_for_v2(
             key_map[loaded.alg] = loaded
     else:
         loaded = load_private_key(signing_key)
-        assert isinstance(loaded, StarbodyKeypair)
-        key_map[loaded.alg] = loaded
+        if isinstance(loaded, HybridKeypair):
+            key_map["ml-dsa-87"] = loaded.ml_dsa_87
+            key_map["ed25519"] = loaded.ed25519
+        else:
+            assert isinstance(loaded, StarbodyKeypair)
+            key_map[loaded.alg] = loaded
 
     signers: Dict[str, StarbodyKeypair] = {}
     expected_ids: Dict[str, str] = {}

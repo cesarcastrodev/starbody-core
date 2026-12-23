@@ -1,5 +1,5 @@
 """
-OpenAI-Compatible Multi-Tenant Steering Serving Proxy (SMP v3.3 Sprint 2).
+OpenAI-Compatible Multi-Tenant Steering Serving Proxy (starbody-core).
 
 Serves one shared float32 GPU/CPU backbone simultaneously across multiple verified
 `.starbody` cartridges with per-request `model:cartridge` aliases, `X-Starbody-*` headers,
@@ -807,7 +807,9 @@ def create_serving_app(
     from fastapi import Body, FastAPI, HTTPException, Query, Request
     from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
-    srv_app = FastAPI(title="Starbody OpenAI-Compatible Steering Proxy (SMP v3.6)")
+    from starbody import __version__ as starbody_version
+
+    srv_app = FastAPI(title=f"Starbody OpenAI-Compatible Steering Proxy (starbody-core v{starbody_version})")
     effective_api_key = api_key if api_key is not None else (runtime.api_key or os.environ.get("STARBODY_API_KEY") or None)
     effective_admin_key = admin_api_key if admin_api_key is not None else (os.environ.get("STARBODY_ADMIN_API_KEY") or None)
     raw_cart_dir = allowed_cartridge_dir if allowed_cartridge_dir is not None else (os.environ.get("STARBODY_CARTRIDGE_DIR") or None)

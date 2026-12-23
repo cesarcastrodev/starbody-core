@@ -532,6 +532,7 @@ def cmd_keygen(args: argparse.Namespace) -> int:
         probe_pqc_backend,
         save_private_key,
         save_public_key,
+        write_hybrid_signing_descriptor,
     )
 
     out_dir = Path(args.out_dir)
@@ -564,6 +565,12 @@ def cmd_keygen(args: argparse.Namespace) -> int:
             print(f"  [{alg_k}] Key ID : {kp_part.key_id}")
             print(f"  [{alg_k}] Priv   : {priv_map[alg_k].resolve()}")
             print(f"  [{alg_k}] Pub    : {pub_map[alg_k].resolve()}")
+        hybrid_desc = write_hybrid_signing_descriptor(
+            out_dir,
+            mldsa_name=Path(priv_map["ml-dsa-87"]).name,
+            ed25519_name=Path(priv_map["ed25519"]).name,
+        )
+        print(f"  [hybrid] Signing    : {hybrid_desc.resolve()}")
         print(f"  [hybrid] Keyset     : {pub_map['keyset'].resolve()}")
     else:
         kp = generate_keypair(req_alg)
@@ -1736,7 +1743,11 @@ def cmd_unwrap_lora(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Starbody Studio SMP v3.3 CLI & One-Command Workbench")
+    from starbody import __version__ as starbody_version
+
+    parser = argparse.ArgumentParser(
+        description=f"Starbody Studio starbody-core v{starbody_version} CLI & One-Command Workbench"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_gate = sub.add_parser("gate", help="Run calibrated deployment gate and exit 0 (SAFE) or 1 (REJECTED)")

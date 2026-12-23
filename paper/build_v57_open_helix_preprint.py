@@ -1477,7 +1477,7 @@ def build_preprint_html(data: Dict[str, Any]) -> str:
 </ol>
 
 <h2>6. Artifact Checksums, Reproduction Commands &amp; Scope Boundaries</h2>
-<p>This manuscript pins Study O evidence to repository release tag <code>v5.7.0</code> (commit <code>8e150672d967383b772786f7225978fda8d9dbc0</code>) with raw Study O output and <code>vis_frame.v1</code> files committed under <code>experiments/study_o_open_helix/results/</code> and indexed in <code>SHA256SUMS.txt</code> (Table 6). All offline tests install cleanly from <code>pyproject.toml</code> (including <code>fastapi</code>, <code>httpx</code>, and <code>starlette</code> inside the <code>dev</code> extra).</p>
+<p>This manuscript's Study O evidence files were first committed in <code>ac87019</code> and first appear in release tag <code>v5.8.0</code>; tag <code>v5.7.0</code> (commit <code>8e150672d967383b772786f7225978fda8d9dbc0</code>) contains no Study O result files. Raw Study O output and <code>vis_frame.v1</code> files are committed under <code>experiments/study_o_open_helix/results/</code> and indexed in <code>SHA256SUMS.txt</code> (Table 6). All offline tests install cleanly from <code>pyproject.toml</code> (including <code>fastapi</code>, <code>httpx</code>, and <code>starlette</code> inside the <code>dev</code> extra).</p>
 
 <div class="tcap">Table 6: Committed Study O Primary Result Files &amp; Verified SHA-256 Digests (<code>experiments/study_o_open_helix/results/SHA256SUMS.txt</code>).</div>
 <table>

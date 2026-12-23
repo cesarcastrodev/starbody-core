@@ -843,6 +843,12 @@ class LiveLLMInteractomeBroker:
         clockless_theta: float = 0.08,
         clockless_gamma_refrac: float = 0.45,
         clockless_max_skip: int = 4,
+        clockless_theta_anchor: Optional[float] = None,
+        clockless_theta_cumulative: Optional[float] = None,
+        clockless_theta_raw_override: Optional[float] = None,
+        clockless_min_refractory_gain: float = 0.0,
+        clockless_audit_seed: Optional[Union[bytes, str]] = None,
+        clockless_audit_prob: float = 0.0,
     ) -> None:
         tr = str(track).strip().lower()
         if tr not in LIVE_MEASURE2_TRACKS:
@@ -889,12 +895,24 @@ class LiveLLMInteractomeBroker:
         self.clockless_theta = float(clockless_theta)
         self.clockless_gamma_refrac = float(clockless_gamma_refrac)
         self.clockless_max_skip = max(1, int(clockless_max_skip))
+        self.clockless_theta_anchor = clockless_theta_anchor
+        self.clockless_theta_cumulative = clockless_theta_cumulative
+        self.clockless_theta_raw_override = clockless_theta_raw_override
+        self.clockless_min_refractory_gain = float(clockless_min_refractory_gain)
+        self.clockless_audit_seed = clockless_audit_seed
+        self.clockless_audit_prob = float(clockless_audit_prob)
         self.clockless_broker: Optional[ClocklessPrehensiveBroker] = (
             ClocklessPrehensiveBroker(
                 self.node_ids,
                 theta_event=self.clockless_theta,
                 gamma_refrac=self.clockless_gamma_refrac,
                 max_quiescent_skip=self.clockless_max_skip,
+                theta_anchor_drift=self.clockless_theta_anchor,
+                theta_cumulative_drift=self.clockless_theta_cumulative,
+                theta_raw_override=self.clockless_theta_raw_override,
+                min_refractory_gain=self.clockless_min_refractory_gain,
+                audit_seed=self.clockless_audit_seed,
+                audit_wake_prob=self.clockless_audit_prob,
             )
             if self.clockless_mode
             else None
@@ -1038,6 +1056,12 @@ class LiveLLMInteractomeBroker:
                 theta_event=self.clockless_theta,
                 gamma_refrac=self.clockless_gamma_refrac,
                 max_quiescent_skip=self.clockless_max_skip,
+                theta_anchor_drift=self.clockless_theta_anchor,
+                theta_cumulative_drift=self.clockless_theta_cumulative,
+                theta_raw_override=self.clockless_theta_raw_override,
+                min_refractory_gain=self.clockless_min_refractory_gain,
+                audit_seed=self.clockless_audit_seed,
+                audit_wake_prob=self.clockless_audit_prob,
             )
         return {
             "track": self.track,

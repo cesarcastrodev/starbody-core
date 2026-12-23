@@ -383,8 +383,19 @@ from starbody.prehension import (
     effective_spectral_rank_f64,
     orthonormalize_f64,
     pool_last_valid_token,
+    select_stabilized_prehension_dose,
     skew_symmetrize_f64,
+    verify_audit_wake_schedule,
     verify_prehensive_telemetry_chain,
+)
+from starbody.temporal_os import (
+    ALL_ESCALATION_ACTIONS,
+    FAIL_CLOSED_GATE_SCHEMA,
+    TEMPORAL_OS_SCHEMA,
+    PhenotypeAdapterState,
+    StarbodyTemporalOS,
+    TemporalOSConfig,
+    run_long_horizon_temporal_os_workload,
 )
 
 try:
@@ -709,6 +720,15 @@ __all__ = [
     "effective_spectral_rank_f64",
     "orthonormalize_f64",
     "pool_last_valid_token",
+    "select_stabilized_prehension_dose",
     "skew_symmetrize_f64",
+    "verify_audit_wake_schedule",
     "verify_prehensive_telemetry_chain",
+    "ALL_ESCALATION_ACTIONS",
+    "FAIL_CLOSED_GATE_SCHEMA",
+    "TEMPORAL_OS_SCHEMA",
+    "PhenotypeAdapterState",
+    "StarbodyTemporalOS",
+    "TemporalOSConfig",
+    "run_long_horizon_temporal_os_workload",
 ]

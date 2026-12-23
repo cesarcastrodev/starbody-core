@@ -176,6 +176,65 @@ def _norm_ppf(p: float) -> float:
 # ---------------------------------------------------------------------------
 
 
+def observed_proportion(successes: int, trials: int) -> Optional[float]:
+    """Returns an observed binomial proportion, or ``None`` when no trials exist.
+
+    A zero-denominator measurement is not evaluable and must never be converted to
+    a perfect recall, zero false-positive rate, or any other favourable value.
+    """
+    if isinstance(successes, bool) or isinstance(trials, bool):
+        raise ValueError("successes and trials must be integers, not bool.")
+    if not isinstance(successes, (int, np.integer)) or not isinstance(trials, (int, np.integer)):
+        raise ValueError("successes and trials must be integers.")
+    k, n = int(successes), int(trials)
+    if n < 0 or k < 0 or k > n:
+        raise ValueError(f"Require 0 <= successes <= trials; got successes={k}, trials={n}.")
+    if n == 0:
+        return None
+    return float(k) / float(n)
+
+
+def proportion_gate(
+    successes: int,
+    trials: int,
+    *,
+    lower: Optional[float] = None,
+    upper: Optional[float] = None,
+    min_trials: int = 1,
+) -> bool:
+    """Fail-closed threshold gate for an observed proportion.
+
+    Invalid counts raise a programming/data error. Insufficient coverage, including
+    an empty denominator, returns ``False`` rather than manufacturing a PASS.
+    """
+    if isinstance(min_trials, bool) or not isinstance(min_trials, (int, np.integer)) or int(min_trials) < 1:
+        raise ValueError("min_trials must be an integer >= 1.")
+    if lower is None and upper is None:
+        raise ValueError("At least one of lower or upper must be supplied.")
+    lo = -math.inf if lower is None else float(lower)
+    hi = math.inf if upper is None else float(upper)
+    if not math.isfinite(lo) and lower is not None:
+        raise ValueError("lower must be finite when supplied.")
+    if not math.isfinite(hi) and upper is not None:
+        raise ValueError("upper must be finite when supplied.")
+    if lo > hi:
+        raise ValueError("lower cannot exceed upper.")
+    rate = observed_proportion(successes, trials)
+    return bool(rate is not None and int(trials) >= int(min_trials) and lo <= rate <= hi)
+
+
+def finite_metric_at_most(value: Any, upper: float) -> bool:
+    """Returns whether a required numeric metric is present, finite, and within cap."""
+    if value is None or isinstance(value, bool):
+        return False
+    try:
+        observed = float(value)
+        cap = float(upper)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return bool(math.isfinite(observed) and math.isfinite(cap) and observed <= cap)
+
+
 def clopper_pearson_ci(
     successes: int,
     trials: int,
@@ -966,9 +1025,12 @@ __all__ = [
     "build_measurement_receipt",
     "calibrate_gain_for_target_delta",
     "clopper_pearson_ci",
+    "finite_metric_at_most",
     "measure_relative_perturbation",
     "minimum_detectable_effect",
+    "observed_proportion",
     "paired_bootstrap_ci",
+    "proportion_gate",
     "verify_measurement_receipt",
     "verify_so_k_invariants",
 ]

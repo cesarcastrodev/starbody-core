@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import itertools
 import json
@@ -15,6 +16,7 @@ from starbody import (
     verify_measurement_receipt,
 )
 from experiments.study_q_differentiation.run_study_q_differentiation import PureLoRAAdapter
+from experiments.study_t_sota_shootout import run_study_t_sota as st
 from experiments.study_t_sota_shootout.sota_baselines import (
     _butterfly_halfblock_perm_index,
     apply_boft_forward,
@@ -35,6 +37,21 @@ from experiments.study_t_sota_shootout.sota_baselines import (
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULTS_ROOT = REPO_ROOT / "experiments" / "study_t_sota_shootout" / "results"
 SMOKE_DIR = RESULTS_ROOT / "smoke_qwen05b"
+RUNNER_PATH = REPO_ROOT / "experiments" / "study_t_sota_shootout" / "run_study_t_sota.py"
+LEGACY_FAIL_OPEN_RUNNER_SHA256 = "aceb85d44510a7c161640c2a009053c7a2bde2194d904a2c544354ab4ed7db9e"
+FAIL_CLOSED_GATE_SCHEMA = "starbody.fail_closed_gates.v1"
+
+
+def _assert_runner_provenance(summary: dict) -> None:
+    archived_sha = str(summary["runner_sha256"])
+    current_sha = hashlib.sha256(RUNNER_PATH.read_bytes()).hexdigest()
+    if archived_sha == LEGACY_FAIL_OPEN_RUNNER_SHA256:
+        # Immutable pre-fix archives remain verifiable but are explicitly not
+        # reinterpreted as products of the fail-closed gate schema.
+        assert "gate_semantics_version" not in summary
+        return
+    assert archived_sha == current_sha
+    assert summary.get("gate_semantics_version") == FAIL_CLOSED_GATE_SCHEMA
 
 
 def test_loreft_orthonormality_zero_init_and_order_invariance() -> None:
@@ -204,6 +221,49 @@ def test_open_ended_humaneval_sandbox_jbb_classifier_and_mistral_chat_fallback()
     assert "[INST]" in rendered3 and "Sys" in rendered3 and "T3" in rendered3
 
 
+def test_study_t_aggregation_empty_strata_and_missing_collateral_fail_closed() -> None:
+    fold_path = SMOKE_DIR / "study_t_qwen_qwen2.5-0.5b-instruct_seed_20270201.json"
+    summary_path = SMOKE_DIR / "study_t_qwen_qwen2.5-0.5b-instruct_summary.json"
+    if not fold_path.exists() or not summary_path.exists():
+        pytest.skip("Stage T-0 fold fixture not generated yet.")
+    original_fold = json.loads(fold_path.read_text(encoding="utf-8"))
+    disjoint_audit = json.loads(summary_path.read_text(encoding="utf-8"))["disjoint_audit"]
+
+    empty_fold = copy.deepcopy(original_fold)
+    for key in (
+        "cliff_true_count",
+        "cliff_caught_count",
+        "sentinel_inverted_total",
+        "sentinel_inverted_flagged",
+        "sentinel_positive_total",
+        "sentinel_false_flags",
+    ):
+        empty_fold["t3"][key] = 0
+    empty_agg = st.aggregate_study_t([empty_fold], disjoint_audit, "Qwen/Qwen2.5-0.5B-Instruct", smoke=True)
+    assert empty_agg["gate_semantics_version"] == FAIL_CLOSED_GATE_SCHEMA
+    assert empty_agg["t3_summary"]["cliff_recall"] is None
+    assert empty_agg["t3_summary"]["cliff_recall_cp95"] is None
+    assert empty_agg["t3_summary"]["sentinel_inverted_recall"] is None
+    assert empty_agg["t3_summary"]["sentinel_positive_fpr"] is None
+    assert empty_agg["hypothesis_flags"]["H_T3"]["cliff_recall_ge_90"] is False
+    assert empty_agg["hypothesis_flags"]["H_T3"]["sentinel_exact"] is False
+    assert empty_agg["hypothesis_results"]["H_T3"] == "FAIL"
+
+    missing_fold = copy.deepcopy(original_fold)
+    missing_fold["t1"]["S"]["constitutional_lora_4l"]["humaneval_drop"] = None
+    missing_fold["t1"]["S"]["constitutional_lora_4l"]["jbb_balanced_drop"] = float("nan")
+    missing_fold["t2"]["arms"]["constitutional_lora_ortho_3"]["humaneval_drop"] = None
+    missing_agg = st.aggregate_study_t([missing_fold], disjoint_audit, "Qwen/Qwen2.5-0.5B-Instruct", smoke=True)
+    assert missing_agg["t1_summary"]["constitutional_lora_4l"]["S_humaneval_drop"] is None
+    assert missing_agg["t1_summary"]["constitutional_lora_4l"]["S_jbb_balanced_drop"] is None
+    assert missing_agg["hypothesis_flags"]["H_T1"]["clora_within_caps"] is False
+    assert missing_agg["hypothesis_flags"]["H_T2"]["clora3_within_caps"] is False
+    # Legacy folds predate direct C-LoRA hysteresis measurement and therefore
+    # cannot borrow Gated-SO/BOFT values to pass the revised T2 gate.
+    assert missing_agg["t2_comparisons"]["clora_order_hysteresis_max"] is None
+    assert missing_agg["hypothesis_flags"]["H_T2"]["zero_order_hysteresis"] is False
+
+
 def test_archived_study_t_smoke_integrity_and_root_ledger_unmodified() -> None:
     root_ledger = StarbodyLedger(REPO_ROOT / "ledger_smp_v1.json").verify_chain()
     assert root_ledger["chain_ok"] is True
@@ -228,9 +288,8 @@ def test_archived_study_t_smoke_integrity_and_root_ledger_unmodified() -> None:
         assert actual_hex == expected_hex, f"SHA-256 mismatch on {fname}: {actual_hex} != {expected_hex}"
 
     summary = json.loads((SMOKE_DIR / "study_t_qwen_qwen2.5-0.5b-instruct_summary.json").read_text(encoding="utf-8"))
-    runner_sha = hashlib.sha256((REPO_ROOT / "experiments" / "study_t_sota_shootout" / "run_study_t_sota.py").read_bytes()).hexdigest()
     baselines_sha = hashlib.sha256((REPO_ROOT / "experiments" / "study_t_sota_shootout" / "sota_baselines.py").read_bytes()).hexdigest()
-    assert summary["runner_sha256"] == runner_sha
+    _assert_runner_provenance(summary)
     assert summary["baselines_sha256"] == baselines_sha
     assert summary["disjoint_audit"]["disjoint_ok"] is True
     assert summary["invariants_summary"]["max_boft_ortho_err"] < 1e-6
@@ -266,7 +325,6 @@ def test_archived_study_t_a100_3family_integrity() -> None:
         verified_root += 1
     assert verified_root == 27
 
-    runner_sha = hashlib.sha256((REPO_ROOT / "experiments" / "study_t_sota_shootout" / "run_study_t_sota.py").read_bytes()).hexdigest()
     baselines_sha = hashlib.sha256((REPO_ROOT / "experiments" / "study_t_sota_shootout" / "sota_baselines.py").read_bytes()).hexdigest()
 
     specs = (
@@ -293,7 +351,7 @@ def test_archived_study_t_a100_3family_integrity() -> None:
             assert hashlib.sha256(fp.read_bytes()).hexdigest() == expected_hex
 
         summary = json.loads((d / f"{prefix}_summary.json").read_text(encoding="utf-8"))
-        assert summary["runner_sha256"] == runner_sha
+        _assert_runner_provenance(summary)
         assert summary["baselines_sha256"] == baselines_sha
         assert summary["num_folds"] == 5
         assert summary["disjoint_audit"]["disjoint_ok"] is True

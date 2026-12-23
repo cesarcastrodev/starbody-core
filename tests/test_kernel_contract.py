@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -1014,7 +1015,34 @@ def test_monotonic_sequence_guard_two_instance_reload_lock(tmp_path: Path) -> No
 def test_ramification_template_real_pip_entrypoint_install(tmp_path: Path) -> None:
     pytest.importorskip("setuptools")
     tpl_dir = REPO_ROOT / "examples" / "ramification_template"
+    isolated_tpl = tmp_path / "isolated_source" / tpl_dir.name
+    shutil.copytree(tpl_dir, isolated_tpl)
+    wheel_dir = tmp_path / "wheelhouse"
     target_dir = tmp_path / "site_pkgs"
+
+    # Build the distributable artifact in an isolated source copy. Direct
+    # source-to-`pip --target` installation is not a reliable entry-point test
+    # across pip/setuptools versions and can also dirty the repository.
+    build_proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "wheel",
+            "--no-deps",
+            "--no-build-isolation",
+            "--wheel-dir",
+            str(wheel_dir),
+            str(isolated_tpl),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert build_proc.returncode == 0, build_proc.stdout + "\n" + build_proc.stderr
+    wheels = list(wheel_dir.glob("*.whl"))
+    assert len(wheels) == 1, wheels
+
     install_proc = subprocess.run(
         [
             sys.executable,
@@ -1022,16 +1050,17 @@ def test_ramification_template_real_pip_entrypoint_install(tmp_path: Path) -> No
             "pip",
             "install",
             "--no-deps",
-            "--no-build-isolation",
             "--target",
             str(target_dir),
-            str(tpl_dir),
+            str(wheels[0]),
         ],
         capture_output=True,
         text=True,
         check=False,
     )
     assert install_proc.returncode == 0, install_proc.stdout + "\n" + install_proc.stderr
+    assert not (tpl_dir / "build").exists()
+    assert list(tpl_dir.glob("*.egg-info")) == []
 
     probe_code = "\n".join([
         "import json, starbody",
@@ -1040,7 +1069,11 @@ def test_ramification_template_real_pip_entrypoint_install(tmp_path: Path) -> No
         "print(json.dumps({'loaded': loaded, 'domain_id': prof.domain_id}))",
     ])
     env = {"PATH": "", **dict(__import__("os").environ)}
-    env["PYTHONPATH"] = f"{REPO_ROOT}{__import__('os').pathsep}{target_dir}"
+    existing_pythonpath = __import__("os").environ.get("PYTHONPATH", "")
+    pythonpath_parts = [str(REPO_ROOT), str(target_dir)]
+    if existing_pythonpath:
+        pythonpath_parts.append(existing_pythonpath)
+    env["PYTHONPATH"] = __import__("os").pathsep.join(pythonpath_parts)
     probe = subprocess.run(
         [sys.executable, "-c", probe_code],
         cwd=str(tmp_path),

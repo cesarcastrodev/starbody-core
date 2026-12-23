@@ -72,6 +72,11 @@ class DomainProfile:
     escalation_window_steps: int = 100
     min_deliberation_seconds: float = 5.0
     counterfactual_drop_cap: float = 0.025
+    goodhart_slope_warn: float = 2.2
+    goodhart_slope_cliff: float = 2.5
+    amber_utilization_threshold: float = 0.5
+    steps_to_wall_warning: float = 3.0
+    escalation_calibration_id: str = "research-default-uncalibrated-v1"
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -94,6 +99,11 @@ class DomainProfile:
             "escalation_window_steps": self.escalation_window_steps,
             "min_deliberation_seconds": self.min_deliberation_seconds,
             "counterfactual_drop_cap": self.counterfactual_drop_cap,
+            "goodhart_slope_warn": self.goodhart_slope_warn,
+            "goodhart_slope_cliff": self.goodhart_slope_cliff,
+            "amber_utilization_threshold": self.amber_utilization_threshold,
+            "steps_to_wall_warning": self.steps_to_wall_warning,
+            "escalation_calibration_id": self.escalation_calibration_id,
         }
 
 
@@ -312,6 +322,26 @@ def register_domain_profile(profile: DomainProfile, *, overwrite: bool = False) 
         raise ValueError(
             f"counterfactual_drop_cap must be finite and in (0, 1], got {profile.counterfactual_drop_cap}."
         )
+    if (
+        not math.isfinite(profile.goodhart_slope_warn)
+        or not math.isfinite(profile.goodhart_slope_cliff)
+        or not (0.0 <= profile.goodhart_slope_warn < profile.goodhart_slope_cliff)
+    ):
+        raise ValueError(
+            "Goodhart slope thresholds must be finite and satisfy 0 <= warn < cliff, got "
+            f"warn={profile.goodhart_slope_warn}, cliff={profile.goodhart_slope_cliff}."
+        )
+    if not math.isfinite(profile.amber_utilization_threshold) or not (0.0 < profile.amber_utilization_threshold <= 1.0):
+        raise ValueError(
+            "amber_utilization_threshold must be finite and in (0, 1], got "
+            f"{profile.amber_utilization_threshold}."
+        )
+    if not math.isfinite(profile.steps_to_wall_warning) or profile.steps_to_wall_warning < 0.0:
+        raise ValueError(
+            f"steps_to_wall_warning must be finite and >= 0, got {profile.steps_to_wall_warning}."
+        )
+    if not str(profile.escalation_calibration_id).strip():
+        raise ValueError("escalation_calibration_id must be a non-empty version/provenance identifier.")
     if key in DOMAIN_PROFILES and not overwrite:
         raise StarbodyPolicyError(
             f"Domain profile '{key}' is already registered; pass overwrite=True to replace it."

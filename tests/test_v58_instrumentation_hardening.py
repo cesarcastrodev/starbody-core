@@ -226,6 +226,26 @@ def test_clopper_pearson_mde_and_bootstrap() -> None:
     with pytest.raises(ValueError):
         clopper_pearson_ci(1, 5, alpha=1.0)
 
+    # Empty strata are not evaluable and can never manufacture a favourable gate.
+    assert starbody.observed_proportion(0, 0) is None
+    assert starbody.observed_proportion(3, 4) == pytest.approx(0.75)
+    assert starbody.proportion_gate(0, 0, lower=0.90) is False
+    assert starbody.proportion_gate(0, 0, upper=0.0) is False
+    assert starbody.proportion_gate(9, 10, lower=0.90) is True
+    assert starbody.proportion_gate(0, 10, upper=0.0) is True
+    assert starbody.proportion_gate(10, 10, lower=1.0, min_trials=11) is False
+    for bad_counts in ((1, 0), (-1, 0), (0, -1), (True, 1), (0.5, 1)):
+        with pytest.raises(ValueError):
+            starbody.observed_proportion(*bad_counts)  # type: ignore[arg-type]
+
+    # Missing and non-finite collateral metrics fail closed; measured zero remains valid.
+    assert starbody.finite_metric_at_most(None, 0.035) is False
+    assert starbody.finite_metric_at_most(float("nan"), 0.035) is False
+    assert starbody.finite_metric_at_most(float("inf"), 0.035) is False
+    assert starbody.finite_metric_at_most(0.0, 0.035) is True
+    assert starbody.finite_metric_at_most(-0.01, 0.035) is True
+    assert starbody.finite_metric_at_most(0.04, 0.035) is False
+
     m16 = minimum_detectable_effect(16)
     m50 = minimum_detectable_effect(50)
     m200 = minimum_detectable_effect(200)

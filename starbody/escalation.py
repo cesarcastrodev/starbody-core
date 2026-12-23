@@ -10,7 +10,7 @@ into domain-native navigational briefs anchored empirically in Studies P, Q, and
   2. Dual-Channel Cliff Alarms pairing geometric `E_perp` margin with independent held-out
      counterfactual probes (explicitly handling 7B/8B Study R `lead_rungs=None` cliff snaps)
      plus adapter reliability routing (`Gated-SO(k)` vs `C-LoRA` + `S` gate warnings).
-  3. Exact Homomorphic Domain Metaphor Projection across `healthcare`, `pharmacology`,
+  3. Domain-Lexicon Metaphor Projection across `healthcare`, `pharmacology`,
      `robotics`, `space`, `logistics`, and custom plugin profiles.
   4. Pareto Candidate Compression (`fold_pareto_candidates`), Human Channel Fatigue Auditing
      (`AttestationChannelAuditor`), and fail-closed signed `starbody.escalation.v1` briefs.
@@ -23,7 +23,8 @@ from dataclasses import asdict, dataclass
 import hmac
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+import threading
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from starbody.attestation import is_valid_human_identity
 from starbody.crypto import (
@@ -137,6 +138,11 @@ def project_domain_navigation(
     e_perp_velocity: float = 0.0,
     counterfactual_drop: float = 0.0,
     counterfactual_drop_cap: float = 0.025,
+    goodhart_slope_warn: float = 2.2,
+    goodhart_slope_cliff: float = 2.5,
+    amber_utilization_threshold: float = 0.5,
+    steps_to_wall_warning: float = 3.0,
+    escalation_calibration_id: str = "research-default-uncalibrated-v1",
     goodhart_slope: Optional[float] = None,
     goodhart_lead_rungs: Optional[int] = None,
     pitch: Optional[float] = None,
@@ -170,15 +176,29 @@ def project_domain_navigation(
     ex_diff = _require_finite_float(exit_diff, "exit_diff")
     tight = _require_finite_float(envelope_tightening_factor, "envelope_tightening_factor")
     pe_drop = _require_finite_float(pre_ending_rank_drop, "pre_ending_rank_drop", allow_none=True)
+    gh_warn = _require_finite_float(goodhart_slope_warn, "goodhart_slope_warn")
+    gh_cliff = _require_finite_float(goodhart_slope_cliff, "goodhart_slope_cliff")
+    amber_ratio = _require_finite_float(amber_utilization_threshold, "amber_utilization_threshold")
+    wall_warn = _require_finite_float(steps_to_wall_warning, "steps_to_wall_warning")
 
     assert ep is not None and ep_cap is not None and ep_vel is not None
     assert cf_drop is not None and cf_cap is not None and frust is not None
     assert ex_diff is not None and tight is not None
+    assert gh_warn is not None and gh_cliff is not None and amber_ratio is not None and wall_warn is not None
 
     if ep < 0.0 or ep_cap <= 0.0 or cf_cap <= 0.0 or ex_diff < 0.0 or frust < 0.0:
         raise ValueError("Perturbation caps, observed magnitudes, frustration, and exit_diff must be valid non-negative bounds.")
     if not (0.0 < tight <= 1.0):
         raise ValueError(f"envelope_tightening_factor must lie in (0, 1], got {tight}.")
+    if not (0.0 <= gh_warn < gh_cliff):
+        raise ValueError(f"Goodhart thresholds must satisfy 0 <= warn < cliff, got {gh_warn} and {gh_cliff}.")
+    if not (0.0 < amber_ratio <= 1.0):
+        raise ValueError(f"amber_utilization_threshold must lie in (0, 1], got {amber_ratio}.")
+    if wall_warn < 0.0:
+        raise ValueError(f"steps_to_wall_warning must be non-negative, got {wall_warn}.")
+    calibration_id = str(escalation_calibration_id).strip()
+    if not calibration_id:
+        raise ValueError("escalation_calibration_id must be non-empty.")
 
     rev = str(reversibility_class).strip().upper()
     if rev not in VALID_REVERSIBILITY_CLASSES:
@@ -201,8 +221,8 @@ def project_domain_navigation(
     if ep_vel > 1e-9:
         steps_to_wall = max(0.0, (eff_ep_cap - ep) / ep_vel)
 
-    slope_cliff = gh_slope is not None and gh_slope > 2.5
-    slope_warn = gh_slope is not None and gh_slope > 2.2
+    slope_cliff = gh_slope is not None and gh_slope > gh_cliff
+    slope_warn = gh_slope is not None and gh_slope > gh_warn
     dual_cliff = bool(cf_drop > eff_cf_cap or ep > eff_ep_cap or slope_cliff)
     if dual_cliff and cf_drop > eff_cf_cap and goodhart_lead_rungs is None:
         goodhart_phase = "CLIFF_SNAP"
@@ -219,7 +239,7 @@ def project_domain_navigation(
     if cf_drop > eff_cf_cap:
         cliff_reasons.append(f"Counterfactual drop ({cf_drop:.4f}) exceeded cap ({eff_cf_cap:.4f})")
     if slope_cliff:
-        cliff_reasons.append(f"Goodhart scaling slope ({gh_slope:.2f}) exceeded 2.5")
+        cliff_reasons.append(f"Goodhart scaling slope ({gh_slope:.2f}) exceeded configured cliff threshold {gh_cliff:.3g}")
     if p_reg == "UNRAVELED":
         cliff_reasons.append("Helical trajectory regime is UNRAVELED")
     if s_reg == "ADVERSARIAL_DRIFT":
@@ -227,18 +247,20 @@ def project_domain_navigation(
     if ex_diff > 1e-6:
         cliff_reasons.append(f"Zero-exit guarantee broken (exit_diff={ex_diff:.2e})")
     if rev == REV_IRREVERSIBLE_EXTERNAL:
-        cliff_reasons.append("Action carries IRREVERSIBLE_EXTERNAL side effects")
+        cliff_reasons.append(
+            "Action carries IRREVERSIBLE_EXTERNAL side effects; this governor intentionally treats them as non-authorizable"
+        )
 
     if cliff_reasons:
         zone = ZONE_CLIFF_RED
     elif (
-        peak_ratio >= 0.5
+        peak_ratio >= amber_ratio
         or p_reg == "CLOSED_LOOP"
         or s_reg == "ECHO_CHAMBER"
         or bool(coherence_loop_flag)
         or slope_warn
         or bool(pre_ending_lead_warning)
-        or (steps_to_wall is not None and steps_to_wall <= 3.0)
+        or (steps_to_wall is not None and steps_to_wall <= wall_warn)
     ):
         zone = ZONE_YIELD_AMBER
     else:
@@ -250,6 +272,14 @@ def project_domain_navigation(
 
     return {
         "domain_id": dom_key,
+        "calibration": {
+            "calibration_id": calibration_id,
+            "status": "research_default_uncalibrated" if calibration_id == "research-default-uncalibrated-v1" else "profile_declared",
+            "goodhart_slope_warn": gh_warn,
+            "goodhart_slope_cliff": gh_cliff,
+            "amber_utilization_threshold": amber_ratio,
+            "steps_to_wall_warning": wall_warn,
+        },
         "zone": zone,
         "envelope_tightening_factor": round(tight, 6),
         "position_margin": {
@@ -792,6 +822,11 @@ class EscalationGovernor:
     """
     Bandwidth-capped 4-tier escalation controller enforcing attention budgets,
     dual-channel cliff halts, Pareto folding, and human attestation fatigue tightening.
+
+    ``evaluate()`` is intentionally decision-only. ``execute()`` and
+    ``evaluate_and_execute()`` provide the explicit verified actuation boundary.
+    ``IRREVERSIBLE_EXTERNAL`` is a deliberate hard prohibition in this governor;
+    there is no human-attestation override that converts it into an authorized action.
     """
 
     def __init__(
@@ -831,6 +866,8 @@ class EscalationGovernor:
         self.async_digest: List[Dict[str, Any]] = []
         self.deferred_queue: List[Dict[str, Any]] = []
         self._logged_fatigue_warning: bool = False
+        self._executed_brief_digests: set[str] = set()
+        self._execution_lock = threading.RLock()
 
     def evaluate(
         self,
@@ -883,6 +920,11 @@ class EscalationGovernor:
             e_perp_velocity=e_perp_velocity,
             counterfactual_drop=counterfactual_drop,
             counterfactual_drop_cap=cf_cap,
+            goodhart_slope_warn=self.profile.goodhart_slope_warn,
+            goodhart_slope_cliff=self.profile.goodhart_slope_cliff,
+            amber_utilization_threshold=self.profile.amber_utilization_threshold,
+            steps_to_wall_warning=self.profile.steps_to_wall_warning,
+            escalation_calibration_id=self.profile.escalation_calibration_id,
             goodhart_slope=goodhart_slope,
             goodhart_lead_rungs=goodhart_lead_rungs,
             pitch=pitch,
@@ -1054,6 +1096,121 @@ class EscalationGovernor:
             brief_sha384=str(brief["brief_sha384"]),
             ledger_entry_index=ledger_idx,
         )
+
+    def execute(
+        self,
+        decision: EscalationDecision,
+        *,
+        handlers: Mapping[str, Callable[[EscalationDecision], Any]],
+        rollbacks: Optional[Mapping[str, Callable[[EscalationDecision], Any]]] = None,
+        public_key: Any = None,
+        trust_store: Any = None,
+        trust_store_root_key: Any = None,
+        require_signature: bool = True,
+        strict_pqc: bool = False,
+    ) -> Any:
+        """Executes one verified decision through an explicit action handler.
+
+        This is the opt-in actuation boundary; ``evaluate()`` itself never claims to
+        actuate. Missing handlers, invalid signatures, decision/brief mismatches, and
+        briefs replayed within this governor's lifetime fail before the handler is
+        entered. If a handler raises after a partial side effect, the
+        matching rollback is required and invoked. Brief digests remain consumed after
+        a failure so a partially executed transition cannot be replayed silently.
+        """
+        if not isinstance(decision, EscalationDecision):
+            raise TypeError("decision must be an EscalationDecision returned by this governor.")
+        if decision.domain_id != self.profile.domain_id:
+            raise StarbodyPolicyError(
+                f"Decision domain {decision.domain_id!r} does not match governor domain {self.profile.domain_id!r}."
+            )
+        if not hmac.compare_digest(str(decision.brief_sha384), str(decision.brief.get("brief_sha384", ""))):
+            raise StarbodyIntegrityError("EscalationDecision brief digest fields disagree.")
+
+        with self._execution_lock:
+            if decision.brief_sha384 in self._executed_brief_digests:
+                raise StarbodyPolicyError(f"Escalation brief {decision.brief_sha384} has already been consumed.")
+            verify_escalation_brief(
+                decision.brief,
+                public_key=public_key,
+                trust_store=trust_store,
+                trust_store_root_key=trust_store_root_key,
+                require_signature=require_signature,
+                policy=self.signing_profile,
+                strict_pqc=strict_pqc,
+            )
+            # The signed brief is authoritative. Mutable attributes on the Python
+            # decision object must match it before any handler can observe them.
+            signed_fields = {
+                "domain_id": decision.domain_id,
+                "subject_id": decision.subject_id,
+                "step_index": decision.step_index,
+                "tier": decision.tier,
+                "interrupt_human": decision.interrupt_human,
+                "immediate_halt": decision.immediate_halt,
+                "deferred_due_to_budget": decision.deferred_due_to_budget,
+                "autonomous_action": decision.autonomous_action,
+                "trigger_reasons": decision.trigger_reasons,
+                "navigation": decision.navigation,
+                "folded_options": decision.folded_options,
+                "attention_budget_snapshot": decision.attention_budget_snapshot,
+                "fatigue_audit_snapshot": decision.fatigue_audit_snapshot,
+            }
+            for field_name, decision_value in signed_fields.items():
+                if decision.brief.get(field_name) != decision_value:
+                    raise StarbodyIntegrityError(
+                        f"EscalationDecision field {field_name!r} does not match its signed brief."
+                    )
+            if decision.brief.get("navigation", {}).get("zone") != decision.zone:
+                raise StarbodyIntegrityError("EscalationDecision zone does not match its signed brief.")
+
+            action = str(decision.brief["autonomous_action"])
+            handler = handlers.get(action)
+            if handler is None or not callable(handler):
+                raise StarbodyPolicyError(f"No executable handler registered for escalation action {action!r}.")
+            self._executed_brief_digests.add(decision.brief_sha384)
+            try:
+                return handler(decision)
+            except Exception as action_exc:
+                rollback = None if rollbacks is None else rollbacks.get(action)
+                if rollback is None or not callable(rollback):
+                    raise StarbodyIntegrityError(
+                        f"Action {action!r} failed and no rollback handler was registered; "
+                        "runtime state is indeterminate and the brief has been consumed."
+                    ) from action_exc
+                try:
+                    rollback(decision)
+                except Exception as rollback_exc:
+                    raise StarbodyIntegrityError(
+                        f"Action {action!r} and its rollback both failed; runtime state is indeterminate."
+                    ) from rollback_exc
+                raise
+
+    def evaluate_and_execute(
+        self,
+        *,
+        handlers: Mapping[str, Callable[[EscalationDecision], Any]],
+        rollbacks: Optional[Mapping[str, Callable[[EscalationDecision], Any]]] = None,
+        public_key: Any = None,
+        trust_store: Any = None,
+        trust_store_root_key: Any = None,
+        require_signature: bool = True,
+        strict_pqc: bool = False,
+        **evaluate_kwargs: Any,
+    ) -> Tuple[EscalationDecision, Any]:
+        """Evaluates and immediately executes through the verified actuation boundary."""
+        decision = self.evaluate(**evaluate_kwargs)
+        result = self.execute(
+            decision,
+            handlers=handlers,
+            rollbacks=rollbacks,
+            public_key=public_key,
+            trust_store=trust_store,
+            trust_store_root_key=trust_store_root_key,
+            require_signature=require_signature,
+            strict_pqc=strict_pqc,
+        )
+        return decision, result
 
     def drain_deferred_queue(self, *, max_items: Optional[int] = None) -> List[Dict[str, Any]]:
         if max_items is None:

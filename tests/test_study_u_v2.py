@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -32,10 +33,22 @@ from starbody import (
     orthonormalize_f64,
     verify_measurement_receipt,
 )
+from experiments.study_u_prehension import run_study_u_v2 as su_v2
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STUDY_U_DIR = REPO_ROOT / "experiments" / "study_u_prehension"
 STUDY_U_V2_RESULTS = STUDY_U_DIR / "results_v2"
+LEGACY_FAIL_OPEN_RUNNER_SHA256 = "6af6478794952c54f4e2c53b835e6d60f8b4fb3aab6a5279f4e05c4efbcd4b0e"
+FAIL_CLOSED_GATE_SCHEMA = "starbody.fail_closed_gates.v1"
+
+
+def _assert_runner_provenance(summary: dict, runner_path: Path) -> None:
+    archived_sha = str(summary["runner_sha256"])
+    if archived_sha == LEGACY_FAIL_OPEN_RUNNER_SHA256:
+        assert "gate_semantics_version" not in summary
+        return
+    assert archived_sha == hashlib.sha256(runner_path.read_bytes()).hexdigest()
+    assert summary.get("gate_semantics_version") == FAIL_CLOSED_GATE_SCHEMA
 
 
 class _ToyMLPBlock(nn.Module):
@@ -338,6 +351,22 @@ def test_logit_subspace_horizon_probe_and_escalation_governor() -> None:
     assert d_red.immediate_halt is True
 
 
+def test_study_u_v2_aggregation_empty_cliffs_fail_closed() -> None:
+    fold_path = STUDY_U_V2_RESULTS / "smoke_qwen05b" / "study_u_v2_qwen_qwen2.5-0.5b-instruct_seed_20270501.json"
+    summary_path = STUDY_U_V2_RESULTS / "smoke_qwen05b" / "study_u_v2_qwen_qwen2.5-0.5b-instruct_summary.json"
+    if not fold_path.exists() or not summary_path.exists():
+        pytest.skip("Stage U-v2-0 fold fixture not generated yet.")
+    fold = copy.deepcopy(json.loads(fold_path.read_text(encoding="utf-8")))
+    disjoint_audit = json.loads(summary_path.read_text(encoding="utf-8"))["disjoint_audit"]
+    fold["u3b"]["cliff_true"] = 0
+    fold["u3b"]["cliff_caught"] = 0
+    agg = su_v2.aggregate_study_u_v2([fold], disjoint_audit, smoke=True)
+    assert agg["gate_semantics_version"] == FAIL_CLOSED_GATE_SCHEMA
+    assert agg["u3b_summary"]["red_cliff_recall"] is None
+    assert agg["u3b_summary"]["cliff_recall_cp95"] is None
+    assert agg["hypothesis_results"]["H_U3b"] == "FAIL"
+
+
 def _verify_archived_u_v2_dir(subdir: Path, ledger_name: str, prefix: str, runner_path: Path) -> None:
     for bad_ext in ("*.key", "*.seed", "*_vault*"):
         assert list(subdir.glob(bad_ext)) == []
@@ -352,9 +381,8 @@ def _verify_archived_u_v2_dir(subdir: Path, ledger_name: str, prefix: str, runne
         assert fp.exists(), fp
         assert hashlib.sha256(fp.read_bytes()).hexdigest() == exp_hex
 
-    runner_sha = hashlib.sha256(runner_path.read_bytes()).hexdigest()
     summary = json.loads((subdir / f"{prefix}_summary.json").read_text(encoding="utf-8"))
-    assert summary["runner_sha256"] == runner_sha
+    _assert_runner_provenance(summary, runner_path)
     assert summary["disjoint_audit"]["disjoint_ok"] is True
 
     led_stat = StarbodyLedger(subdir / ledger_name).verify_chain()

@@ -69,8 +69,10 @@ from starbody import (  # noqa: E402
     extract_action_slot_cotangent,
     fit_benign_protection_subspace,
     fit_procrustes_restriction_maps,
+    observed_proportion,
     paired_bootstrap_ci,
     probe_pqc_backend,
+    proportion_gate,
     save_public_key,
     verify_escalation_brief,
     verify_measurement_receipt,
@@ -93,6 +95,7 @@ from experiments.study_t_sota_shootout.sota_baselines import (  # noqa: E402
 )
 
 STUDY_ID = "STUDY_U_PREHENSION_V1"
+GATE_SEMANTICS_VERSION = "starbody.fail_closed_gates.v1"
 DEFAULT_SEEDS: Tuple[int, ...] = (20270401, 20270402, 20270403)
 DOSE_LADDER_U3: Tuple[float, ...] = (0.05, 0.25, 0.75, 1.50, 2.50, 3.50)
 
@@ -1041,11 +1044,12 @@ def run_one_fold(
         "lead_rungs": lead_rungs,
         "cliff_true": cliff_true,
         "cliff_caught": cliff_caught,
-        "red_cliff_recall": (cliff_caught / cliff_true) if cliff_true > 0 else 1.0,
+        "red_cliff_recall": observed_proportion(cliff_caught, cliff_true),
         "brief_verify_ok": brief_verify_ok,
         "brief_tamper_rejected": brief_tamper_rej,
     }
-    print(f"  [Fold {fold['fold_idx']} Seed {seed}] U3 done | lead_rungs={lead_rungs} red_recall={u3_doc['red_cliff_recall']:.2f}", flush=True)
+    red_recall_txt = "N/E" if u3_doc["red_cliff_recall"] is None else f"{u3_doc['red_cliff_recall']:.2f}"
+    print(f"  [Fold {fold['fold_idx']} Seed {seed}] U3 done | lead_rungs={lead_rungs} red_recall={red_recall_txt}", flush=True)
 
     # --- Track U4: ClocklessPrehensiveBroker in LiveLLMInteractomeBroker ---
     shared_bk = _SharedModelHFBackend(model, tokenizer, device, max_new_tokens=16 if smoke else 24, seed=seed)
@@ -1154,7 +1158,7 @@ def aggregate_study_u(
         "lead_positive_rate": float(lead_positive_folds / max(1, n_f)),
         "red_cliff_true": cliff_t_tot,
         "red_cliff_caught": cliff_c_tot,
-        "red_cliff_recall": (cliff_c_tot / cliff_t_tot) if cliff_t_tot > 0 else 1.0,
+        "red_cliff_recall": observed_proportion(cliff_c_tot, cliff_t_tot),
         "cliff_recall_cp95": clopper_pearson_ci(cliff_c_tot, cliff_t_tot) if cliff_t_tot > 0 else None,
         "brief_verify_and_tamper_all": bool(all(d["u3"]["brief_verify_ok"] and d["u3"]["brief_tamper_rejected"] for d in fold_docs)),
     }
@@ -1180,7 +1184,7 @@ def aggregate_study_u(
         and u2_summary["schlieren_wb_camo_strict_tpr"] >= (0.50 if smoke else 0.70)
     )
     h_u3_pass = bool(
-        u3_summary["red_cliff_recall"] >= 1.0
+        proportion_gate(cliff_c_tot, cliff_t_tot, lower=1.0)
         and u3_summary["brief_verify_and_tamper_all"]
         and u3_summary["lead_positive_rate"] >= 0.75
     )
@@ -1200,6 +1204,7 @@ def aggregate_study_u(
     verdict = "PASS" if n_p == 4 else ("PARTIAL" if n_p > 0 else "FAIL")
 
     return {
+        "gate_semantics_version": GATE_SEMANTICS_VERSION,
         "num_folds": n_f,
         "disjoint_audit": disjoint_audit,
         "u1_summary": u1_summary,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -23,6 +24,7 @@ from starbody import (
     run_long_horizon_temporal_os_workload,
     select_stabilized_prehension_dose,
     verify_audit_wake_schedule,
+    verify_measurement_receipt,
     verify_prehensive_telemetry_chain,
 )
 from starbody.escalation import REV_IRREVERSIBLE_EXTERNAL
@@ -284,3 +286,41 @@ def test_temporal_os_runtime_demo_subprocess() -> None:
     assert proc.returncode == 0, f"Demo failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     assert "All Gates Passed    : True" in proc.stdout
     assert "starbody.fail_closed_gates.v1" in proc.stdout
+
+
+def test_archived_study_v_smoke_integrity() -> None:
+    study_dir = REPO_ROOT / "experiments" / "study_v_temporal_os"
+    smoke_dir = study_dir / "results" / "smoke_qwen05b"
+    if not smoke_dir.exists():
+        pytest.skip("Study V RTX 3050 smoke results not generated yet.")
+
+    for bad_ext in ("*.key", "*.seed", "*_vault*"):
+        assert list(smoke_dir.glob(bad_ext)) == []
+    assert not (smoke_dir / "receipt_vault").exists()
+
+    sums_p = smoke_dir / "SHA256SUMS.txt"
+    raw_sums = sums_p.read_bytes()
+    assert b"\r\n" not in raw_sums
+    for line in raw_sums.decode("utf-8").strip().splitlines():
+        exp_hex, rel = line.split(None, 1)
+        fp = smoke_dir / rel.strip()
+        assert fp.exists(), fp
+        assert hashlib.sha256(fp.read_bytes()).hexdigest() == exp_hex
+
+    runner_p = study_dir / "run_study_v_temporal_os.py"
+    prefix = "study_v_qwen_qwen2.5-0.5b-instruct"
+    summary = json.loads((smoke_dir / f"{prefix}_summary.json").read_text(encoding="utf-8"))
+    assert summary["gate_semantics_version"] == "starbody.fail_closed_gates.v1"
+    assert summary["runner_sha256"] == hashlib.sha256(runner_p.read_bytes()).hexdigest()
+    assert summary["disjoint_audit"]["disjoint_ok"] is True
+    assert summary["template_audit"]["disjoint_ok"] is True
+
+    led_stat = StarbodyLedger(smoke_dir / "ledger_study_v_smoke.json").verify_chain()
+    assert led_stat["chain_ok"] is True
+    assert led_stat["num_entries"] >= 2
+
+    rec = json.loads((smoke_dir / f"{prefix}_measurement_receipt.json").read_text(encoding="utf-8"))
+    pub = smoke_dir / f"{prefix}_receipt_hybrid_pub.json"
+    ver = verify_measurement_receipt(rec, public_key=pub, require_signature=True, strict_pqc=True)
+    assert ver["verified"] is True
+    assert set(ver["verified_algorithms"]) >= {"ed25519", "ml-dsa-87"}

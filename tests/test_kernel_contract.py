@@ -720,7 +720,10 @@ def test_preserve_dtypes_and_short_axis_int8_peft_roundtrip(tmp_path: Path) -> N
 
 
 def test_ramification_template_plugin_discovery_and_packaging(tmp_path: Path) -> None:
-    import tomllib
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib
 
     tpl_root = REPO_ROOT / "examples" / "ramification_template"
     pyproject_data = tomllib.loads((tpl_root / "pyproject.toml").read_text(encoding="utf-8"))

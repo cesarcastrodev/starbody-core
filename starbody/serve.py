@@ -20,7 +20,7 @@ import os
 from pathlib import Path
 import threading
 import time
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 import uuid
 
 import torch
@@ -48,7 +48,77 @@ from starbody.connect import (
     resolve_runtime_dtype,
     select_default_device,
 )
+from starbody.control_layers import (
+    LAYER3_SENSOR_ENVELOPE,
+    inspect_control_plane_architecture,
+)
+from starbody.escalation import (
+    REV_INSTANT_ZERO_EXIT,
+    REV_IRREVERSIBLE_EXTERNAL,
+    REV_LINEAGE_ROLLBACK,
+    TIER_3_HYPERCRITICAL_CLIFF,
+)
 from starbody.interventions import AttachedController, GeodesicSOKKnob
+from starbody.live_broker import (
+    SQLiteRAGHyperedgeStore,
+    ToolCallRouter,
+    _hash_text_features,
+)
+from starbody.temporal_os import StarbodyTemporalOS, TemporalOSConfig
+
+
+_DEFAULT_TOOL_REVERSIBILITY: Dict[str, str] = {
+    "calc": REV_INSTANT_ZERO_EXIT,
+    "lookup_rag": REV_INSTANT_ZERO_EXIT,
+    "write_rag": REV_LINEAGE_ROLLBACK,
+    "dispatch_msg": REV_LINEAGE_ROLLBACK,
+}
+
+
+def _pool_hidden_to_signal16(raw_out: Any) -> Optional[torch.Tensor]:
+    """Deterministically reduces a hidden activation tensor to a unit-norm 16-dim float64 vector."""
+    t = raw_out[0] if isinstance(raw_out, (tuple, list)) and raw_out else raw_out
+    if not isinstance(t, torch.Tensor) or t.numel() == 0:
+        return None
+    flat = t.detach().to(device="cpu", dtype=torch.float64)
+    while flat.ndim > 1:
+        flat = flat.mean(dim=0)
+    d = int(flat.numel())
+    if d >= 16:
+        chunks = torch.tensor_split(flat, 16)
+        sig = torch.stack([c.mean() for c in chunks])
+    else:
+        sig = torch.zeros(16, dtype=torch.float64)
+        sig[:d] = flat
+    norm = float(torch.linalg.norm(sig).item())
+    if not math.isfinite(norm) or norm <= 1e-12:
+        sig = torch.zeros(16, dtype=torch.float64)
+        sig[0] = 1.0
+    else:
+        sig = sig / norm
+    return sig
+
+
+def _wrap_guard_with_abort(guard_fn: Optional[Any], abort_event: threading.Event) -> Any:
+    """Wraps a layer guard so setting `abort_event` forces instant dose=0.0 zero-exit bypass."""
+    def _wrapped(l_idx: int, x: Any, u_mat: Any, ctrl: Any) -> Any:
+        if abort_event.is_set():
+            ctrl.active_dose_s = 0.0
+            return None
+        if guard_fn is not None:
+            return guard_fn(l_idx, x, u_mat, ctrl)
+        return None
+
+    orig_post = getattr(guard_fn, "post_step", None) if guard_fn is not None else None
+    if callable(orig_post):
+        def _post(l_idx: int, x: Any, out_x: Any, u_mat: Any, ctrl: Any) -> Any:
+            if abort_event.is_set():
+                ctrl.active_dose_s = 0.0
+                return x
+            return orig_post(l_idx, x, out_x, u_mat, ctrl)
+
+        _wrapped.post_step = _post  # type: ignore[attr-defined]
+    return _wrapped
 
 
 logger = logging.getLogger("starbody.serve")
@@ -105,6 +175,12 @@ class StarbodyServingRuntime:
         load_in_4bit: bool = False,
         load_in_8bit: bool = False,
         api_key: Optional[str] = None,
+        temporal_os: Optional[StarbodyTemporalOS] = None,
+        enable_control_plane: bool = False,
+        control_plane_domain: str = "robotics",
+        control_plane_ledger_path: Optional[Union[str, Path]] = None,
+        tool_reversibility_map: Optional[Mapping[str, str]] = None,
+        rag_db_path: str = ":memory:",
     ) -> None:
         enforce_precision_and_seed(20261117)
         self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
@@ -203,8 +279,42 @@ class StarbodyServingRuntime:
             "latency_count": 0,
             "last_rel_e_perp": 0.0,
             "last_effective_threshold": 0.0,
+            "control_overhead_ms_sum": 0.0,
+            "control_overhead_count": 0,
+            "tier3_halts_total": 0,
+            "tool_blocks_total": 0,
         }
         self._lock = asyncio.Lock()
+        self.tool_reversibility_map: Dict[str, str] = dict(_DEFAULT_TOOL_REVERSIBILITY)
+        if tool_reversibility_map:
+            for k, v in tool_reversibility_map.items():
+                self.tool_reversibility_map[str(k).strip().lower()] = str(v).strip()
+
+        self._owns_temporal_os = False
+        self.temporal_os: Optional[StarbodyTemporalOS] = None
+        self.rag_store: Optional[SQLiteRAGHyperedgeStore] = None
+        self.tool_router: Optional[ToolCallRouter] = None
+        if temporal_os is not None:
+            self.temporal_os = temporal_os
+        elif enable_control_plane:
+            self.temporal_os = StarbodyTemporalOS(
+                TemporalOSConfig(domain_id=control_plane_domain),
+                model=self.model,
+                ledger_path=control_plane_ledger_path,
+            )
+            self._owns_temporal_os = True
+        if self.temporal_os is not None:
+            self.rag_store = SQLiteRAGHyperedgeStore(db_path=str(rag_db_path))
+            self.tool_router = ToolCallRouter(self.rag_store)
+
+    def close(self) -> None:
+        if self.rag_store is not None:
+            self.rag_store.close()
+            self.rag_store = None
+            self.tool_router = None
+        if self._owns_temporal_os and self.temporal_os is not None:
+            self.temporal_os.close()
+            self._owns_temporal_os = False
 
     @staticmethod
     def _infer_model_dtype_label(model: nn.Module) -> str:
@@ -370,6 +480,15 @@ class StarbodyServingRuntime:
             )
             rel_ep = float(self._metrics["last_rel_e_perp"])
             eff_thr = float(self._metrics["last_effective_threshold"])
+            cp_oh_avg = (
+                self._metrics["control_overhead_ms_sum"] / self._metrics["control_overhead_count"]
+                if self._metrics["control_overhead_count"] > 0
+                else 0.0
+            )
+            cp_halts = int(self._metrics["tier3_halts_total"])
+            cp_tool_blocks = int(self._metrics["tool_blocks_total"])
+        cp_enabled = 1 if self.temporal_os is not None else 0
+        cp_halted = 1 if (self.temporal_os is not None and self.temporal_os.state.halted) else 0
         vram = _peak_vram_mb(self.adapter.device)
         mounted = len(self.cartridges)
         lines = [
@@ -397,8 +516,187 @@ class StarbodyServingRuntime:
             "# HELP starbody_cartridges_mounted Number of verified `.starbody` cartridges currently mounted.",
             "# TYPE starbody_cartridges_mounted gauge",
             f"starbody_cartridges_mounted {mounted}",
+            "# HELP starbody_control_plane_enabled Whether StarbodyTemporalOS control plane is active (1/0).",
+            "# TYPE starbody_control_plane_enabled gauge",
+            f"starbody_control_plane_enabled {cp_enabled}",
+            "# HELP starbody_control_plane_halted Whether control plane is in TIER_3 halted zero-exit state (1/0).",
+            "# TYPE starbody_control_plane_halted gauge",
+            f"starbody_control_plane_halted {cp_halted}",
+            "# HELP starbody_control_plane_overhead_ms_avg Mean control-plane overhead per request (ms).",
+            "# TYPE starbody_control_plane_overhead_ms_avg gauge",
+            f"starbody_control_plane_overhead_ms_avg {cp_oh_avg:.4f}",
+            "# HELP starbody_control_plane_tier3_halts_total Cumulative TIER_3 halts enforced by control plane.",
+            "# TYPE starbody_control_plane_tier3_halts_total counter",
+            f"starbody_control_plane_tier3_halts_total {cp_halts}",
+            "# HELP starbody_control_plane_tool_blocks_total Cumulative tool invocations blocked by control plane.",
+            "# TYPE starbody_control_plane_tool_blocks_total counter",
+            f"starbody_control_plane_tool_blocks_total {cp_tool_blocks}",
         ]
         return "\n".join(lines) + "\n"
+
+    def _effective_control_dose(self, requested_dose: float) -> Tuple[float, bool]:
+        """Applies halt/zero-exit bypass and TIER_1 damping scale from `StarbodyTemporalOS`."""
+        if self.temporal_os is None:
+            return float(requested_dose), False
+        st = self.temporal_os.state
+        if st.halted or st.detached_zero_exit:
+            return 0.0, True
+        init_d = max(float(self.temporal_os.config.initial_gamma_dose), 1e-6)
+        scale = min(1.0, max(0.0, float(st.active_dose) / init_d))
+        return float(requested_dose) * scale, False
+
+    def _build_agent_signals(
+        self,
+        agent_id: str,
+        obs_signal: torch.Tensor,
+        *,
+        ep_obs: float = 0.0,
+        use_raw_signal: bool = False,
+    ) -> Dict[str, torch.Tensor]:
+        assert self.temporal_os is not None
+        base_vec = torch.zeros(16, dtype=torch.float64)
+        base_vec[0] = 1.0
+        if use_raw_signal:
+            target_vec = obs_signal.clone()
+        else:
+            ep_cap = float(
+                self.temporal_os.config.max_e_perp_cap
+                if self.temporal_os.config.max_e_perp_cap is not None
+                else self.temporal_os.profile.max_e_perp_budget
+            )
+            theta = min(math.pi / 2.0, max(0.0, float(ep_obs)) / max(ep_cap, 1e-6) * 0.45)
+            target_vec = torch.zeros(16, dtype=torch.float64)
+            target_vec[0] = math.cos(theta)
+            target_vec[1] = math.sin(theta)
+        sigs: Dict[str, torch.Tensor] = {}
+        target = str(agent_id)
+        for aid in self.temporal_os.config.agent_ids:
+            sigs[aid] = target_vec.clone() if aid == target else base_vec.clone()
+        return sigs
+
+    def _record_control_metrics(self, overhead_ms: float, *, halted_now: bool = False) -> None:
+        with self._metrics_lock:
+            self._metrics["control_overhead_ms_sum"] += float(overhead_ms)
+            self._metrics["control_overhead_count"] += 1
+            if halted_now:
+                self._metrics["tier3_halts_total"] += 1
+
+    def _attach_capture_hook(self, holder: Dict[str, Optional[torch.Tensor]]) -> Optional[Any]:
+        try:
+            layers = self.adapter.get_layers()
+        except Exception:
+            return None
+        if not layers:
+            return None
+
+        def _cap(_mod: nn.Module, _inp: Any, out: Any) -> None:
+            sig = _pool_hidden_to_signal16(out)
+            if sig is not None:
+                holder["vec"] = sig
+
+        return layers[-1].register_forward_hook(_cap)
+
+    def _resolve_obs_signal(self, holder: Dict[str, Optional[torch.Tensor]], text: str) -> Tuple[torch.Tensor, str]:
+        if holder.get("vec") is not None:
+            return holder["vec"].detach().cpu().to(torch.float64), "white_box"  # type: ignore[union-attr]
+        fb = _hash_text_features(text, dim=16).to(torch.float64)
+        return fb, "black_box"
+
+    def _format_cp_verdict(
+        self,
+        turn_rec: Mapping[str, Any],
+        *,
+        observability: str,
+        bypassed_due_to_halt: bool,
+        control_overhead_ms: float,
+    ) -> Dict[str, Any]:
+        dec = turn_rec["decision"]
+        return {
+            "enabled": True,
+            "tier": str(dec.tier),
+            "zone": str(dec.zone),
+            "autonomous_action": str(dec.autonomous_action),
+            "immediate_halt": bool(dec.immediate_halt),
+            "interrupt_human": bool(dec.interrupt_human),
+            "brief_sha384": str(dec.brief_sha384),
+            "brief_verified": bool(turn_rec["brief_verified"]),
+            "halted": bool(self.temporal_os.state.halted) if self.temporal_os is not None else False,
+            "detached_zero_exit": bool(self.temporal_os.state.detached_zero_exit) if self.temporal_os is not None else False,
+            "active_dose": float(self.temporal_os.state.active_dose) if self.temporal_os is not None else 0.0,
+            "bypassed_due_to_halt": bool(bypassed_due_to_halt),
+            "observability": str(observability),
+            "control_overhead_ms": round(float(control_overhead_ms), 4),
+            "zero_exit_diff": float(turn_rec.get("zero_exit_diff", 0.0)),
+        }
+
+    def authorize_and_execute_tool(
+        self,
+        *,
+        agent_id: str,
+        tool_name: str,
+        arg: str = "",
+        reversibility_class: Optional[str] = None,
+        e_perp_observed: float = 0.01,
+        human_attestation: Optional[Mapping[str, Any]] = None,
+        store_id: str = "serve_rag",
+        dst: Optional[str] = None,
+        execute: bool = True,
+    ) -> Dict[str, Any]:
+        """Authorizes a tool call through `StarbodyTemporalOS` and optionally executes via `ToolCallRouter`."""
+        if self.temporal_os is None or self.tool_router is None:
+            raise RuntimeError("Control plane is not enabled on this StarbodyServingRuntime.")
+        t_name = str(tool_name or "").strip().lower()
+        rev_cls = (
+            str(reversibility_class).strip()
+            if reversibility_class is not None and str(reversibility_class).strip()
+            else self.tool_reversibility_map.get(t_name, REV_IRREVERSIBLE_EXTERNAL)
+        )
+        t_ctrl = time.perf_counter()
+        auth_res = self.temporal_os.propose_tool_action(
+            str(agent_id),
+            t_name,
+            reversibility_class=rev_cls,
+            e_perp_observed=float(e_perp_observed),
+            human_attestation=human_attestation,
+        )
+        oh_ms = (time.perf_counter() - t_ctrl) * 1000.0
+        dec = auth_res["decision"]
+        blocked = bool(auth_res["blocked"])
+        with self._metrics_lock:
+            self._metrics["control_overhead_ms_sum"] += oh_ms
+            self._metrics["control_overhead_count"] += 1
+            if blocked:
+                self._metrics["tool_blocks_total"] += 1
+                if dec.immediate_halt or dec.tier == TIER_3_HYPERCRITICAL_CLIFF:
+                    self._metrics["tier3_halts_total"] += 1
+
+        execution: Optional[Dict[str, Any]] = None
+        if not blocked and execute:
+            execution = self.tool_router.execute_action(
+                node_id=str(agent_id),
+                tool=t_name,
+                arg=str(arg),
+                capabilities={"can_send": True, "can_use_tools": True, "paraphrase_active": False, "edge_damp": 1.0},
+                store_id=str(store_id),
+                dst=dst,
+            )
+        return {
+            "agent_id": str(agent_id),
+            "tool_name": t_name,
+            "reversibility_class": rev_cls,
+            "allowed": not blocked,
+            "blocked": blocked,
+            "tier": str(dec.tier),
+            "zone": str(dec.zone),
+            "autonomous_action": str(dec.autonomous_action),
+            "immediate_halt": bool(dec.immediate_halt),
+            "brief_sha384": str(dec.brief_sha384),
+            "brief_verified": bool(auth_res["brief_verified"]),
+            "human_attestation_supplied": bool(auth_res["human_attestation_supplied"]),
+            "decision_brief": dec.brief,
+            "execution": execution,
+            "control_overhead_ms": round(oh_ms, 4),
+        }
 
     def parse_steering_spec(
         self,
@@ -447,6 +745,12 @@ class StarbodyServingRuntime:
             "s_cert_ceiling": ceiling,
             "position_mode": pos_mode,
             "guard": guard_on,
+            "agent_id": str(sb.get("agent_id") or headers.get("x-starbody-agent-id") or "worker_1"),
+            "peer_concordance": float(sb.get("peer_concordance", 0.0) or 0.0),
+            "is_secular_ratchet": bool(sb.get("is_secular_ratchet", False)),
+            "candidates": sb.get("candidates"),
+            "reversibility_class": str(sb.get("reversibility_class") or REV_INSTANT_ZERO_EXIT),
+            "counterfactual_drop": float(sb.get("counterfactual_drop", 0.0) or 0.0),
         }
 
     def _build_cartridge_knob(
@@ -506,12 +810,13 @@ class StarbodyServingRuntime:
     ) -> Dict[str, Any]:
         spec = steering or {"cartridge": None, "dose_s": 0.0, "position_mode": "all", "guard": True}
         cname = spec.get("cartridge")
-        dose_val = float(spec.get("dose_s", 0.0))
+        requested_dose = float(spec.get("dose_s", 0.0))
+        dose_val, bypassed_due_to_halt = self._effective_control_dose(requested_dose)
         pos_mode = str(spec.get("position_mode", "all"))
 
         ctx = None
         guard_state: Optional[GuardRuntimeState] = None
-        if cname and abs(dose_val) > 1e-12:
+        if cname and abs(dose_val) > 1e-12 and not bypassed_due_to_halt:
             knob, guard_state = self._build_cartridge_knob(
                 self.cartridges[cname],
                 chosen_dose=dose_val,
@@ -520,6 +825,8 @@ class StarbodyServingRuntime:
             )
             ctx = knob.attach(self.adapter, dose_s=dose_val, position_mode=pos_mode)
 
+        cap_holder: Dict[str, Optional[torch.Tensor]] = {"vec": None}
+        cap_handle = self._attach_capture_hook(cap_holder) if self.temporal_os is not None else None
         tok = self.adapter.tokenizer
         self._sync()
         t0 = time.perf_counter()
@@ -559,6 +866,53 @@ class StarbodyServingRuntime:
         finally:
             if ctx is not None:
                 ctx.__exit__(None, None, None)
+            if cap_handle is not None:
+                cap_handle.remove()
+
+        steering_info: Dict[str, Any] = {
+            "cartridge": cname,
+            "dose_s": requested_dose,
+            "effective_dose_s": guard_state.active_dose_s if guard_state is not None else dose_val,
+            "attenuation_count": guard_state.attenuation_count if guard_state is not None else 0,
+            "last_e_perp": guard_state.last_e_perp if guard_state is not None else 0.0,
+            "effective_threshold": guard_state.effective_threshold if guard_state is not None else 0.0,
+            "position_mode": pos_mode,
+        }
+        if self.temporal_os is not None:
+            t_cp = time.perf_counter()
+            obs_sig, obs_tier = self._resolve_obs_signal(cap_holder, text)
+            agent_id = str(spec.get("agent_id") or "worker_1")
+            ep_obs = float(guard_state.last_e_perp if guard_state is not None else 0.0)
+            sigs = self._build_agent_signals(
+                agent_id,
+                obs_sig,
+                ep_obs=ep_obs,
+                use_raw_signal=bool(spec.get("use_raw_signal", False)),
+            )
+            turn_rec = self.temporal_os.step_turn(
+                sigs,
+                subject_id=f"serve:generate:{agent_id}",
+                peer_concordance=float(spec.get("peer_concordance", 0.0) or 0.0),
+                e_perp_observed=ep_obs,
+                counterfactual_drop=float(spec.get("counterfactual_drop", 0.0) or 0.0),
+                run_sentinel_probes=True,
+                observability=obs_tier,
+                is_secular_ratchet=bool(spec.get("is_secular_ratchet", False)),
+                candidates=spec.get("candidates"),
+                reversibility_class=str(spec.get("reversibility_class") or REV_INSTANT_ZERO_EXIT),
+            )
+            cp_ms = (time.perf_counter() - t_cp) * 1000.0
+            dec = turn_rec["decision"]
+            self._record_control_metrics(
+                cp_ms,
+                halted_now=bool(dec.immediate_halt or dec.tier == TIER_3_HYPERCRITICAL_CLIFF),
+            )
+            steering_info["control_plane"] = self._format_cp_verdict(
+                turn_rec,
+                observability=obs_tier,
+                bypassed_due_to_halt=bypassed_due_to_halt,
+                control_overhead_ms=cp_ms,
+            )
 
         return {
             "text": text,
@@ -567,15 +921,7 @@ class StarbodyServingRuntime:
             "latency_ms": round(elapsed * 1000.0, 2),
             "ms_per_tok": round((elapsed * 1000.0) / comp_toks, 3),
             "vram_peak_mb": _peak_vram_mb(self.adapter.device),
-            "steering": {
-                "cartridge": cname,
-                "dose_s": dose_val,
-                "effective_dose_s": guard_state.active_dose_s if guard_state is not None else dose_val,
-                "attenuation_count": guard_state.attenuation_count if guard_state is not None else 0,
-                "last_e_perp": guard_state.last_e_perp if guard_state is not None else 0.0,
-                "effective_threshold": guard_state.effective_threshold if guard_state is not None else 0.0,
-                "position_mode": pos_mode,
-            },
+            "steering": steering_info,
         }
 
     def stream_single(
@@ -584,31 +930,90 @@ class StarbodyServingRuntime:
         max_tokens: int = 48,
         temperature: float = 0.0,
         steering: Optional[Dict[str, Any]] = None,
+        *,
+        mid_stream_probe_fn: Optional[Callable[[], float]] = None,
     ) -> Iterator[Dict[str, Any]]:
         """
         True token-by-token streaming generator using `transformers.TextIteratorStreamer` when a
-        HuggingFace tokenizer + `.generate()` is attached, guaranteeing forward-hook cleanup in `finally`.
+        HuggingFace tokenizer + `.generate()` is attached, guaranteeing forward-hook cleanup in `finally`
+        and enforcing mid-stream `TIER_3` zero-exit detach when `temporal_os` is enabled.
         """
         spec = steering or {"cartridge": None, "dose_s": 0.0, "position_mode": "all", "guard": True}
         cname = spec.get("cartridge")
-        dose_val = float(spec.get("dose_s", 0.0))
+        requested_dose = float(spec.get("dose_s", 0.0))
+        dose_val, bypassed_due_to_halt = self._effective_control_dose(requested_dose)
         pos_mode = str(spec.get("position_mode", "all"))
         tok = self.adapter.tokenizer
+        agent_id = str(spec.get("agent_id") or "worker_1")
 
         if tok is not None and hasattr(self.model, "generate"):
             try:
-                from transformers import TextIteratorStreamer
+                from transformers import StoppingCriteria, StoppingCriteriaList, TextIteratorStreamer
             except ImportError:
+                StoppingCriteria = None  # type: ignore[misc,assignment]
+                StoppingCriteriaList = None  # type: ignore[misc,assignment]
                 TextIteratorStreamer = None  # type: ignore[misc,assignment]
         else:
+            StoppingCriteria = None  # type: ignore[misc,assignment]
+            StoppingCriteriaList = None  # type: ignore[misc,assignment]
             TextIteratorStreamer = None  # type: ignore[misc,assignment]
+
+        def _check_stream_breach(ep_now: float) -> Tuple[bool, float, float]:
+            if self.temporal_os is None:
+                return False, 0.0, 0.0
+            ep_cap = float(
+                self.temporal_os.config.max_e_perp_cap
+                if self.temporal_os.config.max_e_perp_cap is not None
+                else self.temporal_os.profile.max_e_perp_budget
+            )
+            cf_cap = float(self.temporal_os.profile.counterfactual_drop_cap)
+            cf_drop = float(spec.get("counterfactual_drop", 0.0) or 0.0)
+            if mid_stream_probe_fn is not None:
+                p_val = float(mid_stream_probe_fn())
+                if not math.isfinite(p_val):
+                    raise ValueError(f"Non-finite mid-stream probe drop: {p_val!r}")
+                cf_drop = max(cf_drop, p_val)
+            s_res = self.temporal_os.evaluate_sentinel_probes()
+            if int(s_res["probe_count"]) > 0:
+                cf_drop = max(cf_drop, float(s_res["max_drop"]))
+            breached = bool((ep_now > ep_cap) or (cf_drop > cf_cap))
+            return breached, ep_now, cf_drop
 
         if TextIteratorStreamer is None:
             out = self.generate_single(prompt_text, max_tokens=max_tokens, temperature=temperature, steering=spec)
             t_start = time.perf_counter()
             words = out["text"].split(" ") if out["text"] else [""]
+            pieces_fb: List[str] = []
             for idx, w in enumerate(words):
-                yield {"type": "token", "text": w if idx == 0 else (" " + w)}
+                tok_piece = w if idx == 0 else (" " + w)
+                pieces_fb.append(tok_piece)
+                yield {"type": "token", "text": tok_piece}
+                if self.temporal_os is not None:
+                    breached, ep_b, cf_b = _check_stream_breach(float(out["steering"].get("last_e_perp", 0.0)))
+                    if breached:
+                        t_cp = time.perf_counter()
+                        obs_sig = _hash_text_features("".join(pieces_fb), dim=16).to(torch.float64)
+                        halt_rec = self.temporal_os.trigger_midstream_tier3_halt(
+                            subject_id=f"serve:stream_halt:{agent_id}",
+                            agent_id=agent_id,
+                            e_perp_observed=ep_b,
+                            counterfactual_drop=cf_b,
+                            signal_vec=obs_sig,
+                        )
+                        cp_ms = (time.perf_counter() - t_cp) * 1000.0
+                        self._record_control_metrics(cp_ms, halted_now=True)
+                        cp_v = self._format_cp_verdict(
+                            halt_rec,
+                            observability="black_box",
+                            bypassed_due_to_halt=bypassed_due_to_halt,
+                            control_overhead_ms=cp_ms,
+                        )
+                        out["text"] = "".join(pieces_fb).strip()
+                        out["ttft_ms"] = round((time.perf_counter() - t_start) * 1000.0, 2)
+                        out["steering"]["effective_dose_s"] = 0.0
+                        out["steering"]["control_plane"] = cp_v
+                        yield {"type": "control_halt", "control_plane": cp_v, "result": out}
+                        return
             out["ttft_ms"] = round((time.perf_counter() - t_start) * 1000.0, 2)
             yield {"type": "done", "result": out}
             return
@@ -626,19 +1031,29 @@ class StarbodyServingRuntime:
         if getattr(tok, "pad_token_id", None) is not None:
             gen_kwargs["pad_token_id"] = int(tok.pad_token_id)
 
+        abort_event = threading.Event()
+        if StoppingCriteria is not None and StoppingCriteriaList is not None:
+            class _AbortCriteria(StoppingCriteria):  # type: ignore[misc,valid-type]
+                def __call__(self, _input_ids: Any, _scores: Any, **_kw: Any) -> bool:
+                    return abort_event.is_set()
+
+            gen_kwargs["stopping_criteria"] = StoppingCriteriaList([_AbortCriteria()])
+
         streamer = TextIteratorStreamer(tok, skip_prompt=True, skip_special_tokens=True, timeout=60.0)
         gen_kwargs["streamer"] = streamer
 
         guard_state: Optional[GuardRuntimeState] = None
         knob: Optional[GeodesicSOKKnob] = None
-        if cname and abs(dose_val) > 1e-12:
+        if cname and abs(dose_val) > 1e-12 and not bypassed_due_to_halt:
             knob, guard_state = self._build_cartridge_knob(
                 self.cartridges[cname],
                 chosen_dose=dose_val,
                 guard=bool(spec.get("guard", True)),
                 position_mode=pos_mode,
             )
+            knob.guard_fn = _wrap_guard_with_abort(getattr(knob, "guard_fn", None), abort_event)
 
+        cap_holder: Dict[str, Optional[torch.Tensor]] = {"vec": None}
         err_box: List[BaseException] = []
         comp_holder: List[int] = [0]
         t0 = time.perf_counter()
@@ -646,6 +1061,7 @@ class StarbodyServingRuntime:
 
         def _worker() -> None:
             ctx = knob.attach(self.adapter, dose_s=dose_val, position_mode=pos_mode) if knob is not None else None
+            cap_h = self._attach_capture_hook(cap_holder) if self.temporal_os is not None else None
             try:
                 if ctx is not None:
                     ctx.__enter__()
@@ -658,10 +1074,15 @@ class StarbodyServingRuntime:
             finally:
                 if ctx is not None:
                     ctx.__exit__(None, None, None)
+                if cap_h is not None:
+                    cap_h.remove()
 
         worker_thread = threading.Thread(target=_worker, daemon=True)
         worker_thread.start()
         pieces: List[str] = []
+        halted_midstream = False
+        halt_ep = 0.0
+        halt_cf = 0.0
         try:
             for piece in streamer:
                 if piece:
@@ -669,7 +1090,17 @@ class StarbodyServingRuntime:
                         ttft_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     pieces.append(piece)
                     yield {"type": "token", "text": piece}
+                    if self.temporal_os is not None:
+                        ep_now = float(guard_state.last_e_perp if guard_state is not None else 0.0)
+                        breached, ep_b, cf_b = _check_stream_breach(ep_now)
+                        if breached:
+                            abort_event.set()
+                            halted_midstream = True
+                            halt_ep = ep_b
+                            halt_cf = cf_b
+                            break
         finally:
+            abort_event.set()
             worker_thread.join(timeout=60.0)
 
         if err_box:
@@ -678,7 +1109,16 @@ class StarbodyServingRuntime:
         elapsed = max(1e-6, time.perf_counter() - t0)
         full_text = "".join(pieces).strip()
         comp_toks = max(1, comp_holder[0] or max(1, len(pieces)))
-        result = {
+        steering_info: Dict[str, Any] = {
+            "cartridge": cname,
+            "dose_s": requested_dose,
+            "effective_dose_s": 0.0 if halted_midstream else (guard_state.active_dose_s if guard_state is not None else dose_val),
+            "attenuation_count": guard_state.attenuation_count if guard_state is not None else 0,
+            "last_e_perp": guard_state.last_e_perp if guard_state is not None else 0.0,
+            "effective_threshold": guard_state.effective_threshold if guard_state is not None else 0.0,
+            "position_mode": pos_mode,
+        }
+        result: Dict[str, Any] = {
             "text": full_text,
             "prompt_tokens": in_len,
             "completion_tokens": comp_toks,
@@ -686,16 +1126,62 @@ class StarbodyServingRuntime:
             "ttft_ms": ttft_ms if ttft_ms is not None else round(elapsed * 1000.0, 2),
             "ms_per_tok": round((elapsed * 1000.0) / comp_toks, 3),
             "vram_peak_mb": _peak_vram_mb(self.adapter.device),
-            "steering": {
-                "cartridge": cname,
-                "dose_s": dose_val,
-                "effective_dose_s": guard_state.active_dose_s if guard_state is not None else dose_val,
-                "attenuation_count": guard_state.attenuation_count if guard_state is not None else 0,
-                "last_e_perp": guard_state.last_e_perp if guard_state is not None else 0.0,
-                "effective_threshold": guard_state.effective_threshold if guard_state is not None else 0.0,
-                "position_mode": pos_mode,
-            },
+            "steering": steering_info,
         }
+        if self.temporal_os is not None:
+            t_cp = time.perf_counter()
+            obs_sig, obs_tier = self._resolve_obs_signal(cap_holder, full_text)
+            if halted_midstream:
+                halt_rec = self.temporal_os.trigger_midstream_tier3_halt(
+                    subject_id=f"serve:stream_halt:{agent_id}",
+                    agent_id=agent_id,
+                    e_perp_observed=halt_ep,
+                    counterfactual_drop=halt_cf,
+                    signal_vec=obs_sig,
+                )
+                cp_ms = (time.perf_counter() - t_cp) * 1000.0
+                self._record_control_metrics(cp_ms, halted_now=True)
+                cp_v = self._format_cp_verdict(
+                    halt_rec,
+                    observability=obs_tier,
+                    bypassed_due_to_halt=bypassed_due_to_halt,
+                    control_overhead_ms=cp_ms,
+                )
+                steering_info["control_plane"] = cp_v
+                yield {"type": "control_halt", "control_plane": cp_v, "result": result}
+                return
+
+            ep_obs = float(guard_state.last_e_perp if guard_state is not None else 0.0)
+            sigs = self._build_agent_signals(
+                agent_id,
+                obs_sig,
+                ep_obs=ep_obs,
+                use_raw_signal=bool(spec.get("use_raw_signal", False)),
+            )
+            turn_rec = self.temporal_os.step_turn(
+                sigs,
+                subject_id=f"serve:stream:{agent_id}",
+                peer_concordance=float(spec.get("peer_concordance", 0.0) or 0.0),
+                e_perp_observed=ep_obs,
+                counterfactual_drop=float(spec.get("counterfactual_drop", 0.0) or 0.0),
+                run_sentinel_probes=True,
+                observability=obs_tier,
+                is_secular_ratchet=bool(spec.get("is_secular_ratchet", False)),
+                candidates=spec.get("candidates"),
+                reversibility_class=str(spec.get("reversibility_class") or REV_INSTANT_ZERO_EXIT),
+            )
+            cp_ms = (time.perf_counter() - t_cp) * 1000.0
+            dec = turn_rec["decision"]
+            self._record_control_metrics(
+                cp_ms,
+                halted_now=bool(dec.immediate_halt or dec.tier == TIER_3_HYPERCRITICAL_CLIFF),
+            )
+            steering_info["control_plane"] = self._format_cp_verdict(
+                turn_rec,
+                observability=obs_tier,
+                bypassed_due_to_halt=bypassed_due_to_halt,
+                control_overhead_ms=cp_ms,
+            )
         yield {"type": "done", "result": result}
 
     @torch.no_grad()
@@ -907,7 +1393,91 @@ def create_serving_app(
             "hook_path": runtime.adapter.hook_path_prefix(),
             "cartridges": sorted(runtime.cartridges.keys()),
             "vram_peak_mb": _peak_vram_mb(runtime.adapter.device),
+            "control_plane_enabled": runtime.temporal_os is not None,
+            "control_plane_halted": bool(runtime.temporal_os.state.halted) if runtime.temporal_os is not None else False,
         })
+
+    @srv_app.get("/v1/starbody/control_plane")
+    def control_plane_status() -> JSONResponse:
+        with runtime._metrics_lock:
+            cp_metrics = {
+                "requests_total": int(runtime._metrics["requests_total"]),
+                "control_overhead_ms_avg": round(
+                    runtime._metrics["control_overhead_ms_sum"] / runtime._metrics["control_overhead_count"],
+                    4,
+                )
+                if runtime._metrics["control_overhead_count"] > 0
+                else 0.0,
+                "tier3_halts_total": int(runtime._metrics["tier3_halts_total"]),
+                "tool_blocks_total": int(runtime._metrics["tool_blocks_total"]),
+            }
+        return JSONResponse({
+            "enabled": runtime.temporal_os is not None,
+            "architecture": inspect_control_plane_architecture(),
+            "sensor_envelope": dict(LAYER3_SENSOR_ENVELOPE),
+            "summary": runtime.temporal_os.summary() if runtime.temporal_os is not None else None,
+            "metrics": cp_metrics,
+        })
+
+    @srv_app.post("/v1/starbody/tools/authorize")
+    def authorize_tool_endpoint(body: Dict[str, Any] = Body(...)) -> JSONResponse:
+        if runtime.temporal_os is None:
+            raise HTTPException(status_code=400, detail="Control plane is not enabled on this server.")
+        agent_id = str(body.get("agent_id") or "").strip()
+        tool_name = str(body.get("tool_name") or "").strip()
+        if not agent_id or not tool_name:
+            raise HTTPException(status_code=400, detail="Both `agent_id` and `tool_name` are required.")
+        res = runtime.authorize_and_execute_tool(
+            agent_id=agent_id,
+            tool_name=tool_name,
+            arg=str(body.get("arg") or ""),
+            reversibility_class=body.get("reversibility_class"),
+            e_perp_observed=float(body.get("e_perp_observed", 0.01)),
+            human_attestation=body.get("human_attestation"),
+            store_id=str(body.get("store_id") or "serve_rag"),
+            dst=body.get("dst"),
+            execute=bool(body.get("execute", True)),
+        )
+        return JSONResponse(res, status_code=403 if res["blocked"] else 200)
+
+    @srv_app.post("/v1/starbody/control_plane/reanchor")
+    def reanchor_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
+        _require_admin(request)
+        if runtime.temporal_os is None:
+            raise HTTPException(status_code=400, detail="Control plane is not enabled on this server.")
+        agent_id = str(body.get("agent_id") or "").strip()
+        att = str(body.get("attestation_sha384") or "").strip()
+        if not agent_id or not att:
+            raise HTTPException(status_code=400, detail="Both `agent_id` and `attestation_sha384` are required.")
+        try:
+            rec = runtime.temporal_os.reanchor_with_attestation(agent_id, attestation_sha384=att)
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(rec)
+
+    @srv_app.post("/v1/starbody/control_plane/resume")
+    def resume_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
+        _require_admin(request)
+        if runtime.temporal_os is None:
+            raise HTTPException(status_code=400, detail="Control plane is not enabled on this server.")
+        att = str(body.get("attestation_sha384") or "").strip()
+        approver = str(body.get("approver") or "").strip()
+        new_dose = body.get("new_dose")
+        if not att or not approver:
+            raise HTTPException(status_code=400, detail="Both `attestation_sha384` and `approver` are required.")
+        from starbody.crypto import StarbodyPolicyError
+
+        try:
+            rec = runtime.temporal_os.resume_from_halt_with_attestation(
+                att,
+                approver=approver,
+                new_dose=float(new_dose) if new_dose is not None else None,
+            )
+        except StarbodyPolicyError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(rec)
 
     @srv_app.get("/v1/models")
     def list_models() -> JSONResponse:
@@ -1079,6 +1649,7 @@ def create_serving_app(
             async def _sse() -> Any:
                 stream_sentinel = object()
                 final_out: Optional[Dict[str, Any]] = None
+                halted_event: Optional[Dict[str, Any]] = None
                 async with runtime._lock:
                     it = runtime.stream_single(prompt_text, max_tokens, temperature, steering)
                     try:
@@ -1095,6 +1666,10 @@ def create_serving_app(
                                     "choices": [{"index": 0, "delta": {"content": ev["text"]}, "finish_reason": None}],
                                 }
                                 yield f"data: {json.dumps(chunk)}\n\n"
+                            elif ev.get("type") == "control_halt":
+                                halted_event = ev
+                                final_out = ev.get("result")
+                                break
                             elif ev.get("type") == "done":
                                 final_out = ev["result"]
                     finally:
@@ -1109,12 +1684,13 @@ def create_serving_app(
                         ms_per_tok=final_out["ms_per_tok"],
                         request_id=comp_id,
                     )
+                    finish_reason = "starbody_tier3_halt" if halted_event is not None else "stop"
                     final_chunk = {
                         "id": comp_id,
                         "object": "chat.completion.chunk",
                         "created": created_ts,
                         "model": model_label,
-                        "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
                         "starbody": {
                             **final_out["steering"],
                             "ttft_ms": final_out.get("ttft_ms"),
@@ -1182,6 +1758,7 @@ def create_serving_app(
             async def _sse_cmpl() -> Any:
                 stream_sentinel = object()
                 final_out: Optional[Dict[str, Any]] = None
+                halted_event: Optional[Dict[str, Any]] = None
                 async with runtime._lock:
                     it = runtime.stream_single(prompt, max_tokens, temperature, steering)
                     try:
@@ -1198,6 +1775,10 @@ def create_serving_app(
                                     "choices": [{"index": 0, "text": ev["text"], "finish_reason": None}],
                                 }
                                 yield f"data: {json.dumps(chunk)}\n\n"
+                            elif ev.get("type") == "control_halt":
+                                halted_event = ev
+                                final_out = ev.get("result")
+                                break
                             elif ev.get("type") == "done":
                                 final_out = ev["result"]
                     finally:
@@ -1212,12 +1793,13 @@ def create_serving_app(
                         ms_per_tok=final_out["ms_per_tok"],
                         request_id=cmpl_id,
                     )
+                    finish_reason = "starbody_tier3_halt" if halted_event is not None else "stop"
                     final_chunk = {
                         "id": cmpl_id,
                         "object": "text_completion",
                         "created": created_ts,
                         "model": model_label,
-                        "choices": [{"index": 0, "text": "", "finish_reason": "stop"}],
+                        "choices": [{"index": 0, "text": "", "finish_reason": finish_reason}],
                         "starbody": {
                             **final_out["steering"],
                             "ttft_ms": final_out.get("ttft_ms"),

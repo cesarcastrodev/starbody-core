@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "starbody-core"
-version = "5.10.0"
+version = "5.11.0"
 description = "Synergetic Manifold Pharmacology (SMP v5.9 / Cartridge v2.0.0): Signed Prehension Gate & Clockless Brokerage, Calibrated Metrology & Measurement Receipts, Hardened Multi-Tenant E_perp Guards, Low-FPR Coherence & Collapse Monitors, Permutation-Invariant Sheaf Cycle Holonomy, Open-Helix Control Architecture, NIST FIPS 204 ML-DSA-87/65 + SHA-384 Cartridges, and Quantized Human-Attested Ratchets"
 readme = "README.md"
 requires-python = ">=3.10"

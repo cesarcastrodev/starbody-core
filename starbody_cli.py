@@ -790,6 +790,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
         load_in_4bit=bool(args.load_in_4bit),
         load_in_8bit=bool(args.load_in_8bit),
         api_key=args.api_key,
+        enable_control_plane=bool(getattr(args, "enable_control_plane", False)),
+        control_plane_domain=str(getattr(args, "domain", "robotics") or "robotics"),
+        control_plane_ledger_path=getattr(args, "control_plane_ledger", None),
     )
     for spec in (args.cartridges or []):
         if "=" in spec:
@@ -1826,6 +1829,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--load-in-4bit", action="store_true", help="Quantize backbone via bitsandbytes 4-bit")
     p_serve.add_argument("--load-in-8bit", action="store_true", help="Quantize backbone via bitsandbytes 8-bit")
     p_serve.add_argument("--api-key", type=str, default=None, help="Optional Bearer token protecting /v1/* and /metrics")
+    p_serve.add_argument("--enable-control-plane", action="store_true", help="Enable unified StarbodyTemporalOS control plane on live requests")
+    p_serve.add_argument("--domain", type=str, default="robotics", help="Domain profile ID for control-plane escalation bounds")
+    p_serve.add_argument("--control-plane-ledger", type=str, default=None, help="Optional StarbodyLedger JSON path for control-plane events")
 
     p_insp = sub.add_parser("inspect", help="Inspect and fail-closed verify a `.starbody` cartridge")
     p_insp.add_argument("cartridge", type=str)

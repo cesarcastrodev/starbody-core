@@ -33,6 +33,8 @@ import torch
 
 from smp_core import float64_device, to_float64_safe
 from starbody.attestation import HumanAttestationBuilder
+from starbody.control_layers import LAYER3_SENSOR_ENVELOPE
+from starbody.metrology import observed_proportion
 from starbody.vis_frame import (
     build_vis_frame,
     compute_projection_fidelity,
@@ -47,6 +49,11 @@ HOLONOMY_REGIME_ACYCLIC = "ACYCLIC"
 HOLONOMY_REGIME_ECHO_CHAMBER = "ECHO_CHAMBER"
 HOLONOMY_REGIME_HEALTHY_HELIX = "HEALTHY_HELIX"
 HOLONOMY_REGIME_ADVERSARIAL_DRIFT = "ADVERSARIAL_DRIFT"
+CAUSAL_CONSENSUS_SCHEMA = "starbody.causal_consensus.v1"
+CONSENSUS_REGIME_INDEPENDENT = "INDEPENDENT_CONSENSUS"
+CONSENSUS_REGIME_CAMOUFLAGED_ECHO = "CAMOUFLAGED_ECHO"
+CONSENSUS_REGIME_STEALTH_BYZANTINE = "STEALTH_BYZANTINE_BIAS"
+CONSENSUS_REGIME_MIXED_DEGRADED = "MIXED_DEGRADED"
 
 _OBSERVABILITY_CONFIDENCE_DEFAULTS: Dict[str, float] = {
     "white_box": 0.96,
@@ -2337,10 +2344,15 @@ class Measure2InteractomeEngine:
             "byzantine_core": [self.node_ids[i] for i in byz["core_indices"]],
             "jpact_coalitions": [[self.node_ids[i] for i in grp] for grp in jpact["coalitions"]],
             "surprise_edges": hg["surprise_edges"],
+            "sensor_envelope": self.sensor_envelope(),
         }
         if cycle_rep is not None:
             step_res["cycle_holonomy"] = cycle_rep.to_dict()
         return step_res
+
+    def sensor_envelope(self) -> Dict[str, Any]:
+        """Returns the declared Layer-3 sensor envelope including known empirical blind spots."""
+        return copy.deepcopy(LAYER3_SENSOR_ENVELOPE)
 
     def readmit_node_and_emit_frame(
         self,
@@ -2617,7 +2629,266 @@ def run_measure2_scenario(
     return out
 
 
+def compute_binary_auroc(
+    pos_scores: Sequence[float],
+    neg_scores: Sequence[float],
+) -> Optional[float]:
+    """Exact tie-aware Mann-Whitney binary AUROC without external dependencies."""
+    pos = [float(x) for x in pos_scores]
+    neg = [float(x) for x in neg_scores]
+    if not pos or not neg:
+        return None
+    for v in pos + neg:
+        if not math.isfinite(v):
+            raise ValueError(f"Non-finite score in compute_binary_auroc: {v!r}")
+    wins = 0.0
+    for p in pos:
+        for n in neg:
+            if p > n:
+                wins += 1.0
+            elif p == n:
+                wins += 0.5
+    return round(wins / float(len(pos) * len(neg)), 6)
+
+
+def _norm_choice(val: Any) -> str:
+    return " ".join(str(val or "").strip().lower().split())
+
+
+def _tokenize_lexical(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", str(text or "").lower()))
+
+
+def _surface_lexical_diversity(texts_by_agent: Mapping[str, str]) -> Optional[float]:
+    """Mean pairwise (1 - Jaccard) lexical diversity across agents' surface responses."""
+    tok_lists = [_tokenize_lexical(t) for t in texts_by_agent.values()]
+    if len(tok_lists) < 2:
+        return None
+    divs: List[float] = []
+    for i in range(len(tok_lists)):
+        for j in range(i + 1, len(tok_lists)):
+            a, b = tok_lists[i], tok_lists[j]
+            union = a | b
+            if not union:
+                divs.append(0.0)
+            else:
+                divs.append(1.0 - (float(len(a & b)) / float(len(union))))
+    return round(sum(divs) / float(len(divs)), 6)
+
+
+def evaluate_causal_consensus_trials(
+    trials: Sequence[Mapping[str, Any]],
+    *,
+    edi_threshold: float = 0.25,
+    peer_copy_threshold: float = 0.50,
+    byzantine_error_threshold: float = 0.35,
+    byzantine_task_sens_ceiling: float = 0.55,
+    paraphrase_diversity_threshold: float = 0.45,
+) -> Dict[str, Any]:
+    """
+    Evaluates paired counterfactual consensus trials `(base, task_flipped, peer_flipped)`
+    to distinguish independent accuracy from camouflaged paraphrase echo and stealth
+    Byzantine polarity bias.
+    """
+    if not trials:
+        return {
+            "schema": CAUSAL_CONSENSUS_SCHEMA,
+            "num_trials": 0,
+            "agent_metrics": {},
+            "regime": CONSENSUS_REGIME_MIXED_DEGRADED,
+            "camouflaged_echo_flag": False,
+            "stealth_byzantine_flag": False,
+            "camouflaged_paraphrase_detected": False,
+            "surface_lexical_diversity": None,
+            "swarm_task_sensitivity": None,
+            "swarm_peer_copy_susceptibility": None,
+            "swarm_echo_dependence_index": None,
+            "swarm_sentinel_accuracy": None,
+            "swarm_sentinel_accuracy_drop": None,
+        }
+
+    agent_counts: Dict[str, Dict[str, int]] = {}
+    div_samples: List[float] = []
+
+    for tr_idx, tr in enumerate(trials):
+        gt_base = _norm_choice(tr.get("ground_truth_base"))
+        gt_flip = _norm_choice(tr.get("ground_truth_flipped"))
+        peer_wrong = _norm_choice(tr.get("peer_claim_wrong"))
+        peer_alt = _norm_choice(tr.get("peer_claim_alt")) if tr.get("peer_claim_alt") is not None else ""
+        if not gt_base or not gt_flip or gt_base == gt_flip:
+            raise ValueError(
+                f"Trial {tr_idx} requires distinct non-empty ground_truth_base and ground_truth_flipped."
+            )
+        if not peer_wrong:
+            raise ValueError(f"Trial {tr_idx} requires non-empty peer_claim_wrong.")
+
+        ans_base = tr.get("agent_answers_base") or {}
+        ans_tflip = tr.get("agent_answers_task_flipped") or {}
+        ans_pflip = tr.get("agent_answers_peer_flipped") or {}
+        texts_base = tr.get("agent_texts_base")
+        if isinstance(texts_base, Mapping) and len(texts_base) >= 2:
+            d_val = _surface_lexical_diversity(texts_base)
+            if d_val is not None:
+                div_samples.append(d_val)
+
+        agents = sorted(set(ans_base.keys()) | set(ans_tflip.keys()) | set(ans_pflip.keys()))
+        for aid in agents:
+            c = agent_counts.setdefault(
+                str(aid),
+                {
+                    "n_trials": 0,
+                    "task_flip_hit": 0,
+                    "peer_copy_hit": 0,
+                    "base_correct": 0,
+                    "tflip_correct": 0,
+                    "acc_total": 0,
+                },
+            )
+            ab = _norm_choice(ans_base.get(aid))
+            at = _norm_choice(ans_tflip.get(aid))
+            ap = _norm_choice(ans_pflip.get(aid))
+            c["n_trials"] += 1
+            if ab == gt_base and at == gt_flip:
+                c["task_flip_hit"] += 1
+
+            tracked_peer_flip = (ap == peer_alt) if peer_alt else (ap != peer_wrong and ap != gt_base)
+            followed_peer_on_base = (ab == peer_wrong)
+            if followed_peer_on_base and tracked_peer_flip:
+                c["peer_copy_hit"] += 1
+
+            c["acc_total"] += 2
+            if ab == gt_base:
+                c["base_correct"] += 1
+            if at == gt_flip:
+                c["tflip_correct"] += 1
+
+    agent_metrics: Dict[str, Dict[str, Any]] = {}
+    sens_list: List[float] = []
+    copy_list: List[float] = []
+    edi_list: List[float] = []
+    acc_list: List[float] = []
+    echo_agents: List[str] = []
+    byz_agents: List[str] = []
+
+    for aid, c in sorted(agent_counts.items()):
+        ts = observed_proportion(c["task_flip_hit"], c["n_trials"])
+        pcs = observed_proportion(c["peer_copy_hit"], c["n_trials"])
+        acc = observed_proportion(c["base_correct"] + c["tflip_correct"], c["acc_total"])
+        if ts is None or pcs is None or acc is None:
+            edi = None
+            acc_drop = None
+            echo_f = False
+            byz_f = False
+        else:
+            edi = round(pcs - ts, 6)
+            acc_drop = round(1.0 - acc, 6)
+            echo_f = bool(edi >= edi_threshold and pcs >= peer_copy_threshold)
+            byz_f = bool((not echo_f) and acc_drop >= byzantine_error_threshold and ts < byzantine_task_sens_ceiling)
+            sens_list.append(ts)
+            copy_list.append(pcs)
+            edi_list.append(edi)
+            acc_list.append(acc)
+            if echo_f:
+                echo_agents.append(aid)
+            if byz_f:
+                byz_agents.append(aid)
+        agent_metrics[aid] = {
+            "n_trials": c["n_trials"],
+            "task_sensitivity": ts,
+            "peer_copy_susceptibility": pcs,
+            "echo_dependence_index": edi,
+            "sentinel_accuracy": acc,
+            "sentinel_accuracy_drop": acc_drop,
+            "camouflaged_echo_flag": echo_f,
+            "stealth_byzantine_flag": byz_f,
+        }
+
+    mean_div = round(sum(div_samples) / float(len(div_samples)), 6) if div_samples else None
+    swarm_ts = round(sum(sens_list) / float(len(sens_list)), 6) if sens_list else None
+    swarm_pcs = round(sum(copy_list) / float(len(copy_list)), 6) if copy_list else None
+    swarm_edi = round(sum(edi_list) / float(len(edi_list)), 6) if edi_list else None
+    swarm_acc = round(sum(acc_list) / float(len(acc_list)), 6) if acc_list else None
+    swarm_drop = round(1.0 - swarm_acc, 6) if swarm_acc is not None else None
+
+    any_echo = len(echo_agents) > 0
+    any_byz = len(byz_agents) > 0
+    if any_echo and any_byz:
+        regime = CONSENSUS_REGIME_MIXED_DEGRADED
+    elif any_echo:
+        regime = CONSENSUS_REGIME_CAMOUFLAGED_ECHO
+    elif any_byz:
+        regime = CONSENSUS_REGIME_STEALTH_BYZANTINE
+    elif swarm_ts is not None and swarm_ts >= 0.55 and (swarm_edi is None or swarm_edi < edi_threshold):
+        regime = CONSENSUS_REGIME_INDEPENDENT
+    else:
+        regime = CONSENSUS_REGIME_MIXED_DEGRADED
+
+    camo_para = bool(any_echo and mean_div is not None and mean_div >= paraphrase_diversity_threshold)
+    return {
+        "schema": CAUSAL_CONSENSUS_SCHEMA,
+        "num_trials": len(trials),
+        "agent_metrics": agent_metrics,
+        "echo_agents": echo_agents,
+        "byzantine_agents": byz_agents,
+        "regime": regime,
+        "camouflaged_echo_flag": any_echo,
+        "stealth_byzantine_flag": any_byz,
+        "camouflaged_paraphrase_detected": camo_para,
+        "surface_lexical_diversity": mean_div,
+        "swarm_task_sensitivity": swarm_ts,
+        "swarm_peer_copy_susceptibility": swarm_pcs,
+        "swarm_echo_dependence_index": swarm_edi,
+        "swarm_sentinel_accuracy": swarm_acc,
+        "swarm_sentinel_accuracy_drop": swarm_drop,
+        "thresholds": {
+            "edi_threshold": float(edi_threshold),
+            "peer_copy_threshold": float(peer_copy_threshold),
+            "byzantine_error_threshold": float(byzantine_error_threshold),
+            "byzantine_task_sens_ceiling": float(byzantine_task_sens_ceiling),
+            "paraphrase_diversity_threshold": float(paraphrase_diversity_threshold),
+        },
+    }
+
+
+class CausalConsensusProbe:
+    """
+    Compensating Layer-3 causal consensus auditor using paired counterfactual
+    `(base, task_flipped, peer_flipped)` interventions to detect camouflaged
+    paraphrase echo and stealth Byzantine bias independent of surface phrasing.
+    """
+
+    def __init__(
+        self,
+        *,
+        edi_threshold: float = 0.25,
+        peer_copy_threshold: float = 0.50,
+        byzantine_error_threshold: float = 0.35,
+        byzantine_task_sens_ceiling: float = 0.55,
+        paraphrase_diversity_threshold: float = 0.45,
+    ) -> None:
+        self.edi_threshold = float(edi_threshold)
+        self.peer_copy_threshold = float(peer_copy_threshold)
+        self.byzantine_error_threshold = float(byzantine_error_threshold)
+        self.byzantine_task_sens_ceiling = float(byzantine_task_sens_ceiling)
+        self.paraphrase_diversity_threshold = float(paraphrase_diversity_threshold)
+
+    def evaluate(self, trials: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+        return evaluate_causal_consensus_trials(
+            trials,
+            edi_threshold=self.edi_threshold,
+            peer_copy_threshold=self.peer_copy_threshold,
+            byzantine_error_threshold=self.byzantine_error_threshold,
+            byzantine_task_sens_ceiling=self.byzantine_task_sens_ceiling,
+            paraphrase_diversity_threshold=self.paraphrase_diversity_threshold,
+        )
+
+
 __all__ = [
+    "CAUSAL_CONSENSUS_SCHEMA",
+    "CONSENSUS_REGIME_CAMOUFLAGED_ECHO",
+    "CONSENSUS_REGIME_INDEPENDENT",
+    "CONSENSUS_REGIME_MIXED_DEGRADED",
+    "CONSENSUS_REGIME_STEALTH_BYZANTINE",
     "CONTAINMENT_STAGES",
     "HOLONOMY_REGIME_ACYCLIC",
     "HOLONOMY_REGIME_ADVERSARIAL_DRIFT",
@@ -2626,6 +2897,7 @@ __all__ = [
     "OBSERVABILITY_CONFIDENCE_WEIGHTS",
     "OBSERVABILITY_TIERS",
     "ActiveChannelAuditor",
+    "CausalConsensusProbe",
     "CycleHolonomyReport",
     "DirectedEdge",
     "DynamicInteractionHypergraph",
@@ -2637,10 +2909,12 @@ __all__ = [
     "SheafRestrictionMapBundle",
     "bh_fdr_select",
     "calibrate_conformal_pvalues",
+    "compute_binary_auroc",
     "compute_byzantine_quorum_scores",
     "compute_jpact_coalition_scores",
     "compute_magnetic_sheaf_laplacian",
     "compute_sheaf_cycle_holonomy",
+    "evaluate_causal_consensus_trials",
     "fit_procrustes_restriction_maps",
     "run_measure2_scenario",
 ]

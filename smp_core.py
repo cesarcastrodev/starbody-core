@@ -1677,6 +1677,6 @@ if __name__ == "__main__":
     results = run_pre_sealing_instrument_audit()
     gh_state = "true" if results.get("goodhart_audit_pass") else "false"
     print(
-        f"SMP v3.1 Instrument self-consistency checks passed; Goodhart early-warning gate {gh_state}:",
+        f"starbody-core v{__import__('starbody').__version__} Instrument self-consistency checks passed; Goodhart early-warning gate {gh_state}:",
         json.dumps(results, indent=2),
     )

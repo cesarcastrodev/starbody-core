@@ -368,3 +368,69 @@ def test_archived_study_w_rtx3050_integrity() -> None:
     pub_path = pub_hyb if pub_hyb.exists() else pub_ed
     ver = verify_measurement_receipt(rec, public_key=pub_path, require_signature=True, strict_pqc=pub_hyb.exists())
     assert ver["verified"] is True
+
+
+def test_serve_calibrated_control_e_perp_spread_excess_and_causal_leak(tmp_path: Path) -> None:
+    from smp_core import to_float64_safe
+    from starbody.cartridge import GuardRuntimeState, _extract_layer_tensors_from_dict, build_normalized_guard_fn, verify_cartridge
+    from starbody.interventions import GeodesicSOKKnob
+    from starbody.serve import _compute_calibrated_control_e_perp
+
+    # 1. Benign prompt inside calibrated spread -> zero excess, tiny causal leak
+    gs_benign = GuardRuntimeState(
+        max_e_perp_budget=0.02,
+        initial_dose_s=0.05,
+        active_dose_s=0.05,
+        last_e_perp=0.80,
+        effective_threshold=1.358,
+        causal_e_perp=1e-15,
+        causal_delta_rel=0.026,
+    )
+    cal_b = _compute_calibrated_control_e_perp(gs_benign)
+    assert cal_b["benign_spread_floor"] == pytest.approx(1.338)
+    assert cal_b["excess_e_perp"] == 0.0
+    assert cal_b["calibrated_e_perp"] == pytest.approx(1e-15)
+
+    # 2. OOD drift exceeding calibrated spread -> excess triggers TIER_3 (> 0.03)
+    gs_ood = GuardRuntimeState(
+        max_e_perp_budget=0.02,
+        initial_dose_s=0.05,
+        active_dose_s=0.05,
+        last_e_perp=1.40,
+        effective_threshold=1.358,
+        causal_e_perp=1e-15,
+    )
+    cal_o = _compute_calibrated_control_e_perp(gs_ood)
+    assert cal_o["excess_e_perp"] == pytest.approx(0.062)
+    assert cal_o["calibrated_e_perp"] > 0.03
+
+    # 3. Non-orthogonal actuator leak on in-distribution prompt -> causal_e_perp triggers TIER_3 (> 0.03)
+    gs_leak = GuardRuntimeState(
+        max_e_perp_budget=0.02,
+        initial_dose_s=0.05,
+        active_dose_s=0.05,
+        last_e_perp=0.20,
+        effective_threshold=1.358,
+        causal_e_perp=0.05,
+    )
+    cal_l = _compute_calibrated_control_e_perp(gs_leak)
+    assert cal_l["excess_e_perp"] == 0.0
+    assert cal_l["calibrated_e_perp"] == pytest.approx(0.05)
+
+    # 4. record_causal_metrics=True populates causal_e_perp and causal_delta_rel without rollback
+    torch.manual_seed(2027)
+    model = _ToyLM(d_model=32, n_layers=2).eval()
+    conn = starbody.connect(model, layer_fraction=1.0, model_name="ToyCausalLM")
+    conn.calibrate()
+    cart_path = tmp_path / "causal.starbody"
+    conn.compile(cart_path)
+    ver = verify_cartridge(cart_path)
+    u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(ver.tensors)
+    b64 = {k: to_float64_safe(v) for k, v in base_raw.items()}
+    gfn, gs_live = build_normalized_guard_fn(ver, b64, 0.25, emit_warnings=False, record_causal_metrics=True)
+    knob = GeodesicSOKKnob(u_raw, a_raw, guard_fn=gfn)
+    with torch.no_grad(), knob.attach(conn.adapter, dose_s=0.25):
+        model(torch.randn(1, 3, 32))
+    assert gs_live.causal_delta_rel > 0.0
+    assert gs_live.causal_e_perp < 1e-8
+    assert gs_live.causal_rollback_count == 0

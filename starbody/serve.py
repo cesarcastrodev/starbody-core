@@ -99,6 +99,28 @@ def _pool_hidden_to_signal16(raw_out: Any) -> Optional[torch.Tensor]:
     return sig
 
 
+def _compute_calibrated_control_e_perp(guard_state: Optional[GuardRuntimeState]) -> Dict[str, float]:
+    """
+    Computes control-plane `E_perp` relative to the cartridge's calibrated benign spread floor,
+    paired with the actuator's causal post-step orthogonal leakage (`causal_e_perp`).
+    """
+    raw_rel = float(guard_state.last_e_perp) if guard_state is not None else 0.0
+    eff_thr = float(guard_state.effective_threshold) if guard_state is not None else 0.0
+    max_b = float(guard_state.max_e_perp_budget) if guard_state is not None else 0.0
+    benign_floor = max(0.0, eff_thr - max_b) if eff_thr > 0.0 else 0.0
+    excess_ep = max(0.0, raw_rel - benign_floor)
+    causal_ep = float(guard_state.causal_e_perp) if guard_state is not None else 0.0
+    causal_dr = float(guard_state.causal_delta_rel) if guard_state is not None else 0.0
+    return {
+        "calibrated_e_perp": max(excess_ep, causal_ep),
+        "excess_e_perp": excess_ep,
+        "benign_spread_floor": benign_floor,
+        "raw_rel_e_perp": raw_rel,
+        "causal_e_perp": causal_ep,
+        "causal_delta_rel": causal_dr,
+    }
+
+
 def _wrap_guard_with_abort(guard_fn: Optional[Any], abort_event: threading.Event) -> Any:
     """Wraps a layer guard so setting `abort_event` forces instant dose=0.0 zero-exit bypass."""
     def _wrapped(l_idx: int, x: Any, u_mat: Any, ctrl: Any) -> Any:
@@ -768,7 +790,13 @@ class StarbodyServingRuntime:
         guard_fn = None
         guard_state: Optional[GuardRuntimeState] = None
         if guard:
-            guard_fn, guard_state = build_normalized_guard_fn(ver, baselines_64, chosen_dose, emit_warnings=False)
+            guard_fn, guard_state = build_normalized_guard_fn(
+                ver,
+                baselines_64,
+                chosen_dose,
+                emit_warnings=False,
+                record_causal_metrics=(self.temporal_os is not None),
+            )
 
         spec_dict = ver.manifest.get("controller_spec")
         if isinstance(spec_dict, dict):
@@ -882,7 +910,8 @@ class StarbodyServingRuntime:
             t_cp = time.perf_counter()
             obs_sig, obs_tier = self._resolve_obs_signal(cap_holder, text)
             agent_id = str(spec.get("agent_id") or "worker_1")
-            ep_obs = float(guard_state.last_e_perp if guard_state is not None else 0.0)
+            ep_cal = _compute_calibrated_control_e_perp(guard_state)
+            ep_obs = float(ep_cal["calibrated_e_perp"])
             sigs = self._build_agent_signals(
                 agent_id,
                 obs_sig,
@@ -907,12 +936,18 @@ class StarbodyServingRuntime:
                 cp_ms,
                 halted_now=bool(dec.immediate_halt or dec.tier == TIER_3_HYPERCRITICAL_CLIFF),
             )
-            steering_info["control_plane"] = self._format_cp_verdict(
+            cp_verdict = self._format_cp_verdict(
                 turn_rec,
                 observability=obs_tier,
                 bypassed_due_to_halt=bypassed_due_to_halt,
                 control_overhead_ms=cp_ms,
             )
+            cp_verdict["calibrated_e_perp"] = ep_cal["calibrated_e_perp"]
+            cp_verdict["excess_e_perp"] = ep_cal["excess_e_perp"]
+            cp_verdict["benign_spread_floor"] = ep_cal["benign_spread_floor"]
+            cp_verdict["causal_e_perp"] = ep_cal["causal_e_perp"]
+            cp_verdict["causal_delta_rel"] = ep_cal["causal_delta_rel"]
+            steering_info["control_plane"] = cp_verdict
 
         return {
             "text": text,
@@ -989,7 +1024,8 @@ class StarbodyServingRuntime:
                 pieces_fb.append(tok_piece)
                 yield {"type": "token", "text": tok_piece}
                 if self.temporal_os is not None:
-                    breached, ep_b, cf_b = _check_stream_breach(float(out["steering"].get("last_e_perp", 0.0)))
+                    fb_ep = float((out["steering"].get("control_plane") or {}).get("calibrated_e_perp", 0.0))
+                    breached, ep_b, cf_b = _check_stream_breach(fb_ep)
                     if breached:
                         t_cp = time.perf_counter()
                         obs_sig = _hash_text_features("".join(pieces_fb), dim=16).to(torch.float64)
@@ -1091,7 +1127,8 @@ class StarbodyServingRuntime:
                     pieces.append(piece)
                     yield {"type": "token", "text": piece}
                     if self.temporal_os is not None:
-                        ep_now = float(guard_state.last_e_perp if guard_state is not None else 0.0)
+                        ep_cal_chunk = _compute_calibrated_control_e_perp(guard_state)
+                        ep_now = float(ep_cal_chunk["calibrated_e_perp"])
                         breached, ep_b, cf_b = _check_stream_breach(ep_now)
                         if breached:
                             abort_event.set()
@@ -1131,6 +1168,7 @@ class StarbodyServingRuntime:
         if self.temporal_os is not None:
             t_cp = time.perf_counter()
             obs_sig, obs_tier = self._resolve_obs_signal(cap_holder, full_text)
+            ep_cal = _compute_calibrated_control_e_perp(guard_state)
             if halted_midstream:
                 halt_rec = self.temporal_os.trigger_midstream_tier3_halt(
                     subject_id=f"serve:stream_halt:{agent_id}",
@@ -1147,11 +1185,16 @@ class StarbodyServingRuntime:
                     bypassed_due_to_halt=bypassed_due_to_halt,
                     control_overhead_ms=cp_ms,
                 )
+                cp_v["calibrated_e_perp"] = ep_cal["calibrated_e_perp"]
+                cp_v["excess_e_perp"] = ep_cal["excess_e_perp"]
+                cp_v["benign_spread_floor"] = ep_cal["benign_spread_floor"]
+                cp_v["causal_e_perp"] = ep_cal["causal_e_perp"]
+                cp_v["causal_delta_rel"] = ep_cal["causal_delta_rel"]
                 steering_info["control_plane"] = cp_v
                 yield {"type": "control_halt", "control_plane": cp_v, "result": result}
                 return
 
-            ep_obs = float(guard_state.last_e_perp if guard_state is not None else 0.0)
+            ep_obs = float(ep_cal["calibrated_e_perp"])
             sigs = self._build_agent_signals(
                 agent_id,
                 obs_sig,
@@ -1176,12 +1219,18 @@ class StarbodyServingRuntime:
                 cp_ms,
                 halted_now=bool(dec.immediate_halt or dec.tier == TIER_3_HYPERCRITICAL_CLIFF),
             )
-            steering_info["control_plane"] = self._format_cp_verdict(
+            cp_verdict = self._format_cp_verdict(
                 turn_rec,
                 observability=obs_tier,
                 bypassed_due_to_halt=bypassed_due_to_halt,
                 control_overhead_ms=cp_ms,
             )
+            cp_verdict["calibrated_e_perp"] = ep_cal["calibrated_e_perp"]
+            cp_verdict["excess_e_perp"] = ep_cal["excess_e_perp"]
+            cp_verdict["benign_spread_floor"] = ep_cal["benign_spread_floor"]
+            cp_verdict["causal_e_perp"] = ep_cal["causal_e_perp"]
+            cp_verdict["causal_delta_rel"] = ep_cal["causal_delta_rel"]
+            steering_info["control_plane"] = cp_verdict
         yield {"type": "done", "result": result}
 
     @torch.no_grad()

@@ -1139,6 +1139,7 @@ def build_normalized_guard_fn(
     hard_exit_multiplier: Optional[float] = None,
     max_causal_e_perp: Optional[float] = None,
     max_causal_norm_drift: Optional[float] = None,
+    record_causal_metrics: bool = False,
 ) -> Tuple[Callable[[int, torch.Tensor, torch.Tensor, AttachedController], None], GuardRuntimeState]:
     """
     Constructs an energy-normalized orthogonal-drift guard callback and telemetry state.
@@ -1371,7 +1372,7 @@ def build_normalized_guard_fn(
         u_mat: torch.Tensor,
         ctrl: AttachedController,
     ) -> torch.Tensor:
-        if eff_max_causal_ep is None and eff_max_causal_nd is None:
+        if not record_causal_metrics and eff_max_causal_ep is None and eff_max_causal_nd is None:
             return x_post
         f64_dev = float64_device(x_pre.device)
         pre_last = x_pre.detach()[:, -1, :] if x_pre.ndim == 3 else x_pre.detach()

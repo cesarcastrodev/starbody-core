@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  verify-smp:
+  verify-smp-matrix:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -49,6 +49,20 @@ jobs:
 
       - name: Run Automated SDK, PQC, and CLI Tests
         run: pytest -v --cov=starbody --cov=smp_core --cov=starbody_cli --cov=starbody_sdk --cov-report=term-missing:skip-covered
+
+  verify-smp:
+    runs-on: ubuntu-latest
+    needs: [verify-smp-matrix]
+    if: always()
+    steps:
+      - name: Require all Python matrix legs to pass
+        env:
+          MATRIX_RESULT: ${{ needs.verify-smp-matrix.result }}
+        run: |
+          if [ "$MATRIX_RESULT" != "success" ]; then
+            echo "verify-smp-matrix did not succeed (result=$MATRIX_RESULT)"
+            exit 1
+          fi
 
   verify-pqc-fallback:
     runs-on: ubuntu-latest

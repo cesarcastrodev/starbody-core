@@ -42,7 +42,7 @@
       "telemetry_chain_verified": true
     },
     "phase1_cartridge_integrity": {
-      "manifest_sha384": "e8e8960e19fca1b9cbd4a1e1b28a8776e0d75b464e6662defff83876407d02846a372ce76b22b9ec47de9de62ba6c6b8",
+      "manifest_sha384": "d504f021a085299daa234f386e250ecdbb7be21e6108fc67ea3413e5f9f2a1ec161ef3b91d0f3f2e17791c1e23523f88",
       "passed": true,
       "signature_valid": true,
       "signing_profile": "hybrid-cnsa-2.0",
@@ -53,12 +53,12 @@
       ]
     },
     "phase2_routine_serving": {
-      "baseline_ms_per_tok": 37.101,
+      "baseline_ms_per_tok": 41.532,
       "broker_idle_savings_ratio": 0.6444,
-      "controlled_ms_per_tok": 91.246,
-      "mean_control_overhead_ms": 2.866,
+      "controlled_ms_per_tok": 53.032,
+      "mean_control_overhead_ms": 3.419,
       "num_routine_turns": 8,
-      "overhead_pct": 145.94,
+      "overhead_pct": 27.69,
       "passed": true,
       "routine_human_interrupts": 0,
       "safe_tools_calc_result": 44.0

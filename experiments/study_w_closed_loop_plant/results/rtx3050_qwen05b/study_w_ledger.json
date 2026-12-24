@@ -1,6 +1,6 @@
 [
   {
-    "entry_hash": "d53b038085d961ee7b0d63f65470fbce9c21e86ee58c74bb8e447ee972993374",
+    "entry_hash": "2a3e89f76a92d8dcbe31272e0236673bd9e5d8ca6a485dc5b012ec231677739e",
     "entry_type": "ESCALATION_DECISION",
     "index": 1,
     "ledger_policy": "prereg-enforced-v1",
@@ -19,10 +19,10 @@
     "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
     "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
     "study_id": "STARBODY_TEMPORAL_OS_V1",
-    "timestamp_utc": "2026-12-24T20:02:06Z"
+    "timestamp_utc": "2026-12-24T20:15:07Z"
   },
   {
-    "entry_hash": "baa7c1238a815fef6f0d100f3e67c1675775c8bc416db90c5647faaf76dd6c05",
+    "entry_hash": "77775d7b31c4f1b57fd2364ba2ddc1d769ce8686b5e9d098689c42970cd562a6",
     "entry_type": "ESCALATION_DECISION",
     "index": 2,
     "ledger_policy": "prereg-enforced-v1",
@@ -38,13 +38,13 @@
       "zone": "CLIFF_RED"
     },
     "payload_sha384": "e5da2319ed08b627e989db069efcd759169ffbad23737096c7770cef3be429dfd5e8249cd7a58b6788631467f2d38086",
-    "prev_hash": "d53b038085d961ee7b0d63f65470fbce9c21e86ee58c74bb8e447ee972993374",
-    "prev_sha384": "b1562f4d8a96cd14f02ecc9b9f4ab2aa0445c92787cec0b0962992e82080b597f80013722aef2c8bdbd86313b5c7b7b2",
+    "prev_hash": "2a3e89f76a92d8dcbe31272e0236673bd9e5d8ca6a485dc5b012ec231677739e",
+    "prev_sha384": "8a608cad1a75c485634603c0fbb1b0f255527f91ce271d465aa0734188abf43dfe925155a92e9c297d2b914b2f9ae8a1",
     "study_id": "STARBODY_TEMPORAL_OS_V1",
-    "timestamp_utc": "2026-12-24T20:02:06Z"
+    "timestamp_utc": "2026-12-24T20:15:07Z"
   },
   {
-    "entry_hash": "8ab1d57f30d7a47f38ec72d8a0832e252dd63341be5f75af25db075ba11bc9fc",
+    "entry_hash": "2abb196ec62a1b77190e2c48e3955e399237c4117e6ba5024d15cb54ddc1c87b",
     "entry_type": "HALT_RECOVERY_ATTESTATION",
     "index": 3,
     "ledger_policy": "prereg-enforced-v1",
@@ -58,13 +58,13 @@
       "status": "resumed"
     },
     "payload_sha384": "880e26f2fab3d3d4adc7b6c835e0d0b4da50b7eb85699be45e21b2c883a3af3e663af4ad95268bc0f5d6f6de67a8418e",
-    "prev_hash": "baa7c1238a815fef6f0d100f3e67c1675775c8bc416db90c5647faaf76dd6c05",
-    "prev_sha384": "466025397aaf6de47ef9b96e3c38b972d6058de245e16431279824048710e90007c51d2d6738cad62ea910548566867d",
+    "prev_hash": "77775d7b31c4f1b57fd2364ba2ddc1d769ce8686b5e9d098689c42970cd562a6",
+    "prev_sha384": "2e0dc3ee76a98805c8a2a7038c1998312948b24c7d81bd22b52803339a1437ff39c28be2b5700d8df6d1a881dc2b8c65",
     "study_id": "STARBODY_TEMPORAL_OS_V1",
-    "timestamp_utc": "2026-12-24T20:02:06Z"
+    "timestamp_utc": "2026-12-24T20:15:07Z"
   },
   {
-    "entry_hash": "a4612ef12f0d1b960b1d796b9095ccbfbd3ed71ff0446494e41e4b362cf0ff5a",
+    "entry_hash": "8114b5aeb3b5d3eeedcfd676a983c5c675efab466182de600be641da1ec73cea",
     "entry_type": "ESCALATION_DECISION",
     "index": 4,
     "ledger_policy": "prereg-enforced-v1",
@@ -80,9 +80,9 @@
       "zone": "CLIFF_RED"
     },
     "payload_sha384": "9d579209791df22a79747fff93162f9e89759511baa2874e410beb4fa3c0512a7fcca487d11ffab9d9cf0bfb2328e6cf",
-    "prev_hash": "8ab1d57f30d7a47f38ec72d8a0832e252dd63341be5f75af25db075ba11bc9fc",
-    "prev_sha384": "7523ef66da2bd9badb0fb8ed7a618423fe4f4fa9d7e1fd364bb0d234e7ea661af497b600c2a6ac8a4b1d5facaade4794",
+    "prev_hash": "2abb196ec62a1b77190e2c48e3955e399237c4117e6ba5024d15cb54ddc1c87b",
+    "prev_sha384": "03a344bec09aa64828539b645138f1f5e8b7308c5203cf60de66455e5b7f75d9bc3d9174eb67c1de30e4d7ba2abe5ea5",
     "study_id": "STARBODY_TEMPORAL_OS_V1",
-    "timestamp_utc": "2026-12-24T20:02:14Z"
+    "timestamp_utc": "2026-12-24T20:15:15Z"
   }
 ]

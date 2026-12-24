@@ -434,3 +434,133 @@ def test_serve_calibrated_control_e_perp_spread_excess_and_causal_leak(tmp_path:
     assert gs_live.causal_delta_rel > 0.0
     assert gs_live.causal_e_perp < 1e-8
     assert gs_live.causal_rollback_count == 0
+
+
+def test_fused_geodesic_so_k_equivalence_and_zero_exit() -> None:
+    from starbody.adapters import HuggingFaceAdapter
+    from starbody.interventions import GeodesicSOKKnob
+
+    torch.manual_seed(2027)
+    for dt, tol in ((torch.float32, 1e-6), (torch.float64, 1e-12)):
+        d, k = 32, 8
+        model = _ToyLM(d_model=d, n_layers=2).to(dtype=dt).eval()
+        adapter = HuggingFaceAdapter(model, device=torch.device("cpu"))
+        q, _ = torch.linalg.qr(torch.randn(d, k, dtype=torch.float64), mode="reduced")
+        g_raw = torch.randn(k, k, dtype=torch.float64)
+        a_skew = 0.5 * (g_raw - g_raw.T)
+        u_map = {0: q.to(dtype=dt)}
+        a_map = {0: a_skew.to(dtype=dt)}
+        ext_cache: dict = {}
+        knob = GeodesicSOKKnob(u_map, a_map, external_cache=ext_cache)
+
+        x_in = torch.randn(2, 5, d, dtype=dt)
+        with torch.no_grad():
+            base_out = model(x_in)
+            with knob.attach(adapter, dose_s=0.0):
+                zero_out = model(x_in)
+            assert float(torch.max(torch.abs(zero_out - base_out)).item()) == 0.0
+
+            # Capture exact layer-0 reference output using explicit R(s) formula
+            r64 = torch.matrix_exp(0.35 * a_skew).to(dtype=dt)
+            u_dt = q.to(dtype=dt)
+            h0 = model.model.layers[0](x_in)
+            coeffs = h0 @ u_dt
+            h0_ref = h0 + (coeffs @ r64.T - coeffs) @ u_dt.T
+            ref_out = model.lm_head(model.model.layers[1](h0_ref))
+
+            with knob.attach(adapter, dose_s=0.35):
+                fused_out = model(x_in)
+
+        assert float(torch.max(torch.abs(fused_out - ref_out)).item()) < tol
+        assert float(torch.abs(torch.linalg.norm(h0_ref) - torch.linalg.norm(h0)).item()) < (1e-4 if dt == torch.float32 else 1e-11)
+        assert "w_delta_cache" in ext_cache and len(ext_cache["w_delta_cache"]) == 1
+
+
+def test_sync_free_guard_matches_legacy_and_catches_breach(tmp_path: Path) -> None:
+    from smp_core import to_float64_safe
+    from starbody.cartridge import _extract_layer_tensors_from_dict, build_normalized_guard_fn, verify_cartridge
+    from starbody.interventions import GeodesicSOKKnob
+
+    torch.manual_seed(2027)
+    model = _ToyLM(d_model=32, n_layers=3).eval()
+    conn = starbody.connect(model, layer_fraction=1.0, model_name="ToySF")
+    conn.calibrate()
+    cart_path = tmp_path / "sf.starbody"
+    conn.compile(cart_path)
+    ver = verify_cartridge(cart_path)
+    u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(ver.tensors)
+    b64 = {k: to_float64_safe(v) for k, v in base_raw.items()}
+    targets = sorted(u_raw.keys())
+
+    ver_eq = verify_cartridge(cart_path)
+    ver_eq.manifest.setdefault("guard_policy", {})["max_e_perp_budget"] = 10.0
+    g_leg, s_leg = build_normalized_guard_fn(ver_eq, dict(b64), 0.20, emit_warnings=False, record_causal_metrics=True, sync_free=False)
+    g_sf, s_sf = build_normalized_guard_fn(
+        ver_eq,
+        dict(b64),
+        0.20,
+        emit_warnings=False,
+        record_causal_metrics=True,
+        sync_free=True,
+        decode_guard_mode="all",
+        target_layer_indices=targets,
+    )
+    x_probe = torch.randn(1, 4, 32)
+    with torch.no_grad():
+        with GeodesicSOKKnob(u_raw, a_raw, guard_fn=g_leg).attach(conn.adapter, dose_s=0.20):
+            model(x_probe)
+        with GeodesicSOKKnob(u_raw, a_raw, guard_fn=g_sf).attach(conn.adapter, dose_s=0.20):
+            model(x_probe)
+    s_sf.flush_telemetry()
+    assert s_leg.attenuation_count == 0
+    assert abs(s_sf.last_e_perp - s_leg.last_e_perp) < 1e-5
+    assert abs(s_sf.causal_e_perp - s_leg.causal_e_perp) < 1e-5
+    assert abs(s_sf.causal_delta_rel - s_leg.causal_delta_rel) < 1e-5
+
+    # Round-robin decode mode catches huge OOD breach on upstream/prefill layers
+    g_rr, s_rr = build_normalized_guard_fn(
+        ver,
+        dict(b64),
+        0.20,
+        emit_warnings=False,
+        record_causal_metrics=True,
+        sync_free=True,
+        decode_guard_mode="prefill_all_decode_tail_robin",
+        target_layer_indices=targets,
+    )
+    x_ood = x_probe * 25.0
+    with torch.no_grad(), GeodesicSOKKnob(u_raw, a_raw, guard_fn=g_rr).attach(conn.adapter, dose_s=0.20):
+        model(x_ood)
+        for _ in range(len(targets)):
+            model(x_ood[:, :1, :])
+    s_rr.flush_telemetry()
+    assert s_rr.max_excess_e_perp > 0.0 or s_rr.last_e_perp > 0.0
+
+
+def test_serve_gpu_cache_invalidation(tmp_path: Path) -> None:
+    torch.manual_seed(2027)
+    model = _ToyLM(d_model=32, n_layers=2).eval()
+    conn = starbody.connect(model, layer_fraction=1.0, model_name="ToyCache")
+    conn.calibrate()
+    c1 = tmp_path / "c1.starbody"
+    c2 = tmp_path / "c2.starbody"
+    conn.compile(c1)
+    conn.compile(c2)
+
+    rt = StarbodyServingRuntime(model, model_name="ToyCache", enable_control_plane=True)
+    try:
+        rt.load_cartridge("main", c1)
+        rt.generate_single("warmup", steering={"cartridge": "main", "dose_s": 0.1})
+        assert "main" in rt._cartridge_gpu_cache
+        rt.swap_cartridge("main", c2)
+        assert "main" not in rt._cartridge_gpu_cache
+        rt.generate_single("warmup2", steering={"cartridge": "main", "dose_s": 0.1})
+        assert "main" in rt._cartridge_gpu_cache
+        rt.rollback_cartridge("main")
+        assert "main" not in rt._cartridge_gpu_cache
+        rt.generate_single("warmup3", steering={"cartridge": "main", "dose_s": 0.1})
+        assert "main" in rt._cartridge_gpu_cache
+        rt.unload_cartridge("main")
+        assert "main" not in rt._cartridge_gpu_cache
+    finally:
+        rt.close()

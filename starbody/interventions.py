@@ -82,6 +82,7 @@ class GeodesicSOKKnob(InterventionKnob):
         guard_fn: Optional[Callable[[int, torch.Tensor, torch.Tensor, AttachedController], None]] = None,
         position_mode: str = "all",
         normalize_by_layers: bool = False,
+        external_cache: Optional[Dict[str, Dict[Any, torch.Tensor]]] = None,
     ) -> None:
         mode = str(position_mode).lower().strip()
         if mode not in _VALID_POSITION_MODES:
@@ -91,6 +92,7 @@ class GeodesicSOKKnob(InterventionKnob):
         self.guard_fn = guard_fn
         self.position_mode = mode
         self.normalize_by_layers = bool(normalize_by_layers)
+        self.external_cache = external_cache
 
     @contextlib.contextmanager
     def attach(
@@ -118,15 +120,34 @@ class GeodesicSOKKnob(InterventionKnob):
         handles: List[Any] = []
 
         # Pre-staged caches per (layer_idx, device, dtype) to eliminate hot-path `.to()` copies
-        u_cache: Dict[Tuple[int, torch.device, torch.dtype], torch.Tensor] = {}
-        a64_cache: Dict[Tuple[int, torch.device], torch.Tensor] = {}
-        rot_cache: Dict[Tuple[int, float, torch.device, torch.dtype], torch.Tensor] = {}
+        ext = self.external_cache
+        u_cache: Dict[Tuple[int, torch.device, torch.dtype], torch.Tensor] = (
+            ext.setdefault("u_cache", {}) if ext is not None else {}
+        )
+        ut_cache: Dict[Tuple[int, torch.device, torch.dtype], torch.Tensor] = (
+            ext.setdefault("ut_cache", {}) if ext is not None else {}
+        )
+        a64_cache: Dict[Tuple[int, torch.device], torch.Tensor] = (
+            ext.setdefault("a64_cache", {}) if ext is not None else {}
+        )
+        rot_cache: Dict[Tuple[int, float, torch.device, torch.dtype], torch.Tensor] = (
+            ext.setdefault("rot_cache", {}) if ext is not None else {}
+        )
+        w_delta_cache: Dict[Tuple[int, float, torch.device, torch.dtype], torch.Tensor] = (
+            ext.setdefault("w_delta_cache", {}) if ext is not None else {}
+        )
 
         def _get_u(l_idx: int, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
             key = (l_idx, dev, out_dtype)
             if key not in u_cache:
                 u_cache[key] = self.u_parallel_by_layer[l_idx].detach().to(device=dev, dtype=out_dtype).contiguous()
             return u_cache[key]
+
+        def _get_ut(l_idx: int, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
+            key = (l_idx, dev, out_dtype)
+            if key not in ut_cache:
+                ut_cache[key] = _get_u(l_idx, dev, out_dtype).T.contiguous()
+            return ut_cache[key]
 
         def _get_a64(l_idx: int, f64_dev: torch.device) -> torch.Tensor:
             key = (l_idx, f64_dev)
@@ -144,6 +165,18 @@ class GeodesicSOKKnob(InterventionKnob):
                 rot_cache[key] = rot_64.to(device=dev, dtype=out_dtype).contiguous()
             return rot_cache[key]
 
+        def _get_scalar_w_delta(l_idx: int, s_val: float, dev: torch.device, out_dtype: torch.dtype) -> torch.Tensor:
+            eff_s = float(s_val) * layer_scale
+            key = (l_idx, eff_s, dev, out_dtype)
+            if key not in w_delta_cache:
+                f64_dev = float64_device(dev)
+                a_64 = _get_a64(l_idx, f64_dev)
+                eye_64 = torch.eye(a_64.shape[0], device=f64_dev, dtype=torch.float64)
+                dr_64 = (torch.matrix_exp(eff_s * a_64) - eye_64).T
+                u_mat = _get_u(l_idx, dev, out_dtype)
+                w_delta_cache[key] = (u_mat @ dr_64.to(device=dev, dtype=out_dtype)).contiguous()
+            return w_delta_cache[key]
+
         def _rotate_slice(
             x_slice: torch.Tensor,  # [batch, seq_slice, d_model] or [batch, d_model]
             u_mat: torch.Tensor,    # [d_model, rank_k]
@@ -155,10 +188,9 @@ class GeodesicSOKKnob(InterventionKnob):
                 s_float = float(cur_s.item()) if isinstance(cur_s, torch.Tensor) else float(cur_s)
                 if abs(s_float) <= 1e-12:
                     return x_slice
-                rot = _get_scalar_rotation(l_idx, s_float, x_slice.device, x_slice.dtype)  # [rank_k, rank_k]
-                coeffs = x_slice @ u_mat  # [batch, ..., rank_k]
-                rot_coeffs = coeffs @ rot.T  # [batch, ..., rank_k]
-                return x_slice + (rot_coeffs - coeffs) @ u_mat.T
+                w_l = _get_scalar_w_delta(l_idx, s_float, x_slice.device, x_slice.dtype)  # [d_model, rank_k]
+                u_t = _get_ut(l_idx, x_slice.device, x_slice.dtype)  # [rank_k, d_model]
+                return x_slice + (x_slice @ w_l) @ u_t
 
             f64_dev = float64_device(x_slice.device)
             doses_64 = torch.as_tensor(cur_s, device=f64_dev, dtype=torch.float64).reshape(-1)  # [batch]

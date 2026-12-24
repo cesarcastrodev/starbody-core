@@ -24,7 +24,7 @@ import json
 import logging
 import math
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 import warnings
 import zipfile
 
@@ -180,14 +180,23 @@ class GuardRuntimeState:
     min_dose_floor_ratio: float = 0.05
     max_row_e_perp: float = 0.0
     mean_row_e_perp: float = 0.0
+    max_excess_e_perp: float = 0.0
     causal_e_perp: float = 0.0
     causal_delta_rel: float = 0.0
     causal_norm_drift: float = 0.0
     causal_rollback_count: int = 0
     exited: bool = False
     uncalibrated_baseline_used: bool = False
+    sync_free: bool = False
+    decode_guard_mode: str = "all"
     per_row_attenuations: Dict[int, int] = field(default_factory=dict)
     events: List[Dict[str, Any]] = field(default_factory=list)
+    _flush_fn: Optional[Callable[[], None]] = field(default=None, repr=False, compare=False)
+
+    def flush_telemetry(self) -> None:
+        """Flushes deferred sync-free GPU scalar accumulators into host float fields."""
+        if callable(self._flush_fn):
+            self._flush_fn()
 
 
 def _read_ledger_head_hash(ledger_path: Optional[Path] = None) -> str:
@@ -1140,6 +1149,9 @@ def build_normalized_guard_fn(
     max_causal_e_perp: Optional[float] = None,
     max_causal_norm_drift: Optional[float] = None,
     record_causal_metrics: bool = False,
+    sync_free: bool = False,
+    decode_guard_mode: str = "all",
+    target_layer_indices: Optional[Sequence[int]] = None,
 ) -> Tuple[Callable[[int, torch.Tensor, torch.Tensor, AttachedController], None], GuardRuntimeState]:
     """
     Constructs an energy-normalized orthogonal-drift guard callback and telemetry state.
@@ -1189,14 +1201,193 @@ def build_normalized_guard_fn(
     base_energy_map = {int(k): float(v) for k, v in (guard_policy.get("baseline_energy_by_layer") or {}).items()}
     base_spread_map = {int(k): float(v) for k, v in (guard_policy.get("baseline_rel_spread_by_layer") or {}).items()}
 
+    eff_decode_mode = str(decode_guard_mode or "all").lower().strip()
+    if eff_decode_mode not in ("all", "prefill_all_decode_tail_robin"):
+        raise ValueError(
+            f"Unsupported decode_guard_mode '{decode_guard_mode}'; use 'all' or 'prefill_all_decode_tail_robin'."
+        )
+
     guard_state = GuardRuntimeState(
         max_e_perp_budget=max_budget,
         initial_dose_s=chosen_dose,
         active_dose_s=chosen_dose,
         normalization=normalization,
         min_dose_floor_ratio=min_floor_ratio,
+        sync_free=bool(sync_free),
+        decode_guard_mode=eff_decode_mode,
     )
     initial_row_doses: Dict[int, float] = {}
+
+    if sync_free:
+        sorted_targets = sorted(int(i) for i in (target_layer_indices or baselines_64.keys()))
+        first_layer_idx = sorted_targets[0] if sorted_targets else None
+        last_layer_idx = sorted_targets[-1] if sorted_targets else None
+        upstream_layers = sorted_targets[:-1]
+        sf_state: Dict[str, Any] = {
+            "decode_step": -1,
+            "active_upstream": upstream_layers[0] if upstream_layers else None,
+            "checked_last": False,
+            "acc": None,
+            "u_work": {},
+            "ref_work": {},
+        }
+
+        def _ensure_acc(dev: torch.device, dt: torch.dtype) -> Dict[str, torch.Tensor]:
+            acc = sf_state["acc"]
+            if acc is None:
+                z = torch.zeros((), device=dev, dtype=torch.float32)
+                acc = {
+                    "last_rel": z.clone(),
+                    "max_excess": z.clone(),
+                    "last_thr": torch.tensor(float(max_budget), device=dev, dtype=torch.float32),
+                    "max_causal_ep": z.clone(),
+                    "max_causal_dr": z.clone(),
+                    "max_causal_nd": z.clone(),
+                }
+                sf_state["acc"] = acc
+            return acc
+
+        def _should_check_layer(l_idx: int, x: torch.Tensor) -> bool:
+            is_prefill = (x.ndim < 3) or (int(x.shape[1]) > 1)
+            if eff_decode_mode == "all" or is_prefill or last_layer_idx is None:
+                return True
+            if l_idx == first_layer_idx:
+                sf_state["decode_step"] += 1
+                if upstream_layers:
+                    sf_state["active_upstream"] = upstream_layers[sf_state["decode_step"] % len(upstream_layers)]
+            return (l_idx == last_layer_idx) or (l_idx == sf_state["active_upstream"])
+
+        def _get_sf_tensors(l_idx: int, x: torch.Tensor, u_mat: torch.Tensor) -> Tuple[Optional[torch.Tensor], torch.Tensor]:
+            key = (l_idx, x.device, x.dtype)
+            u_map_sf = sf_state["u_work"]
+            if key not in u_map_sf:
+                u_map_sf[key] = u_mat.detach().to(device=x.device, dtype=x.dtype).contiguous()
+            ref_map_sf = sf_state["ref_work"]
+            if key not in ref_map_sf:
+                ref_raw = baselines_64.get(l_idx)
+                ref_map_sf[key] = (
+                    ref_raw.detach().to(device=x.device, dtype=x.dtype).contiguous().reshape(1, -1)
+                    if ref_raw is not None
+                    else None
+                )
+            return ref_map_sf[key], u_map_sf[key]
+
+        def _flush_sf() -> None:
+            acc = sf_state["acc"]
+            if acc is None:
+                return
+            vals = torch.stack([
+                acc["last_rel"],
+                acc["max_excess"],
+                acc["last_thr"],
+                acc["max_causal_ep"],
+                acc["max_causal_dr"],
+                acc["max_causal_nd"],
+            ]).detach().cpu().tolist()
+            guard_state.last_e_perp = float(vals[0])
+            guard_state.max_row_e_perp = max(guard_state.max_row_e_perp, float(vals[0]))
+            guard_state.max_excess_e_perp = max(guard_state.max_excess_e_perp, float(vals[1]))
+            guard_state.effective_threshold = float(vals[2])
+            guard_state.causal_e_perp = max(guard_state.causal_e_perp, float(vals[3]))
+            guard_state.causal_delta_rel = max(guard_state.causal_delta_rel, float(vals[4]))
+            guard_state.causal_norm_drift = max(guard_state.causal_norm_drift, float(vals[5]))
+
+        guard_state._flush_fn = _flush_sf
+
+        def _sf_guard_fn(l_idx: int, x: torch.Tensor, u_mat: torch.Tensor, _ctrl: AttachedController) -> None:
+            do_chk = _should_check_layer(l_idx, x)
+            sf_state["checked_last"] = do_chk
+            if not do_chk:
+                return
+            ref_w, u_w = _get_sf_tensors(l_idx, x, u_mat)
+            if ref_w is None:
+                if eff_require_cal:
+                    raise StarbodyPolicyError(
+                        f"Missing calibrated baseline for layer {l_idx} (`require_calibrated_baseline=True`; TOFU seeding blocked)."
+                    )
+                guard_state.uncalibrated_baseline_used = True
+                return
+            acc = _ensure_acc(x.device, x.dtype)
+            xl = x.detach()[:, -1, :] if x.ndim == 3 else x.detach()
+            if xl.ndim == 1:
+                xl = xl.unsqueeze(0)
+            be_val = max(base_energy_map.get(l_idx, 1.0), 1.0)
+            bf_val = max(0.0, spread_mult * base_spread_map.get(l_idx, 0.0))
+            rel_thr_val = max_budget + bf_val
+            d = xl - ref_w
+            raw = ((d * d).sum(dim=-1) - (d @ u_w).square().sum(dim=-1)).clamp_min(0.0)
+            x_en = (xl * xl).sum(dim=-1).clamp_min(be_val)
+            rel = (raw / x_en).max().to(torch.float32)
+            excess = (rel - bf_val).clamp_min(0.0)
+            acc["last_rel"] = rel
+            acc["max_excess"] = torch.maximum(acc["max_excess"], excess)
+            acc["last_thr"] = acc["last_thr"].new_tensor(float(rel_thr_val))
+
+        def _sf_post_step(
+            l_idx: int,
+            x_pre: torch.Tensor,
+            x_post: torch.Tensor,
+            u_mat: torch.Tensor,
+            ctrl: AttachedController,
+        ) -> torch.Tensor:
+            if not record_causal_metrics and eff_max_causal_ep is None and eff_max_causal_nd is None:
+                return x_post
+            if not sf_state["checked_last"]:
+                return x_post
+            if eff_max_causal_ep is not None or eff_max_causal_nd is not None:
+                # Preserve exact rollback semantics when explicit causal rollback limits are requested.
+                f64_dev = float64_device(x_pre.device)
+                pre_last = x_pre.detach()[:, -1, :] if x_pre.ndim == 3 else x_pre.detach()
+                post_last = x_post.detach()[:, -1, :] if x_post.ndim == 3 else x_post.detach()
+                if pre_last.ndim == 1:
+                    pre_last = pre_last.unsqueeze(0)
+                    post_last = post_last.unsqueeze(0)
+                pre_64 = pre_last.to(device=f64_dev, dtype=torch.float64)
+                post_64 = post_last.to(device=f64_dev, dtype=torch.float64)
+                diff_64 = post_64 - pre_64
+                u_64 = u_mat.detach().to(device=f64_dev, dtype=torch.float64)
+                diff_perp = diff_64 - (diff_64 @ u_64) @ u_64.T
+                n_pre = torch.linalg.norm(pre_64, dim=-1).clamp(min=1e-12)
+                n_post = torch.linalg.norm(post_64, dim=-1)
+                ep_rows = torch.sum(diff_perp ** 2, dim=-1).clamp(min=0.0) / torch.clamp(n_pre ** 2, min=1.0)
+                nd_rows = torch.abs(n_post - n_pre) / n_pre
+                dr_rows = torch.linalg.norm(diff_64, dim=-1) / n_pre
+                acc = _ensure_acc(x_pre.device, x_pre.dtype)
+                acc["max_causal_ep"] = torch.maximum(acc["max_causal_ep"], ep_rows.max().to(device=x_pre.device, dtype=torch.float32))
+                acc["max_causal_dr"] = torch.maximum(acc["max_causal_dr"], dr_rows.max().to(device=x_pre.device, dtype=torch.float32))
+                acc["max_causal_nd"] = torch.maximum(acc["max_causal_nd"], nd_rows.max().to(device=x_pre.device, dtype=torch.float32))
+                ep_bad = ep_rows > eff_max_causal_ep if eff_max_causal_ep is not None else torch.zeros_like(ep_rows, dtype=torch.bool)
+                nd_bad = nd_rows > eff_max_causal_nd if eff_max_causal_nd is not None else torch.zeros_like(nd_rows, dtype=torch.bool)
+                if bool(torch.any(ep_bad | nd_bad).item()):
+                    guard_state.causal_rollback_count += 1
+                    guard_state.exited = True
+                    ctrl.active_dose_s = 0.0
+                    guard_state.active_dose_s = 0.0
+                    return x_pre
+                return x_post
+
+            _, u_w = _get_sf_tensors(l_idx, x_pre, u_mat)
+            acc = _ensure_acc(x_pre.device, x_pre.dtype)
+            pre_last = x_pre.detach()[:, -1, :] if x_pre.ndim == 3 else x_pre.detach()
+            post_last = x_post.detach()[:, -1, :] if x_post.ndim == 3 else x_post.detach()
+            if pre_last.ndim == 1:
+                pre_last = pre_last.unsqueeze(0)
+                post_last = post_last.unsqueeze(0)
+            dl = post_last - pre_last
+            dl_en = (dl * dl).sum(dim=-1)
+            n_pre_sq = (pre_last * pre_last).sum(dim=-1).clamp_min(1.0)
+            n_pre = (pre_last * pre_last).sum(dim=-1).clamp_min(1e-12).sqrt()
+            n_post = (post_last * post_last).sum(dim=-1).clamp_min(0.0).sqrt()
+            c_ep = ((dl_en - (dl @ u_w).square().sum(dim=-1)).clamp_min(0.0) / n_pre_sq).max().to(torch.float32)
+            c_dr = (dl_en.clamp_min(0.0).sqrt() / n_pre).max().to(torch.float32)
+            c_nd = ((n_post - n_pre).abs() / n_pre).max().to(torch.float32)
+            acc["max_causal_ep"] = torch.maximum(acc["max_causal_ep"], c_ep)
+            acc["max_causal_dr"] = torch.maximum(acc["max_causal_dr"], c_dr)
+            acc["max_causal_nd"] = torch.maximum(acc["max_causal_nd"], c_nd)
+            return x_post
+
+        setattr(_sf_guard_fn, "post_step", _sf_post_step)
+        return _sf_guard_fn, guard_state
 
     def _guard_fn(l_idx: int, x: torch.Tensor, u_mat: torch.Tensor, ctrl: AttachedController) -> None:
         f64_dev = float64_device(x.device)

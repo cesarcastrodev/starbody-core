@@ -104,11 +104,14 @@ def _compute_calibrated_control_e_perp(guard_state: Optional[GuardRuntimeState])
     Computes control-plane `E_perp` relative to the cartridge's calibrated benign spread floor,
     paired with the actuator's causal post-step orthogonal leakage (`causal_e_perp`).
     """
+    if guard_state is not None:
+        guard_state.flush_telemetry()
     raw_rel = float(guard_state.last_e_perp) if guard_state is not None else 0.0
     eff_thr = float(guard_state.effective_threshold) if guard_state is not None else 0.0
     max_b = float(guard_state.max_e_perp_budget) if guard_state is not None else 0.0
     benign_floor = max(0.0, eff_thr - max_b) if eff_thr > 0.0 else 0.0
-    excess_ep = max(0.0, raw_rel - benign_floor)
+    max_ex = float(guard_state.max_excess_e_perp) if guard_state is not None else 0.0
+    excess_ep = max(max_ex, max(0.0, raw_rel - benign_floor))
     causal_ep = float(guard_state.causal_e_perp) if guard_state is not None else 0.0
     causal_dr = float(guard_state.causal_delta_rel) if guard_state is not None else 0.0
     return {
@@ -203,6 +206,7 @@ class StarbodyServingRuntime:
         control_plane_ledger_path: Optional[Union[str, Path]] = None,
         tool_reversibility_map: Optional[Mapping[str, str]] = None,
         rag_db_path: str = ":memory:",
+        guard_decode_mode: str = "prefill_all_decode_tail_robin",
     ) -> None:
         enforce_precision_and_seed(20261117)
         self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
@@ -291,6 +295,13 @@ class StarbodyServingRuntime:
         self.cartridges: Dict[str, VerifiedCartridge] = {}
         self.cartridge_paths: Dict[str, str] = {}
         self.cartridge_history: Dict[str, List[Tuple[VerifiedCartridge, str]]] = {}
+        self._cartridge_gpu_cache: Dict[str, Dict[str, Any]] = {}
+        eff_gd_mode = str(guard_decode_mode or "prefill_all_decode_tail_robin").lower().strip()
+        if eff_gd_mode not in ("all", "prefill_all_decode_tail_robin"):
+            raise ValueError(
+                f"Unsupported guard_decode_mode '{guard_decode_mode}'; use 'all' or 'prefill_all_decode_tail_robin'."
+            )
+        self.guard_decode_mode: str = eff_gd_mode
         self.audit_log: deque[Dict[str, Any]] = deque(maxlen=256)
         self._metrics_lock = threading.Lock()
         self._metrics: Dict[str, Any] = {
@@ -375,6 +386,7 @@ class StarbodyServingRuntime:
             )
         self.cartridges[name] = ver
         self.cartridge_paths[name] = str(Path(cartridge_path).resolve())
+        self._cartridge_gpu_cache.pop(name, None)
         logger.info("[Starbody Serve] %s -> %s", name, ver.format_receipt_line())
         return ver
 
@@ -412,6 +424,7 @@ class StarbodyServingRuntime:
         new_path = str(Path(cartridge_path).resolve())
         self.cartridges[name] = new_ver
         self.cartridge_paths[name] = new_path
+        self._cartridge_gpu_cache.pop(name, None)
         logger.info("[Starbody Serve] swapped %s -> %s", name, new_ver.format_receipt_line())
         return {
             "status": "swapped",
@@ -432,6 +445,7 @@ class StarbodyServingRuntime:
         prev_ver, prev_path = stack.pop()
         self.cartridges[name] = prev_ver
         self.cartridge_paths[name] = prev_path
+        self._cartridge_gpu_cache.pop(name, None)
         return {
             "status": "rolled_back",
             "name": name,
@@ -447,6 +461,7 @@ class StarbodyServingRuntime:
         self.cartridges.pop(name, None)
         self.cartridge_paths.pop(name, None)
         self.cartridge_history.pop(name, None)
+        self._cartridge_gpu_cache.pop(name, None)
         return True
 
     def record_request_telemetry(
@@ -603,7 +618,7 @@ class StarbodyServingRuntime:
             if halted_now:
                 self._metrics["tier3_halts_total"] += 1
 
-    def _attach_capture_hook(self, holder: Dict[str, Optional[torch.Tensor]]) -> Optional[Any]:
+    def _attach_capture_hook(self, holder: Dict[str, Any]) -> Optional[Any]:
         try:
             layers = self.adapter.get_layers()
         except Exception:
@@ -612,13 +627,17 @@ class StarbodyServingRuntime:
             return None
 
         def _cap(_mod: nn.Module, _inp: Any, out: Any) -> None:
-            sig = _pool_hidden_to_signal16(out)
-            if sig is not None:
-                holder["vec"] = sig
+            t = out[0] if isinstance(out, (tuple, list)) and out else out
+            if isinstance(t, torch.Tensor) and t.numel() > 0:
+                holder["raw_gpu"] = t.detach()
 
         return layers[-1].register_forward_hook(_cap)
 
-    def _resolve_obs_signal(self, holder: Dict[str, Optional[torch.Tensor]], text: str) -> Tuple[torch.Tensor, str]:
+    def _resolve_obs_signal(self, holder: Dict[str, Any], text: str) -> Tuple[torch.Tensor, str]:
+        if holder.get("raw_gpu") is not None:
+            sig = _pool_hidden_to_signal16(holder["raw_gpu"])
+            if sig is not None:
+                return sig, "white_box"
         if holder.get("vec") is not None:
             return holder["vec"].detach().cpu().to(torch.float64), "white_box"  # type: ignore[union-attr]
         fb = _hash_text_features(text, dim=16).to(torch.float64)
@@ -781,21 +800,42 @@ class StarbodyServingRuntime:
         chosen_dose: float,
         guard: bool,
         position_mode: str,
+        *,
+        cartridge_name: Optional[str] = None,
     ) -> Tuple[GeodesicSOKKnob, Optional[GuardRuntimeState]]:
-        u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(ver.tensors)
-        u_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32) for idx, t in u_raw.items()}
-        a_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32) for idx, t in a_raw.items()}
-        baselines_64 = {idx: to_float64_safe(t, target_dev=self.adapter.device) for idx, t in base_raw.items()}
+        cache_key = cartridge_name or ver.manifest_sha256
+        cached = self._cartridge_gpu_cache.get(cache_key)
+        if cached is None or cached.get("manifest_sha256") != ver.manifest_sha256:
+            u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(ver.tensors)
+            u_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32).contiguous() for idx, t in u_raw.items()}
+            a_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32).contiguous() for idx, t in a_raw.items()}
+            baselines_64 = {idx: to_float64_safe(t, target_dev=self.adapter.device) for idx, t in base_raw.items()}
+            cached = {
+                "manifest_sha256": ver.manifest_sha256,
+                "u_map": u_map,
+                "a_map": a_map,
+                "baselines_64": baselines_64,
+                "external_cache": {},
+            }
+            self._cartridge_gpu_cache[cache_key] = cached
+
+        u_map = cached["u_map"]
+        a_map = cached["a_map"]
+        baselines_64 = cached["baselines_64"]
 
         guard_fn = None
         guard_state: Optional[GuardRuntimeState] = None
+        use_sf = bool(self.temporal_os is not None)
         if guard:
             guard_fn, guard_state = build_normalized_guard_fn(
                 ver,
                 baselines_64,
                 chosen_dose,
                 emit_warnings=False,
-                record_causal_metrics=(self.temporal_os is not None),
+                record_causal_metrics=use_sf,
+                sync_free=use_sf,
+                decode_guard_mode=self.guard_decode_mode if use_sf else "all",
+                target_layer_indices=sorted(u_map.keys()),
             )
 
         spec_dict = ver.manifest.get("controller_spec")
@@ -819,6 +859,7 @@ class StarbodyServingRuntime:
                 guard_fn=guard_fn,
                 position_mode=position_mode,
                 normalize_by_layers=bool(ver.manifest.get("normalize_by_layers", False)),
+                external_cache=cached["external_cache"],
             )
         return knob, guard_state
 
@@ -850,6 +891,7 @@ class StarbodyServingRuntime:
                 chosen_dose=dose_val,
                 guard=bool(spec.get("guard", True)),
                 position_mode=pos_mode,
+                cartridge_name=cname,
             )
             ctx = knob.attach(self.adapter, dose_s=dose_val, position_mode=pos_mode)
 
@@ -947,6 +989,8 @@ class StarbodyServingRuntime:
             cp_verdict["benign_spread_floor"] = ep_cal["benign_spread_floor"]
             cp_verdict["causal_e_perp"] = ep_cal["causal_e_perp"]
             cp_verdict["causal_delta_rel"] = ep_cal["causal_delta_rel"]
+            cp_verdict["sync_free"] = bool(guard_state.sync_free) if guard_state is not None else True
+            cp_verdict["guard_decode_mode"] = self.guard_decode_mode
             steering_info["control_plane"] = cp_verdict
 
         return {
@@ -1086,6 +1130,7 @@ class StarbodyServingRuntime:
                 chosen_dose=dose_val,
                 guard=bool(spec.get("guard", True)),
                 position_mode=pos_mode,
+                cartridge_name=cname,
             )
             knob.guard_fn = _wrap_guard_with_abort(getattr(knob, "guard_fn", None), abort_event)
 
@@ -1230,6 +1275,8 @@ class StarbodyServingRuntime:
             cp_verdict["benign_spread_floor"] = ep_cal["benign_spread_floor"]
             cp_verdict["causal_e_perp"] = ep_cal["causal_e_perp"]
             cp_verdict["causal_delta_rel"] = ep_cal["causal_delta_rel"]
+            cp_verdict["sync_free"] = bool(guard_state.sync_free) if guard_state is not None else True
+            cp_verdict["guard_decode_mode"] = self.guard_decode_mode
             steering_info["control_plane"] = cp_verdict
         yield {"type": "done", "result": result}
 
@@ -1462,6 +1509,8 @@ def create_serving_app(
             }
         return JSONResponse({
             "enabled": runtime.temporal_os is not None,
+            "sync_free": runtime.temporal_os is not None,
+            "guard_decode_mode": runtime.guard_decode_mode,
             "architecture": inspect_control_plane_architecture(),
             "sensor_envelope": dict(LAYER3_SENSOR_ENVELOPE),
             "summary": runtime.temporal_os.summary() if runtime.temporal_os is not None else None,

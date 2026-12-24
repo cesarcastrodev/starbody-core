@@ -665,3 +665,32 @@ def test_encrypted_seed_pems_context_bounds_verify_before_decompress_and_exact_s
         verify_cartridge(extra_sig_cart, public_key=pq_kp.public_key, require_signature=True)
 
 
+def test_load_private_key_32byte_seed_starting_with_brace(tmp_path: Path) -> None:
+    seed_brace = b"{\xe9" + b"\x11" * 30
+    seed_ws_brace = b" {\xe9" + b"\x22" * 29
+    assert len(seed_brace) == 32 and len(seed_ws_brace) == 32
+
+    ed_seed_path = tmp_path / "starbody_ed25519.seed"
+    ed_seed_path.write_bytes(seed_brace)
+    ed_kp = load_private_key(ed_seed_path)
+    assert ed_kp.alg == "ed25519" and ed_kp.seed_bytes_raw() == seed_brace
+
+    ed_ws_path = tmp_path / "starbody_ed25519_ws.seed"
+    ed_ws_path.write_bytes(seed_ws_brace)
+    ed_ws_kp = load_private_key(ed_ws_path)
+    assert ed_ws_kp.alg == "ed25519" and ed_ws_kp.seed_bytes_raw() == seed_ws_brace
+
+    if probe_pqc_backend(force_refresh=True)["can_sign"]:
+        pq_seed_path = tmp_path / "starbody_mldsa87.seed"
+        pq_seed_path.write_bytes(seed_brace)
+        pq_kp = load_private_key(pq_seed_path)
+        assert pq_kp.alg == "ml-dsa-87" and pq_kp.seed_bytes_raw() == seed_brace
+
+    bad_json_bytes = b'{"bad":"json_descriptor_32byte"}'
+    assert len(bad_json_bytes) == 32
+    bad_json_path = tmp_path / "starbody_hybrid.json"
+    bad_json_path.write_bytes(bad_json_bytes)
+    with pytest.raises(StarbodyIntegrityError):
+        load_private_key(bad_json_path)
+
+

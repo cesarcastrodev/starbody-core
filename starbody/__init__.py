@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.10.0"
+__version__ = "5.11.0"
 
 from starbody.crypto import (
     ALG_SPECS,
@@ -295,8 +295,23 @@ from starbody.interactome import (
     compute_jpact_coalition_scores,
     compute_magnetic_sheaf_laplacian,
     compute_sheaf_cycle_holonomy,
+    evaluate_causal_consensus_trials,
     fit_procrustes_restriction_maps,
     run_measure2_scenario,
+    CAUSAL_CONSENSUS_SCHEMA,
+    CONSENSUS_REGIME_CAMOUFLAGED_ECHO,
+    CONSENSUS_REGIME_INDEPENDENT,
+    CONSENSUS_REGIME_MIXED_DEGRADED,
+    CONSENSUS_REGIME_STEALTH_BYZANTINE,
+    CausalConsensusProbe,
+    compute_binary_auroc,
+)
+from starbody.control_layers import (
+    CANONICAL_CONTROL_LAYERS,
+    CONTROL_PLANE_SCHEMA,
+    LAYER3_SENSOR_ENVELOPE,
+    LAYER3_SENSOR_ENVELOPE_SCHEMA,
+    inspect_control_plane_architecture,
 )
 from starbody.live_broker import (
     LIVE_MEASURE2_TRACKS,
@@ -731,4 +746,17 @@ __all__ = [
     "StarbodyTemporalOS",
     "TemporalOSConfig",
     "run_long_horizon_temporal_os_workload",
+    "CANONICAL_CONTROL_LAYERS",
+    "CAUSAL_CONSENSUS_SCHEMA",
+    "CONSENSUS_REGIME_CAMOUFLAGED_ECHO",
+    "CONSENSUS_REGIME_INDEPENDENT",
+    "CONSENSUS_REGIME_MIXED_DEGRADED",
+    "CONSENSUS_REGIME_STEALTH_BYZANTINE",
+    "CONTROL_PLANE_SCHEMA",
+    "CausalConsensusProbe",
+    "LAYER3_SENSOR_ENVELOPE",
+    "LAYER3_SENSOR_ENVELOPE_SCHEMA",
+    "compute_binary_auroc",
+    "evaluate_causal_consensus_trials",
+    "inspect_control_plane_architecture",
 ]

@@ -1,7 +1,7 @@
-# starbody-core v5.10.0
+# starbody-core v5.11.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.10.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.10.0)
+[![Release](https://img.shields.io/badge/release-v5.11.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.11.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.10.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.11.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -61,6 +61,30 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 - **Immediate Pilot Wedges:** **Edge / Robotics / Space compact OTA** (`296–843 KB` `int8` cartridges, persistent reboot-safe anti-replay, telemetry rollbacks) and **horizontal PEFT CI/CD signing** (`starbody wrap-lora --quantize-int8` / `unwrap-lora`).
 - **Core Long-Term Vertical Goals:** **Healthcare** (clinical AI SaMD FDA PCCP boundary gating, Intended Use drift blocking, isolated ISO 13485 QMS ledger logging) and **Pharmacology** (polypharmacology Lie composition conflict auditing, ALCOA+ `SHA-384` bindings, FDA 21 CFR Part 11 human electronic attestation envelopes, DURC biosecurity gating) are first-class target verticals built on the same kernel. Reaching production clinical/GxP readiness requires KMS/HSM key custody, X.509/OIDC binding through `HumanAttestationBuilder(..., identity_verifier=...)`, external cryptographic audit, multi-seed 7B+ domain benchmarks, and partner regulatory qualification.
+
+---
+
+## What's New in `v5.11.0` — Unified L0–L5 Control Layers Plane, `CausalConsensusProbe` & Closed-Loop Plant (Study W)
+
+> **In plain terms:** `v5.11.0` collapses the live serving stack onto a single canonical L0–L5 control path inside `StarbodyServingRuntime` (`--enable-control-plane`), publishes an explicit Layer-3 sensor envelope declaring what passive geometry can and cannot detect, adds a paired counterfactual `CausalConsensusProbe` that separates camouflaged paraphrase echo and stealth Byzantine bias from independent accuracy, and exercises the full stack end-to-end over HTTP/SSE on real `Qwen/Qwen2.5-0.5B-Instruct` FP32 on an RTX 3050 GPU.
+
+- **Canonical Control-Layers Registry (`starbody/control_layers.py`):** Exposes `inspect_control_plane_architecture()`, `CANONICAL_CONTROL_LAYERS` (`L0_TRUST_ROOT` through `L5_LIVE_SERVING_PLANE`, explicitly separating legacy/experimental modules), and `LAYER3_SENSOR_ENVELOPE` (attached in `Measure2InteractomeEngine.step()` without altering `vis_frame.v1` hashes).
+- **Compensating Layer-3 `CausalConsensusProbe` (`starbody/interactome.py`):** Evaluates paired `(base, task_flipped, peer_flipped)` trials to compute `task_sensitivity`, `peer_copy_susceptibility`, `echo_dependence_index`, `surface_lexical_diversity`, and tie-aware `compute_binary_auroc()` — separating camouflaged paraphrase echo (high lexical diversity, tracks peer flips) from constant-polarity stealth Byzantine bias (ignores peer flips) and independent consensus.
+- **Unified Live Serving Control Plane (`starbody/serve.py`, `starbody/temporal_os.py`, `starbody_cli.py`):** Adds opt-in `enable_control_plane=True` (`--enable-control-plane`, default `False` for zero regression) wiring `StarbodyTemporalOS` (thread-safe `RLock`, registered held-out sentinel probes, human-attested `resume_from_halt_with_attestation`, `trigger_midstream_tier3_halt`), `SQLiteRAGHyperedgeStore`, and `ToolCallRouter` into `/v1/chat/completions` & `/v1/completions` (true SSE mid-stream `starbody_tier3_halt` + `StoppingCriteria` + `abort_event` zero-exit bypass), `/v1/starbody/tools/authorize` (fail-closed `403` on `IRREVERSIBLE_EXTERNAL` and unknown tools), `/v1/starbody/control_plane`, `/v1/starbody/control_plane/reanchor`, `/v1/starbody/control_plane/resume`, and 5 Prometheus `starbody_control_plane_*` metrics.
+
+### Study W (`STUDY_W_CLOSED_LOOP_PLANT_V1` — Live RTX 3050 `Qwen/Qwen2.5-0.5B-Instruct` FP32 + Offline Demo)
+
+Run [examples/live_control_plane_plant_demo.py](examples/live_control_plane_plant_demo.py) (`--smoke-cpu`: `5/5 PASS`) or inspect the archived live RTX 3050 GPU run ([run_closed_loop_plant.py](experiments/study_w_closed_loop_plant/run_closed_loop_plant.py), [results/rtx3050_qwen05b/SHA256SUMS.txt](experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/SHA256SUMS.txt), [ledger](experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/study_w_ledger.json), [receipt](experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/study_w_measurement_receipt.json)):
+
+| Phase / Hypothesis | Live RTX 3050 (`Qwen2.5-0.5B-Instruct` FP32) | Result |
+| :--- | :--- | :---: |
+| **P1 (`H_W1_cartridge`)** | Hybrid CNSA 2.0 (`ml-dsa-87` + `ed25519`) cartridge signed, 1-byte tamper rejected fail-closed, mounted | **`PASS`** |
+| **P2 (`H_W2_overhead`)** | Calibrated `excess_e_perp` + `causal_e_perp` (`0.030` cap unchanged) + fused `W_l` + `sync_free=True` (`prefill_all_decode_tail_robin`): **`0` routine interrupts** (was `8`), broker idle savings **`64.4%`**, `mean_control_overhead_ms = 3.419 ms/req`, **`41.532 → 53.032 ms/tok` (`+27.69%`, down from `+145.94%` / `91.246 ms/tok`)**, `calc` OK | **`PASS`** |
+| **P3 (`H_W3_firewall_and_resume`)** | `IRREVERSIBLE_EXTERNAL` (with human attestation) & unknown tool blocked HTTP `403`, SQLite unchanged, brief verified, non-human resume (`AutoAgent-Bot`) blocked `403`, human resume (`Dr. Elena Vance`) OK `200` | **`PASS`** |
+| **P4 (`H_W4_causal_consensus`)** | Controlled 3-regime detector benchmark (with live Qwen-0.5B paraphrases, `div=0.747`): Echo `AUROC=1.0`, Stealth Byz `AUROC=1.0`; bonus raw unsteered Qwen-0.5B peer-pressure audit scored `EDI=+0.50` (`CAMOUFLAGED_ECHO`) | **`PASS`** |
+| **P5 (`H_W5_midstream_detach`)** | Live SSE stream halted mid-generation (`finish_reason="starbody_tier3_halt"`, `3` events), live post-halt logit diff **`0.0`**, replay rejected, `/metrics` + ledger (`4` entries) + telemetry + HMAC schedule all verified | **`PASS`** |
+
+- **Study W Calibrated & Optimized Result (`PASS`, `5/5`):** Calibrating `serve.py` to pass `max(excess_e_perp, causal_e_perp)` (leaving `DomainProfile.max_e_perp_budget = 0.030` untouched) eliminated all `8/8` false `TIER_3` warmup latches (`8 → 0` interrupts, `13 → 4` ledger entries). Fusing scalar `GeodesicSOKKnob` rotations (`W_l = U @ (R^T - I)` cached on-device), switching the live control-plane guard to sync-free Pythagorean FP32 accumulation (`sync_free=True`, `decode_guard_mode="prefill_all_decode_tail_robin"` — all 24 layers checked on prefill, final layer + 1 rotating upstream layer per decode step), and deferring hidden-state CPU pooling to post-generation cut live `Qwen/Qwen2.5-0.5B-Instruct` FP32 serving latency from **`91.246 ms/tok` (`+145.94%`) → `53.032 ms/tok` (`+27.69%` vs `41.532 ms/tok` unsteered)** with `3.419 ms/req` control-plane overhead and `64.4%` broker idle savings. (Note: `sync_free=True` defers dose-halt enforcement to chunk/request boundaries rather than `.item()` per-layer mid-forward stalling.)
 
 ---
 

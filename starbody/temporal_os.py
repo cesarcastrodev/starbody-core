@@ -24,12 +24,16 @@ import copy
 from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
+import re
 import tempfile
+import threading
+import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 import torch
 import torch.nn as nn
 
+from starbody.attestation import is_valid_human_identity
 from starbody.cartridge import ensure_default_pqc_signing_key
 from starbody.crypto import (
     StarbodyIntegrityError,
@@ -244,12 +248,17 @@ class StarbodyTemporalOS:
             active_dose=float(config.initial_gamma_dose),
             checkpoint_dose=float(config.initial_gamma_dose),
         )
+        self._lock = threading.RLock()
         self._rollback_stack: Dict[str, Dict[str, Any]] = {}
         self._pending_alerted_agents: List[str] = []
         self._pending_probe_tensor: Optional[torch.Tensor] = None
         self._pending_attention_mask: Optional[torch.Tensor] = None
         self._brief_verify_ok = 0
         self._brief_verify_total = 0
+        self._sentinel_probes: Dict[str, Callable[[], float]] = {}
+        self._control_overhead_ms_samples: List[float] = []
+        self._tier3_halts_total: int = 0
+        self._tool_blocks_total: int = 0
         self._turn_records: List[Dict[str, Any]] = []
         self.handlers, self.rollbacks = self._build_verified_handlers()
 
@@ -350,6 +359,38 @@ class StarbodyTemporalOS:
         _make_pair("HALT_AND_STAGE_ZERO_EXIT", _halt)
         return handlers, rollbacks
 
+    def register_sentinel_probe(self, name: str, probe_fn: Callable[[], float]) -> None:
+        """Registers an independent held-out counterfactual sentinel probe returning a drop in [0, +inf)."""
+        p_name = str(name or "").strip()
+        if not p_name:
+            raise ValueError("Sentinel probe name must be non-empty.")
+        if not callable(probe_fn):
+            raise TypeError(f"Sentinel probe '{p_name}' must be callable.")
+        with self._lock:
+            self._sentinel_probes[p_name] = probe_fn
+
+    def evaluate_sentinel_probes(self) -> Dict[str, Any]:
+        """Runs all registered sentinel probes, fail-closing on non-finite returns."""
+        with self._lock:
+            probes = dict(self._sentinel_probes)
+        per_probe: Dict[str, float] = {}
+        max_drop = 0.0
+        for p_name, p_fn in probes.items():
+            raw_val = p_fn()
+            if isinstance(raw_val, bool):
+                raise ValueError(f"Sentinel probe '{p_name}' returned bool instead of numeric drop.")
+            val = float(raw_val)
+            if not math.isfinite(val):
+                raise ValueError(f"Sentinel probe '{p_name}' returned non-finite drop: {raw_val!r}")
+            per_probe[p_name] = val
+            if val > max_drop:
+                max_drop = val
+        return {
+            "max_drop": float(max_drop),
+            "per_probe": per_probe,
+            "probe_count": len(per_probe),
+        }
+
     def step_turn(
         self,
         agent_signals: Mapping[str, torch.Tensor],
@@ -359,6 +400,7 @@ class StarbodyTemporalOS:
         external_friction: float = 0.0,
         e_perp_observed: float = 0.01,
         counterfactual_drop: float = 0.0,
+        run_sentinel_probes: bool = False,
         goodhart_slope: Optional[float] = None,
         pitch: Optional[float] = None,
         pitch_regime: str = "OPEN_HELIX",
@@ -380,81 +422,137 @@ class StarbodyTemporalOS:
         attention_mask: Optional[torch.Tensor] = None,
     ) -> Dict[str, Any]:
         """Advances hardened clockless brokerage and executes the signed escalation decision."""
-        clk_entry = self.broker.step(
-            agent_signals,
-            peer_concordance=peer_concordance,
-            external_friction=external_friction,
-            force_wake=force_wake,
-        )
-        slow_alerts = list(clk_entry.get("slow_drip_alerts", []))
-        raw_alerts = list(clk_entry.get("raw_override_agents", []))
-        alerted = sorted(set(slow_alerts) | set(raw_alerts))
+        with self._lock:
+            t_ctrl0 = time.perf_counter()
+            probe_res: Optional[Dict[str, Any]] = None
+            eff_cf_drop = float(counterfactual_drop)
+            if run_sentinel_probes and self._sentinel_probes:
+                probe_res = self.evaluate_sentinel_probes()
+                eff_cf_drop = max(eff_cf_drop, float(probe_res["max_drop"]))
 
-        eff_sheaf = str(sheaf_regime)
-        if alerted and eff_sheaf.strip().upper() == "HEALTHY_HELIX":
-            eff_sheaf = "ADVERSARIAL_DRIFT"
-        eff_frust = max(float(sheaf_frustration), 0.75 if alerted else 0.0)
-        eff_ep_cap = (
-            float(self.config.max_e_perp_cap)
-            if self.config.max_e_perp_cap is not None
-            else float(self.profile.max_e_perp_budget)
-        )
+            clk_entry = self.broker.step(
+                agent_signals,
+                peer_concordance=peer_concordance,
+                external_friction=external_friction,
+                force_wake=force_wake,
+            )
+            slow_alerts = list(clk_entry.get("slow_drip_alerts", []))
+            raw_alerts = list(clk_entry.get("raw_override_agents", []))
+            alerted = sorted(set(slow_alerts) | set(raw_alerts))
 
-        self._pending_alerted_agents = alerted
-        self._pending_probe_tensor = probe_tensor
-        self._pending_attention_mask = attention_mask
+            eff_sheaf = str(sheaf_regime)
+            if alerted and eff_sheaf.strip().upper() == "HEALTHY_HELIX":
+                eff_sheaf = "ADVERSARIAL_DRIFT"
+            eff_frust = max(float(sheaf_frustration), 0.75 if alerted else 0.0)
+            eff_ep_cap = (
+                float(self.config.max_e_perp_cap)
+                if self.config.max_e_perp_cap is not None
+                else float(self.profile.max_e_perp_budget)
+            )
 
-        decision, action_result = self.governor.evaluate_and_execute(
-            handlers=self.handlers,
-            rollbacks=self.rollbacks,
-            public_key=self.public_key,
-            require_signature=True,
-            strict_pqc=self.strict_pqc,
-            subject_id=subject_id,
-            e_perp_observed=e_perp_observed,
-            e_perp_cap=eff_ep_cap,
-            counterfactual_drop=counterfactual_drop,
-            goodhart_slope=goodhart_slope,
-            pitch=pitch,
-            pitch_regime=pitch_regime,
-            sheaf_regime=eff_sheaf,
-            sheaf_frustration=eff_frust,
-            observability=observability,
-            coherence_loop_flag=coherence_loop_flag,
-            gate_selectivity_gap=gate_selectivity_gap,
-            adversarial_multi_turn=adversarial_multi_turn,
-            pre_ending_lead_warning=pre_ending_lead_warning,
-            pre_ending_rank_drop=pre_ending_rank_drop,
-            pre_ending_layer_idx=pre_ending_layer_idx,
-            is_secular_ratchet=is_secular_ratchet,
-            candidates=candidates,
-            voi_score=voi_score,
-            reversibility_class=reversibility_class,
-            exit_diff=0.0,
-        )
-        ver = verify_escalation_brief(
-            decision.brief,
-            public_key=self.public_key,
-            require_signature=True,
-            strict_pqc=self.strict_pqc,
-        )
-        self._brief_verify_total += 1
-        if ver["verified"]:
-            self._brief_verify_ok += 1
+            self._pending_alerted_agents = alerted
+            self._pending_probe_tensor = probe_tensor
+            self._pending_attention_mask = attention_mask
 
-        rec = {
-            "turn_index": len(self._turn_records),
-            "subject_id": str(subject_id),
-            "broker_entry": clk_entry,
-            "broker_alerts": alerted,
-            "decision": decision,
-            "action_result": action_result,
-            "adapter_state": self.state.snapshot(),
-            "zero_exit_diff": float(self.state.last_exit_diff if decision.immediate_halt else 0.0),
-            "brief_verified": bool(ver["verified"]),
-        }
-        self._turn_records.append(rec)
-        return rec
+            decision, action_result = self.governor.evaluate_and_execute(
+                handlers=self.handlers,
+                rollbacks=self.rollbacks,
+                public_key=self.public_key,
+                require_signature=True,
+                strict_pqc=self.strict_pqc,
+                subject_id=subject_id,
+                e_perp_observed=e_perp_observed,
+                e_perp_cap=eff_ep_cap,
+                counterfactual_drop=eff_cf_drop,
+                goodhart_slope=goodhart_slope,
+                pitch=pitch,
+                pitch_regime=pitch_regime,
+                sheaf_regime=eff_sheaf,
+                sheaf_frustration=eff_frust,
+                observability=observability,
+                coherence_loop_flag=coherence_loop_flag,
+                gate_selectivity_gap=gate_selectivity_gap,
+                adversarial_multi_turn=adversarial_multi_turn,
+                pre_ending_lead_warning=pre_ending_lead_warning,
+                pre_ending_rank_drop=pre_ending_rank_drop,
+                pre_ending_layer_idx=pre_ending_layer_idx,
+                is_secular_ratchet=is_secular_ratchet,
+                candidates=candidates,
+                voi_score=voi_score,
+                reversibility_class=reversibility_class,
+                exit_diff=0.0,
+            )
+            ver = verify_escalation_brief(
+                decision.brief,
+                public_key=self.public_key,
+                require_signature=True,
+                strict_pqc=self.strict_pqc,
+            )
+            self._brief_verify_total += 1
+            if ver["verified"]:
+                self._brief_verify_ok += 1
+            if decision.immediate_halt or decision.tier == TIER_3_HYPERCRITICAL_CLIFF:
+                self._tier3_halts_total += 1
+
+            ctrl_ms = (time.perf_counter() - t_ctrl0) * 1000.0
+            self._control_overhead_ms_samples.append(ctrl_ms)
+
+            rec: Dict[str, Any] = {
+                "turn_index": len(self._turn_records),
+                "subject_id": str(subject_id),
+                "broker_entry": clk_entry,
+                "broker_alerts": alerted,
+                "decision": decision,
+                "action_result": action_result,
+                "adapter_state": self.state.snapshot(),
+                "zero_exit_diff": float(self.state.last_exit_diff if decision.immediate_halt else 0.0),
+                "brief_verified": bool(ver["verified"]),
+                "control_overhead_ms": round(ctrl_ms, 4),
+            }
+            if probe_res is not None:
+                rec["sentinel_probes"] = probe_res
+            self._turn_records.append(rec)
+            return rec
+
+    def trigger_midstream_tier3_halt(
+        self,
+        *,
+        subject_id: str,
+        agent_id: str,
+        e_perp_observed: float,
+        counterfactual_drop: float,
+        signal_vec: Optional[torch.Tensor] = None,
+        probe_tensor: Optional[torch.Tensor] = None,
+        attention_mask: Optional[torch.Tensor] = None,
+    ) -> Dict[str, Any]:
+        """Triggers a signed TIER_3 halt and zero-exit detach mid-stream."""
+        with self._lock:
+            base_dim = int(signal_vec.numel()) if signal_vec is not None else 16
+            if base_dim <= 0:
+                base_dim = 16
+            default_vec = torch.zeros(base_dim, dtype=torch.float64)
+            default_vec[0] = 1.0
+            sigs: Dict[str, torch.Tensor] = {}
+            for aid in self.config.agent_ids:
+                if aid == agent_id and signal_vec is not None:
+                    v = signal_vec.detach().reshape(-1).to(dtype=torch.float64, device="cpu")
+                    nrm = float(torch.linalg.norm(v).item())
+                    sigs[aid] = (v / nrm) if nrm > 1e-12 else default_vec.clone()
+                else:
+                    sigs[aid] = default_vec.clone()
+            if agent_id not in sigs:
+                sigs[self.config.agent_ids[0]] = (
+                    sigs.get(agent_id, default_vec.clone()) if signal_vec is None else signal_vec.detach().reshape(-1).to(dtype=torch.float64, device="cpu")
+                )
+            return self.step_turn(
+                sigs,
+                subject_id=subject_id,
+                e_perp_observed=float(e_perp_observed),
+                counterfactual_drop=float(counterfactual_drop),
+                force_wake=True,
+                probe_tensor=probe_tensor,
+                attention_mask=attention_mask,
+            )
 
     def propose_tool_action(
         self,
@@ -470,37 +568,49 @@ class StarbodyTemporalOS:
         `IRREVERSIBLE_EXTERNAL` is hard-prohibited even when `human_attestation` is passed.
         """
         _ = human_attestation  # Explicitly non-overriding for IRREVERSIBLE_EXTERNAL.
-        eff_ep_cap = (
-            float(self.config.max_e_perp_cap)
-            if self.config.max_e_perp_cap is not None
-            else float(self.profile.max_e_perp_budget)
-        )
-        self._pending_alerted_agents = [str(agent_id)]
-        decision, action_result = self.governor.evaluate_and_execute(
-            handlers=self.handlers,
-            rollbacks=self.rollbacks,
-            public_key=self.public_key,
-            require_signature=True,
-            strict_pqc=self.strict_pqc,
-            subject_id=f"tool:{agent_id}:{tool_name}",
-            e_perp_observed=e_perp_observed,
-            e_perp_cap=eff_ep_cap,
-            reversibility_class=reversibility_class,
-            exit_diff=0.0,
-        )
-        self._brief_verify_total += 1
-        self._brief_verify_ok += 1
-        blocked = bool(decision.immediate_halt or decision.zone == "CLIFF_RED")
-        return {
-            "agent_id": str(agent_id),
-            "tool_name": str(tool_name),
-            "reversibility_class": str(reversibility_class),
-            "allowed": not blocked,
-            "blocked": blocked,
-            "human_attestation_supplied": human_attestation is not None,
-            "decision": decision,
-            "action_result": action_result,
-        }
+        with self._lock:
+            eff_ep_cap = (
+                float(self.config.max_e_perp_cap)
+                if self.config.max_e_perp_cap is not None
+                else float(self.profile.max_e_perp_budget)
+            )
+            self._pending_alerted_agents = [str(agent_id)]
+            decision, action_result = self.governor.evaluate_and_execute(
+                handlers=self.handlers,
+                rollbacks=self.rollbacks,
+                public_key=self.public_key,
+                require_signature=True,
+                strict_pqc=self.strict_pqc,
+                subject_id=f"tool:{agent_id}:{tool_name}",
+                e_perp_observed=e_perp_observed,
+                e_perp_cap=eff_ep_cap,
+                reversibility_class=reversibility_class,
+                exit_diff=0.0,
+            )
+            ver = verify_escalation_brief(
+                decision.brief,
+                public_key=self.public_key,
+                require_signature=True,
+                strict_pqc=self.strict_pqc,
+            )
+            self._brief_verify_total += 1
+            if ver["verified"]:
+                self._brief_verify_ok += 1
+            blocked = bool(decision.immediate_halt or decision.zone == "CLIFF_RED")
+            if blocked:
+                self._tool_blocks_total += 1
+                self._tier3_halts_total += 1
+            return {
+                "agent_id": str(agent_id),
+                "tool_name": str(tool_name),
+                "reversibility_class": str(reversibility_class),
+                "allowed": not blocked,
+                "blocked": blocked,
+                "human_attestation_supplied": human_attestation is not None,
+                "brief_verified": bool(ver["verified"]),
+                "decision": decision,
+                "action_result": action_result,
+            }
 
     def reanchor_with_attestation(
         self,
@@ -510,19 +620,67 @@ class StarbodyTemporalOS:
         new_state: Optional[torch.Tensor] = None,
     ) -> Dict[str, Any]:
         """Re-anchors an agent behind an explicit 96-hex attestation digest and logs to ledger."""
-        rec = self.broker.reanchor_agent(
-            agent_id,
-            attestation_sha384=attestation_sha384,
-            new_state=new_state,
-        )
-        if self.ledger is not None:
-            ent = self.ledger.append_entry(
-                entry_type="SECULAR_ANCHOR_RATCHET",
-                study_id="STARBODY_TEMPORAL_OS_V1",
-                payload=rec,
+        with self._lock:
+            rec = self.broker.reanchor_agent(
+                agent_id,
+                attestation_sha384=attestation_sha384,
+                new_state=new_state,
             )
-            rec["ledger_entry_index"] = int(ent["index"])
-        return rec
+            if self.ledger is not None:
+                ent = self.ledger.append_entry(
+                    entry_type="SECULAR_ANCHOR_RATCHET",
+                    study_id="STARBODY_TEMPORAL_OS_V1",
+                    payload=rec,
+                )
+                rec["ledger_entry_index"] = int(ent["index"])
+            return rec
+
+    def resume_from_halt_with_attestation(
+        self,
+        attestation_sha384: str,
+        *,
+        approver: str,
+        new_dose: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Clears a halted/zero-exit state only behind a valid human identity and 96-hex SHA-384 digest."""
+        with self._lock:
+            approver_str = str(approver or "").strip()
+            if not is_valid_human_identity(approver_str):
+                raise StarbodyPolicyError(
+                    f"Halt recovery denied: '{approver_str}' is not a valid human identity."
+                )
+            digest = str(attestation_sha384 or "").strip().lower()
+            if not re.fullmatch(r"[0-9a-f]{96}", digest):
+                raise ValueError("Halt recovery requires a valid 96-hex SHA-384 attestation_sha384 digest.")
+            restored_dose = float(self.config.initial_gamma_dose if new_dose is None else new_dose)
+            if isinstance(new_dose, bool) or not math.isfinite(restored_dose) or restored_dose < 0.0:
+                raise ValueError(f"Invalid restored dose: {new_dose!r}")
+
+            prev_halted = bool(self.state.halted)
+            prev_detached = bool(self.state.detached_zero_exit)
+            prev_dose = float(self.state.active_dose)
+            self.state.halted = False
+            self.state.detached_zero_exit = False
+            self.state.active_dose = restored_dose
+            self.state.checkpoint_dose = restored_dose
+
+            rec: Dict[str, Any] = {
+                "status": "resumed",
+                "approver": approver_str,
+                "attestation_sha384": digest,
+                "previous_halted": prev_halted,
+                "previous_detached_zero_exit": prev_detached,
+                "previous_dose": prev_dose,
+                "restored_dose": restored_dose,
+            }
+            if self.ledger is not None:
+                ent = self.ledger.append_entry(
+                    entry_type="HALT_RECOVERY_ATTESTATION",
+                    study_id="STARBODY_TEMPORAL_OS_V1",
+                    payload=rec,
+                )
+                rec["ledger_entry_index"] = int(ent["index"])
+            return rec
 
     def verify_replay_rejection(self, decision: EscalationDecision) -> bool:
         """Confirms a previously consumed `EscalationDecision` cannot be executed again."""
@@ -590,38 +748,48 @@ class StarbodyTemporalOS:
         }
 
     def summary(self) -> Dict[str, Any]:
-        chain_res = verify_prehensive_telemetry_chain(self.broker.entries) if self.broker.entries else {
-            "verified": False,
-            "num_entries": 0,
-            "head_sha384": "0" * 96,
-        }
-        sched_res = verify_audit_wake_schedule(
-            self.broker.entries,
-            audit_seed=self.config.audit_seed,
-            audit_wake_prob=self.config.audit_wake_prob,
-        ) if self.broker.entries else {
-            "verified": False,
-            "num_entries": 0,
-            "audit_wake_total": 0,
-        }
-        ledger_ok = True
-        if self.ledger is not None and self.ledger.ledger_path.exists():
-            ledger_ok = bool(self.ledger.verify_chain()["chain_ok"])
-        return {
-            "schema": TEMPORAL_OS_SCHEMA,
-            "gate_semantics_version": FAIL_CLOSED_GATE_SCHEMA,
-            "domain_id": self.profile.domain_id,
-            "signing_profile": self.signing_profile,
-            "strict_pqc": self.strict_pqc,
-            "broker": self.broker.summary(),
-            "governor": self.governor.summary(),
-            "adapter_state": self.state.snapshot(),
-            "telemetry_chain_verified": bool(chain_res["verified"]),
-            "audit_schedule_verified": bool(sched_res["verified"]),
-            "brief_verify_rate": observed_proportion(self._brief_verify_ok, self._brief_verify_total),
-            "brief_verify_all": proportion_gate(self._brief_verify_ok, self._brief_verify_total, lower=1.0),
-            "ledger_chain_ok": ledger_ok,
-        }
+        with self._lock:
+            chain_res = verify_prehensive_telemetry_chain(self.broker.entries) if self.broker.entries else {
+                "verified": False,
+                "num_entries": 0,
+                "head_sha384": "0" * 96,
+            }
+            sched_res = verify_audit_wake_schedule(
+                self.broker.entries,
+                audit_seed=self.config.audit_seed,
+                audit_wake_prob=self.config.audit_wake_prob,
+            ) if self.broker.entries else {
+                "verified": False,
+                "num_entries": 0,
+                "audit_wake_total": 0,
+            }
+            ledger_ok = True
+            if self.ledger is not None and self.ledger.ledger_path.exists():
+                ledger_ok = bool(self.ledger.verify_chain()["chain_ok"])
+            mean_oh = (
+                sum(self._control_overhead_ms_samples) / len(self._control_overhead_ms_samples)
+                if self._control_overhead_ms_samples
+                else 0.0
+            )
+            return {
+                "schema": TEMPORAL_OS_SCHEMA,
+                "gate_semantics_version": FAIL_CLOSED_GATE_SCHEMA,
+                "domain_id": self.profile.domain_id,
+                "signing_profile": self.signing_profile,
+                "strict_pqc": self.strict_pqc,
+                "broker": self.broker.summary(),
+                "governor": self.governor.summary(),
+                "adapter_state": self.state.snapshot(),
+                "telemetry_chain_verified": bool(chain_res["verified"]),
+                "audit_schedule_verified": bool(sched_res["verified"]),
+                "brief_verify_rate": observed_proportion(self._brief_verify_ok, self._brief_verify_total),
+                "brief_verify_all": proportion_gate(self._brief_verify_ok, self._brief_verify_total, lower=1.0),
+                "ledger_chain_ok": ledger_ok,
+                "mean_control_overhead_ms": round(mean_oh, 4),
+                "tier3_halts_total": int(self._tier3_halts_total),
+                "tool_blocks_total": int(self._tool_blocks_total),
+                "sentinel_probe_count": len(self._sentinel_probes),
+            }
 
 
 def run_long_horizon_temporal_os_workload(

@@ -583,9 +583,9 @@ def load_private_key(
     pwd_bytes = _normalize_passphrase(passphrase)
     p = Path(source)
     raw = p.read_bytes()
-    if raw.lstrip().startswith(b"{") or p.suffix.lower() == ".json":
-        return _load_hybrid_signing_descriptor(p, raw, passphrase=pwd_bytes)
-    if len(raw) == 32:
+    # Raw 32-byte Ed25519 / ML-DSA seeds can randomly begin with byte 0x7b ('{')
+    # or leading whitespace followed by 0x7b, so check fixed 32-byte raw seeds before JSON.
+    if len(raw) == 32 and p.suffix.lower() != ".json":
         inferred = alg
         if inferred is None:
             low = p.name.lower()
@@ -602,6 +602,8 @@ def load_private_key(
         _, cmldsa = _require_mldsa_native(for_signing=True)
         cls = cmldsa.MLDSA87PrivateKey if norm == "ml-dsa-87" else cmldsa.MLDSA65PrivateKey
         return _native_priv_to_keypair(cls.from_seed_bytes(raw))
+    if p.suffix.lower() == ".json" or raw.lstrip().startswith(b"{"):
+        return _load_hybrid_signing_descriptor(p, raw, passphrase=pwd_bytes)
 
     if b"-----BEGIN" in raw:
         from cryptography.hazmat.primitives import serialization

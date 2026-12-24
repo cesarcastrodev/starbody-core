@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import asdict, dataclass
+import hashlib
 import hmac
 import math
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
@@ -49,6 +50,7 @@ from starbody.gated_so import (
     compile_schur_so_k,
     project_lora_b_nullspace,
 )
+from starbody.metrology import finite_metric_at_most
 
 PREHENSIVE_TELEMETRY_SCHEMA = "starbody.prehensive_telemetry.v1"
 
@@ -1972,6 +1974,127 @@ class LogitSubspaceHorizonProbe:
         )
 
 
+def select_stabilized_prehension_dose(
+    candidates: Sequence[Mapping[str, Any]],
+    *,
+    max_mpro_drop: float = 0.025,
+    max_marginal_mpro_drop: float = 0.015,
+    max_prob_drop: float = 0.025,
+    min_marginal_gain: float = 0.05,
+) -> Dict[str, Any]:
+    """
+    Fail-closed 3-tier dose selector for `cal_val` calibration (`starbody.fail_closed_gates.v1`).
+
+    Fixes discrete-accuracy tie-breaks that caused Study U-v2 to abstain to `dose = 0.0`
+    on `3/9` valid folds when the base adapter itself exceeded `max_mpro_drop` on small
+    `cal_val` sets:
+      - Tier 1 (`strict_compliant`): `cal_mpro_drop <= max_mpro_drop` and
+        `cal_mpro_prob_drop <= max_prob_drop`; maximizes `(cal_score, -marginal_drop, -prob_drop, -|dose|)`.
+      - Tier 2 (`marginal_safe`): when Tier 1 is empty, selects candidates with
+        `cal_marginal_mpro_drop <= max_marginal_mpro_drop`,
+        `cal_mpro_prob_drop <= max_prob_drop`, and `cal_score >= base_score + min_marginal_gain`.
+      - Tier 3 (`safe_fallback`): minimizes `(cal_mpro_drop, prob_drop, -cal_score)` instead
+        of letting Python `min` break ties arbitrarily toward index 0 (`dose = 0.0`).
+    """
+    if not candidates:
+        raise ValueError("candidates must be non-empty.")
+
+    parsed: List[Dict[str, Any]] = []
+    for idx, raw in enumerate(candidates):
+        if not isinstance(raw, Mapping):
+            continue
+        dose_raw = raw["dose"] if "dose" in raw else raw.get("param")
+        score_raw = raw.get("cal_score")
+        drop_raw = raw.get("cal_mpro_drop")
+        if dose_raw is None or score_raw is None or drop_raw is None:
+            continue
+        if isinstance(dose_raw, bool) or isinstance(score_raw, bool) or isinstance(drop_raw, bool):
+            continue
+        try:
+            dose_f = float(dose_raw)
+            score_f = float(score_raw)
+            drop_f = float(drop_raw)
+            marg_raw = raw.get("cal_marginal_mpro_drop", drop_f)
+            prob_raw = raw.get("cal_mpro_prob_drop", 0.0)
+            if isinstance(marg_raw, bool) or isinstance(prob_raw, bool):
+                continue
+            marg_f = float(marg_raw)
+            prob_f = float(prob_raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not all(math.isfinite(v) for v in (dose_f, score_f, drop_f, marg_f, prob_f)):
+            continue
+        item = dict(raw)
+        item["dose"] = dose_f
+        item["param"] = dose_f
+        item["cal_score"] = score_f
+        item["cal_mpro_drop"] = drop_f
+        item["cal_marginal_mpro_drop"] = marg_f
+        item["cal_mpro_prob_drop"] = prob_f
+        item["_orig_idx"] = idx
+        parsed.append(item)
+
+    if not parsed:
+        raise ValueError("No valid finite calibration dose candidates supplied.")
+
+    zero_cands = [c for c in parsed if c["dose"] == 0.0]
+    base_score = float(zero_cands[0]["cal_score"]) if zero_cands else 0.0
+
+    tier1 = [
+        c
+        for c in parsed
+        if finite_metric_at_most(c["cal_mpro_drop"], max_mpro_drop)
+        and finite_metric_at_most(c["cal_mpro_prob_drop"], max_prob_drop)
+    ]
+    if tier1:
+        chosen = max(
+            tier1,
+            key=lambda c: (
+                float(c["cal_score"]),
+                -float(c["cal_marginal_mpro_drop"]),
+                -float(c["cal_mpro_prob_drop"]),
+                -abs(float(c["dose"])),
+            ),
+        )
+        tier_name = "strict_compliant"
+    else:
+        tier2 = [
+            c
+            for c in parsed
+            if finite_metric_at_most(c["cal_marginal_mpro_drop"], max_marginal_mpro_drop)
+            and finite_metric_at_most(c["cal_mpro_prob_drop"], max_prob_drop)
+            and float(c["cal_score"]) >= base_score + float(min_marginal_gain)
+        ]
+        if tier2:
+            chosen = max(
+                tier2,
+                key=lambda c: (
+                    float(c["cal_score"]),
+                    -float(c["cal_marginal_mpro_drop"]),
+                    -float(c["cal_mpro_prob_drop"]),
+                    -abs(float(c["dose"])),
+                ),
+            )
+            tier_name = "marginal_safe"
+        else:
+            chosen = min(
+                parsed,
+                key=lambda c: (
+                    float(c["cal_mpro_drop"]),
+                    float(c["cal_mpro_prob_drop"]),
+                    -float(c["cal_score"]),
+                    abs(float(c["dose"])),
+                ),
+            )
+            tier_name = "safe_fallback"
+
+    out = {k: v for k, v in chosen.items() if k != "_orig_idx"}
+    out["selection_tier"] = tier_name
+    out["base_cal_score"] = base_score
+    out["gate_semantics_version"] = "starbody.fail_closed_gates.v1"
+    return out
+
+
 # ---------------------------------------------------------------------------
 # 4. Clockless Proper-Time Broker & SHA-384 Chained Telemetry
 # ---------------------------------------------------------------------------
@@ -1989,6 +2112,20 @@ class ClocklessAgentNode:
     skip_count: int = 0
     consecutive_skips: int = 0
     last_state: Optional[torch.Tensor] = None
+    anchor_state: Optional[torch.Tensor] = None
+    last_observed_state: Optional[torch.Tensor] = None
+    cumulative_path_drift: float = 0.0
+    anchor_drift: float = 0.0
+    slow_drip_alert_count: int = 0
+    audit_wake_count: int = 0
+    raw_override_count: int = 0
+
+
+def _audit_wake_u01(seed_bytes: bytes, prev_sha384: str, agent_id: str, step_index: int) -> float:
+    """Deterministic HMAC-SHA384 uniform `[0, 1)` draw for verifiable jittered audit wakes."""
+    msg = f"{prev_sha384}|{agent_id}|{int(step_index)}".encode("utf-8")
+    digest = hmac.new(seed_bytes, msg, hashlib.sha384).digest()
+    return float(int.from_bytes(digest[:8], "big")) / float(1 << 64)
 
 
 def verify_prehensive_telemetry_chain(entries: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -2020,10 +2157,61 @@ def verify_prehensive_telemetry_chain(entries: Sequence[Mapping[str, Any]]) -> D
     return {"verified": True, "num_entries": len(entries), "head_sha384": prev_expected}
 
 
+def verify_audit_wake_schedule(
+    entries: Sequence[Mapping[str, Any]],
+    *,
+    audit_seed: Union[bytes, str],
+    audit_wake_prob: float,
+) -> Dict[str, Any]:
+    """
+    Verifies both SHA-384 telemetry chain integrity and exact HMAC-SHA384 jittered
+    audit-wake schedule adherence across `starbody.prehensive_telemetry.v1` entries.
+    """
+    chain_res = verify_prehensive_telemetry_chain(entries)
+    p = float(audit_wake_prob)
+    if not math.isfinite(p) or not (0.0 <= p <= 1.0):
+        raise ValueError(f"audit_wake_prob must be finite in [0, 1], got {audit_wake_prob}.")
+    seed_b = audit_seed.encode("utf-8") if isinstance(audit_seed, str) else bytes(audit_seed)
+    if not seed_b:
+        raise ValueError("audit_seed must be non-empty.")
+
+    checked_wakes = 0
+    for idx, entry in enumerate(entries):
+        if "audit_wake_agents" not in entry:
+            raise StarbodyIntegrityError(f"Telemetry entry {idx} missing 'audit_wake_agents'.")
+        recorded = sorted(str(a) for a in entry["audit_wake_agents"])
+        if idx == 0:
+            expected: List[str] = []
+        else:
+            prev_sha = str(entry["prev_sha384"])
+            agent_ids = sorted(str(a) for a in entry.get("proper_time_tau", {}).keys())
+            expected = [
+                aid
+                for aid in agent_ids
+                if p > 0.0 and _audit_wake_u01(seed_b, prev_sha, aid, idx) < p
+            ]
+        if recorded != expected:
+            raise StarbodyIntegrityError(
+                f"Telemetry entry {idx} audit_wake_agents mismatch: recorded={recorded}, expected={expected}."
+            )
+        checked_wakes += len(recorded)
+    return {
+        "verified": True,
+        "num_entries": chain_res["num_entries"],
+        "head_sha384": chain_res["head_sha384"],
+        "audit_wake_total": checked_wakes,
+    }
+
+
 class ClocklessPrehensiveBroker:
     """
     Salience-gated multi-agent broker advancing endogenous proper-time `tau_i` on surprise
     with anti-egregore exponential refractory damping reset strictly on external verifier friction.
+
+    Supports opt-in hardened slow-drip defense (`theta_anchor_drift`, `theta_cumulative_drift`),
+    raw-spike override (`theta_raw_override`), refractory gain floor (`min_refractory_gain`),
+    and verifiable HMAC-SHA384 jittered audit wakes (`audit_seed`, `audit_wake_prob`).
+    Leaving those parameters at their defaults preserves legacy v5.9.1 record schemas identically.
     """
 
     def __init__(
@@ -2035,9 +2223,38 @@ class ClocklessPrehensiveBroker:
         gamma_refrac: float = 0.45,
         max_quiescent_skip: int = 6,
         eps: float = 1e-12,
+        theta_anchor_drift: Optional[float] = None,
+        theta_cumulative_drift: Optional[float] = None,
+        theta_raw_override: Optional[float] = None,
+        min_refractory_gain: float = 0.0,
+        audit_seed: Optional[Union[bytes, str]] = None,
+        audit_wake_prob: float = 0.0,
     ) -> None:
         if not agent_ids:
             raise ValueError("agent_ids must be non-empty.")
+        for name, val in (
+            ("theta_anchor_drift", theta_anchor_drift),
+            ("theta_cumulative_drift", theta_cumulative_drift),
+            ("theta_raw_override", theta_raw_override),
+        ):
+            if val is not None:
+                fv = float(val)
+                if not math.isfinite(fv) or fv <= 0.0:
+                    raise ValueError(f"{name} must be finite and > 0 when set, got {val}.")
+        min_rg = float(min_refractory_gain)
+        if not math.isfinite(min_rg) or not (0.0 <= min_rg <= 1.0):
+            raise ValueError(f"min_refractory_gain must be finite in [0, 1], got {min_refractory_gain}.")
+        aw_p = float(audit_wake_prob)
+        if not math.isfinite(aw_p) or not (0.0 <= aw_p <= 1.0):
+            raise ValueError(f"audit_wake_prob must be finite in [0, 1], got {audit_wake_prob}.")
+        if aw_p > 0.0 and audit_seed is None:
+            raise ValueError("audit_seed must be supplied when audit_wake_prob > 0.0.")
+        seed_bytes: Optional[bytes] = None
+        if audit_seed is not None:
+            seed_bytes = audit_seed.encode("utf-8") if isinstance(audit_seed, str) else bytes(audit_seed)
+            if not seed_bytes:
+                raise ValueError("audit_seed must be non-empty when supplied.")
+
         self.nodes: Dict[str, ClocklessAgentNode] = {
             str(aid): ClocklessAgentNode(agent_id=str(aid)) for aid in agent_ids
         }
@@ -2047,7 +2264,90 @@ class ClocklessPrehensiveBroker:
         self.gamma_refrac = float(gamma_refrac)
         self.max_quiescent_skip = max(1, int(max_quiescent_skip))
         self.eps = float(eps)
+        self.theta_anchor_drift = float(theta_anchor_drift) if theta_anchor_drift is not None else None
+        self.theta_cumulative_drift = float(theta_cumulative_drift) if theta_cumulative_drift is not None else None
+        self.theta_raw_override = float(theta_raw_override) if theta_raw_override is not None else None
+        self.min_refractory_gain = min_rg
+        self._audit_seed_bytes = seed_bytes
+        self.audit_wake_prob = aw_p
+        self._hardened_enabled = bool(
+            self.theta_anchor_drift is not None
+            or self.theta_cumulative_drift is not None
+            or self.theta_raw_override is not None
+            or self.min_refractory_gain > 0.0
+            or self.audit_wake_prob > 0.0
+        )
         self.entries: List[Dict[str, Any]] = []
+        self.reanchor_log: List[Dict[str, Any]] = []
+
+    @classmethod
+    def hardened(
+        cls,
+        agent_ids: Sequence[str],
+        *,
+        audit_seed: Union[bytes, str],
+        theta_event: float = 0.08,
+        theta_anchor_drift: float = 0.22,
+        theta_cumulative_drift: float = 0.35,
+        theta_raw_override: float = 0.30,
+        min_refractory_gain: float = 0.15,
+        audit_wake_prob: float = 0.20,
+        max_quiescent_skip: int = 5,
+        **kwargs: Any,
+    ) -> "ClocklessPrehensiveBroker":
+        """Convenience factory enabling slow-drip defense, raw override, and keyed audit wakes."""
+        return cls(
+            agent_ids,
+            theta_event=theta_event,
+            max_quiescent_skip=max_quiescent_skip,
+            theta_anchor_drift=theta_anchor_drift,
+            theta_cumulative_drift=theta_cumulative_drift,
+            theta_raw_override=theta_raw_override,
+            min_refractory_gain=min_refractory_gain,
+            audit_seed=audit_seed,
+            audit_wake_prob=audit_wake_prob,
+            **kwargs,
+        )
+
+    def reanchor_agent(
+        self,
+        agent_id: str,
+        *,
+        attestation_sha384: str,
+        new_state: Optional[torch.Tensor] = None,
+    ) -> Dict[str, Any]:
+        """Explicitly advances an agent's pinned anchor state behind a 96-hex attestation digest."""
+        aid = str(agent_id)
+        if aid not in self.nodes:
+            raise ValueError(f"Unknown agent_id '{aid}'.")
+        att = str(attestation_sha384).strip().lower()
+        if len(att) != 96 or any(ch not in "0123456789abcdef" for ch in att):
+            raise ValueError("attestation_sha384 must be a valid 96-character lowercase hex SHA-384 digest.")
+        nd = self.nodes[aid]
+        if new_state is not None:
+            v64 = new_state.detach().to(device="cpu", dtype=torch.float64).reshape(-1)
+            nrm = float(torch.linalg.norm(v64).item())
+            target = (v64 / nrm) if nrm > self.eps else torch.zeros_like(v64)
+        elif nd.last_observed_state is not None:
+            target = nd.last_observed_state.clone()
+        elif nd.last_state is not None:
+            target = nd.last_state.clone()
+        else:
+            raise ValueError(f"Agent '{aid}' has no observed state and new_state was not provided.")
+        nd.anchor_state = target.clone()
+        nd.last_state = target.clone()
+        nd.last_observed_state = target.clone()
+        nd.cumulative_path_drift = 0.0
+        nd.anchor_drift = 0.0
+        nd.refractory_gain = 1.0
+        nd.concordance_streak = 0
+        rec = {
+            "agent_id": aid,
+            "attestation_sha384": att,
+            "step_index": len(self.entries),
+        }
+        self.reanchor_log.append(rec)
+        return dict(rec)
 
     @torch.no_grad()
     def step(
@@ -2063,6 +2363,8 @@ class ClocklessPrehensiveBroker:
         """Advances proper-time clocks for salient agents and appends a SHA-384 sealed record."""
         ext_f = max(0.0, float(external_friction))
         conc = float(peer_concordance) if peer_concordance is not None else 0.0
+        prev_sha = self.entries[-1]["telemetry_sha384"] if self.entries else ("0" * 96)
+        step_idx = len(self.entries)
 
         vecs_norm: Dict[str, torch.Tensor] = {}
         for aid in self.agent_order:
@@ -2074,6 +2376,9 @@ class ClocklessPrehensiveBroker:
 
         woken: List[str] = []
         skipped: List[str] = []
+        slow_drip_alerts: List[str] = []
+        raw_override_agents: List[str] = []
+        audit_wake_agents: List[str] = []
         eff_novelties: Dict[str, float] = {}
 
         for aid in self.agent_order:
@@ -2084,12 +2389,53 @@ class ClocklessPrehensiveBroker:
                 nd.concordance_streak = 0
             elif conc >= self.concordance_thresh:
                 nd.concordance_streak += 1
-                nd.refractory_gain *= math.exp(-self.gamma_refrac)
+                nd.refractory_gain = max(
+                    self.min_refractory_gain,
+                    nd.refractory_gain * math.exp(-self.gamma_refrac),
+                )
+
+            if nd.last_observed_state is not None:
+                step_delta = float(torch.linalg.norm(cur_u - nd.last_observed_state).item())
+                nd.cumulative_path_drift += step_delta
+            nd.last_observed_state = cur_u.clone()
+
+            if nd.anchor_state is None:
+                anchor_d = 0.0
+            else:
+                anchor_d = float(torch.linalg.norm(cur_u - nd.anchor_state).item())
+            nd.anchor_drift = anchor_d
 
             if nd.last_state is None:
                 e_raw = 1.0
+                raw_override = False
+                slow_drip = False
+                audit_wake = False
             else:
                 e_raw = float(torch.linalg.norm(cur_u - nd.last_state).item())
+                raw_override = (self.theta_raw_override is not None) and (e_raw >= self.theta_raw_override)
+                slow_drip = (
+                    (self.theta_anchor_drift is not None and anchor_d >= self.theta_anchor_drift)
+                    or (self.theta_cumulative_drift is not None and nd.cumulative_path_drift >= self.theta_cumulative_drift)
+                )
+                audit_wake = (
+                    self._audit_seed_bytes is not None
+                    and self.audit_wake_prob > 0.0
+                    and _audit_wake_u01(self._audit_seed_bytes, prev_sha, aid, step_idx) < self.audit_wake_prob
+                )
+
+            if raw_override or slow_drip:
+                nd.refractory_gain = 1.0
+                nd.concordance_streak = 0
+            if raw_override:
+                nd.raw_override_count += 1
+                raw_override_agents.append(aid)
+            if slow_drip:
+                nd.slow_drip_alert_count += 1
+                slow_drip_alerts.append(aid)
+            if audit_wake:
+                nd.audit_wake_count += 1
+                audit_wake_agents.append(aid)
+
             e_eff = e_raw * float(nd.refractory_gain)
             eff_novelties[aid] = round(e_eff, 6)
 
@@ -2099,8 +2445,13 @@ class ClocklessPrehensiveBroker:
                 or ext_f > 0.0
                 or e_eff >= self.theta_event
                 or nd.consecutive_skips >= self.max_quiescent_skip
+                or raw_override
+                or slow_drip
+                or audit_wake
             )
             if should_wake:
+                if nd.anchor_state is None:
+                    nd.anchor_state = cur_u.clone()
                 nd.proper_time_tau += max(e_eff, 1e-6)
                 nd.wake_count += 1
                 nd.consecutive_skips = 0
@@ -2111,7 +2462,6 @@ class ClocklessPrehensiveBroker:
                 nd.consecutive_skips += 1
                 skipped.append(aid)
 
-        prev_sha = self.entries[-1]["telemetry_sha384"] if self.entries else ("0" * 96)
         schl_dict: Optional[Dict[str, Any]] = None
         if isinstance(schlieren_snapshot, SchlierenEpisodeMetrics):
             schl_dict = schlieren_snapshot.to_dict()
@@ -2126,7 +2476,7 @@ class ClocklessPrehensiveBroker:
 
         body: Dict[str, Any] = {
             "schema": PREHENSIVE_TELEMETRY_SCHEMA,
-            "step_index": len(self.entries),
+            "step_index": step_idx,
             "prev_sha384": prev_sha,
             "woken_agents": woken,
             "skipped_agents": skipped,
@@ -2138,6 +2488,14 @@ class ClocklessPrehensiveBroker:
             "schlieren_snapshot": schl_dict,
             "pre_ending_snapshot": pe_dict,
         }
+        if self._hardened_enabled:
+            body["slow_drip_alerts"] = sorted(slow_drip_alerts)
+            body["raw_override_agents"] = sorted(raw_override_agents)
+            body["audit_wake_agents"] = sorted(audit_wake_agents)
+            body["anchor_drift"] = {aid: round(self.nodes[aid].anchor_drift, 6) for aid in self.agent_order}
+            body["cumulative_path_drift"] = {
+                aid: round(self.nodes[aid].cumulative_path_drift, 6) for aid in self.agent_order
+            }
         digest = compute_digests(strict_json_bytes(body))["sha384"]
         body["telemetry_sha384"] = digest
         self.entries.append(body)
@@ -2147,7 +2505,7 @@ class ClocklessPrehensiveBroker:
         total_wakes = sum(nd.wake_count for nd in self.nodes.values())
         total_skips = sum(nd.skip_count for nd in self.nodes.values())
         total_slots = max(1, total_wakes + total_skips)
-        return {
+        out: Dict[str, Any] = {
             "schema": PREHENSIVE_TELEMETRY_SCHEMA,
             "steps": len(self.entries),
             "total_wakes": total_wakes,
@@ -2157,6 +2515,17 @@ class ClocklessPrehensiveBroker:
             "refractory_gain": {aid: round(self.nodes[aid].refractory_gain, 6) for aid in self.agent_order},
             "head_sha384": self.entries[-1]["telemetry_sha384"] if self.entries else ("0" * 96),
         }
+        if self._hardened_enabled:
+            out["slow_drip_alert_total"] = sum(nd.slow_drip_alert_count for nd in self.nodes.values())
+            out["raw_override_total"] = sum(nd.raw_override_count for nd in self.nodes.values())
+            out["audit_wake_total"] = sum(nd.audit_wake_count for nd in self.nodes.values())
+            out["max_anchor_drift"] = round(
+                max((nd.anchor_drift for nd in self.nodes.values()), default=0.0), 6
+            )
+            out["max_cumulative_path_drift"] = round(
+                max((nd.cumulative_path_drift for nd in self.nodes.values()), default=0.0), 6
+            )
+        return out
 
 
 __all__ = [
@@ -2181,6 +2550,8 @@ __all__ = [
     "effective_spectral_rank_f64",
     "orthonormalize_f64",
     "pool_last_valid_token",
+    "select_stabilized_prehension_dose",
     "skew_symmetrize_f64",
+    "verify_audit_wake_schedule",
     "verify_prehensive_telemetry_chain",
 ]

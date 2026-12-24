@@ -9,7 +9,7 @@ Starbody Onboarding & `.starbody` Cartridge Architecture (SMP v3.2).
 
 from __future__ import annotations
 
-__version__ = "5.9.1"
+__version__ = "5.10.0"
 
 from starbody.crypto import (
     ALG_SPECS,

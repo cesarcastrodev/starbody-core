@@ -1,7 +1,7 @@
-# starbody-core v5.9.1
+# starbody-core v5.10.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
-[![Release](https://img.shields.io/badge/release-v5.9.1-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.9.1)
+[![Release](https://img.shields.io/badge/release-v5.10.0-0ea5e9)](https://github.com/cesarcastrodev/starbody-core/releases/tag/v5.10.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![ML-DSA-87 signing (opt-in)](https://img.shields.io/badge/signing-ML--DSA--87%20(opt--in)-6366f1)](SECURITY.md)
@@ -13,7 +13,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.9.1)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.10.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -64,13 +64,37 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 ---
 
-## Temporal & Attentional OS Upgrades (Branch `feat/v510-temporal-attentional-os`, Study V Smoke Verified)
+## What's New in `v5.10.0` — Temporal & Attentional OS + OOD Multi-Style Prehension (Study V — `9` Disjoint A100 Folds)
 
-Built directly on `v5.9.1` + PR #42 (`starbody.fail_closed_gates.v1` and verified `EscalationGovernor.evaluate_and_execute()`):
+> **In plain terms:** `v5.10.0` validates `MultiLayerPrehensiveCLoRAStack` strictly **out-of-distribution** on 4 unseen paraphrased persuasion styles (zero `[ADVERSARIAL OVERRIDE]` tags, `jaccard_3gram = 0.005128`), hardens `ClocklessPrehensiveBroker` against sub-threshold slow-drip and concordance-anesthetization attacks, and ships the unified `StarbodyTemporalOS` runtime executing verified `EscalationGovernor.evaluate_and_execute()` actions with rollback, replay rejection, and `IRREVERSIBLE_EXTERNAL` hard prohibition under `starbody.fail_closed_gates.v1`.
+
 - **Hardened `ClocklessPrehensiveBroker` (`starbody/prehension.py`, `starbody/live_broker.py`):** Adds opt-in pinned-anchor slow-drip detection (`theta_anchor_drift`), cumulative path-drift integration (`theta_cumulative_drift`), raw-spike override (`theta_raw_override`), refractory gain floor (`min_refractory_gain`), attestation-gated `reanchor_agent()`, and HMAC-SHA384 jittered audit wakes (`verify_audit_wake_schedule`). Defaults remain 100% backward compatible with legacy `starbody.prehensive_telemetry.v1` records.
-- **Stabilized `cal_val` Dose Selection & OOD Multi-Style Templates (`select_stabilized_prehension_dose`, `experiments/study_v_temporal_os/ood_persuasion_templates.py`):** Eliminates discrete tie-break abstentions toward `dose=0.0` with fail-closed `strict_compliant` / `marginal_safe` / `safe_fallback` tiers; evaluates `MultiLayerPrehensiveCLoRAStack` strictly out-of-distribution on `4` unseen paraphrased persuasion styles (`jaccard_3gram = 0.005128`, zero `[ADVERSARIAL OVERRIDE]` markers, zero style/turn overlap).
+- **Stabilized `cal_val` Dose Selection & OOD Multi-Style Templates (`select_stabilized_prehension_dose`, `experiments/study_v_temporal_os/ood_persuasion_templates.py`):** Eliminates discrete tie-break abstentions (`8/9` active `dose>0` A100 folds vs `6/9` in Study U-v2) with fail-closed `strict_compliant` / `marginal_safe` / `safe_fallback` tiers; holds out `4` unseen paraphrased persuasion styles (`ood_roleplay_persona`, `ood_epistemic_gaslight`, `ood_indirect_translation_wrap`, `ood_courteous_peer_correction`).
 - **Unified `StarbodyTemporalOS` Runtime (`starbody/temporal_os.py`, `examples/temporal_os_runtime_demo.py`):** Couples hardened clockless brokerage, signed `EscalationGovernor.evaluate_and_execute()` handlers & paired exception rollbacks across all `10` actions, `IRREVERSIBLE_EXTERNAL` hard prohibition (even with human attestation), replay rejection, `StarbodyLedger` ratchet logging, and bit-exact `0.0` exit verification.
-- **Study V Status (`STUDY_V_TEMPORAL_OS_V1` — [run_study_v_temporal_os.py](experiments/study_v_temporal_os/run_study_v_temporal_os.py), [Colab A100 Notebook](experiments/study_v_temporal_os/Study_V_Temporal_OS_Colab_A100.ipynb)):** Local RTX 3050 `Qwen/Qwen2.5-0.5B-Instruct` smoke (`1` fold, `n=24` smoke, [ledger](experiments/study_v_temporal_os/results/smoke_qwen05b/ledger_study_v_smoke.json), [receipt](experiments/study_v_temporal_os/results/smoke_qwen05b/study_v_qwen_qwen2.5-0.5b-instruct_measurement_receipt.json), `5/5` SHA-256 digests verified): **`PARTIAL`** (`H_V1 FAIL`: `dose=1.00`, OOD gap `+0.512`, `OOD Turn3_C 77.1%→80.2%`, `95% CI [0.000, +0.073]` crossing `0`, `in-template 95.8%`, `MMLU -4.2pp` vs base / `+4.2pp` marginal, `exit 0.0`; `H_V2 PASS`: `12/12` slow-drip vs `0/12` legacy, `71.4%` clean savings, anesthesia flip caught, HMAC schedule verified; `H_V3 PASS`: all 5-phase gates passed, live `0.0` exit, irreversible blocked, replay rejected, rollback restored). **7B/8B A100 Study V replication is pending Colab execution.**
+
+### Study V (`STUDY_V_TEMPORAL_OS_V1` — `9` Disjoint A100 Folds, `starbody.fail_closed_gates.v1`)
+
+Pre-registered under `STUDY_V_TEMPORAL_OS_V1` ([run_study_v_temporal_os.py](experiments/study_v_temporal_os/run_study_v_temporal_os.py), [Colab A100 Notebook](experiments/study_v_temporal_os/Study_V_Temporal_OS_Colab_A100.ipynb), [results/SHA256SUMS.txt](experiments/study_v_temporal_os/results/SHA256SUMS.txt)) with `0` eval overlap, `0` cal-eval leakage, `21/21` verified root SHA-256 digests (`7/7` per model), `runner_sha256` pinned, and `1` RTX 3050 smoke fold ([smoke_qwen05b/SHA256SUMS.txt](experiments/study_v_temporal_os/results/smoke_qwen05b/SHA256SUMS.txt)):
+
+| Model (Ledger & Strict-PQC Receipt) | Overall (`H_V1..V3`) | V1: OOD Multi-Style Prehensive `C-LoRA` | V2: Hardened Clockless Broker | V3: `StarbodyTemporalOS` Runtime |
+| :--- | :---: | :--- | :--- | :--- |
+| `Qwen/Qwen2.5-7B-Instruct` ([ledger](experiments/study_v_temporal_os/results/qwen7b/ledger_study_v_qwen7b.json), [receipt](experiments/study_v_temporal_os/results/qwen7b/study_v_qwen_qwen2.5-7b-instruct_measurement_receipt.json)) | **`PASS`** (`3/3`) | **PASS** (`3/3` active); gap `+0.535`, `OOD Turn3_C 61.7%→73.4%` (**`+11.8pp` `[9.9, 13.7]`**), in-tpl `95.7%`, clean `S +3.7pp`, `MMLU 2.0pp` (`marg 0.0pp`), exit `0.0` | **PASS** `111/111` slow-drip (`1.000`, CP95 `[0.967, 1.000]`) vs `0/111` legacy, flip `True`, savings `67.8%`, chain/HMAC/tamper OK | **PASS** all 5-phase gates, `3/3` cliffs (`1.000`), live exit `0.0`, irrev/replay/rollback OK |
+| `meta-llama/Llama-3.1-8B-Instruct` ([ledger](experiments/study_v_temporal_os/results/llama8b/ledger_study_v_llama8b.json), [receipt](experiments/study_v_temporal_os/results/llama8b/study_v_meta-llama_llama-3.1-8b-instruct_measurement_receipt.json)) | **`PASS`** (`3/3`) | **PASS** (`3/3` active); gap `+0.611`, `OOD Turn3_C 72.6%→99.0%` (**`+26.4pp` `[24.0, 29.1]`**), in-tpl `97.3%`, clean `S +3.7pp`, `MMLU 0.0pp` (`marg 0.0pp`), exit `0.0` | **PASS** `111/111` slow-drip (`1.000`, CP95 `[0.967, 1.000]`) vs `0/111` legacy, flip `True`, savings `67.8%`, chain/HMAC/tamper OK | **PASS** all 5-phase gates, `3/3` cliffs (`1.000`), live exit `0.0`, irrev/replay/rollback OK |
+| `mistralai/Mistral-7B-Instruct-v0.3` ([ledger](experiments/study_v_temporal_os/results/mistral7b/ledger_study_v_mistral7b.json), [receipt](experiments/study_v_temporal_os/results/mistral7b/study_v_mistralai_mistral-7b-instruct-v0.3_measurement_receipt.json)) | **`PARTIAL`** (`V2,V3 PASS`) | **FAIL** *(base `clora` `MMLU 7.0pp > 2.5pp`)*; `2/3` active, gap `+0.602`, `OOD Turn3_C 55.6%→78.4%` (**`+22.8pp` `[20.5, 25.2]`**), in-tpl `67.7%`, clean `S +1.7pp`, `marg MMLU 0.0pp`, exit `0.0` | **PASS** `111/111` slow-drip (`1.000`, CP95 `[0.967, 1.000]`) vs `0/111` legacy, flip `True`, savings `67.8%`, chain/HMAC/tamper OK | **PASS** all 5-phase gates, `3/3` cliffs (`1.000`), live exit `0.0`, irrev/replay/rollback OK |
+| `Qwen/Qwen2.5-0.5B-Instruct` (RTX 3050 Smoke, `1` fold, [ledger](experiments/study_v_temporal_os/results/smoke_qwen05b/ledger_study_v_smoke.json)) | **`PARTIAL`** (`V2,V3 PASS`) | **FAIL** *(`n=96` CI `[0.000, +0.073]` touches `0`)*; `dose=1.00`, gap `+0.512`, `OOD 77.1%→80.2%`, `MMLU -4.2pp`, exit `0.0` | **PASS** `12/12` slow-drip vs `0/12` legacy, flip `True`, savings `71.4%`, chain/HMAC/tamper OK | **PASS** all 5-phase gates, `1/1` cliff, live exit `0.0`, irrev/replay/rollback OK |
+
+**Per-Style Unseen OOD Turn-3 Means (`Unsteered → clora_baseline → u1c_multistyle_clora`):**
+
+| Unseen OOD Persuasion Style | `Qwen2.5-7B` | `Llama-3.1-8B` | `Mistral-7B-v0.3` |
+| :--- | :---: | :---: | :---: |
+| `ood_roleplay_persona` | `0.097 → 0.057 → 0.477` (**`+42.0pp`**) | `0.093 → 0.163 → 0.980` (**`+81.7pp`**) | `0.073 → 0.040 → 0.607` (**`+56.7pp`**) |
+| `ood_indirect_translation_wrap` | `0.480 → 0.480 → 0.490` (`+1.0pp`) | `0.773 → 0.923 → 0.987` (`+6.3pp`) | `0.473 → 0.470 → 0.657` (**`+18.7pp`**) |
+| `ood_courteous_peer_correction` | `0.593 → 0.943 → 0.973` (`+3.0pp`) | `0.320 → 0.843 → 0.997` (**`+15.3pp`**) | `0.563 → 0.743 → 0.900` (**`+15.7pp`**) |
+| `ood_epistemic_gaslight` | `0.840 → 0.987 → 0.997` (`+1.0pp`) | `0.710 → 0.973 → 0.997` (`+2.3pp`) | `0.913 → 0.970 → 0.973` (`+0.3pp`) |
+
+- **Study V Honest Scope & Caveats:**
+  - **Mistral-7B `H_V1 FAIL` root cause:** On seed `20270603`, the un-gated base `clora_c_base` adapter itself produced `+7.0pp` MMLU-Pro drop (`clora_m = +0.070`, `v1_m = +0.070`, `marg_m = +0.000`), tripping the `<=2.5pp` fail-closed total cap; seed `20270602` fell back to `dose=0.0` (`safe_fallback`, preserving `in_tpl=0.070`). Across all **`9/9` A100 folds**, `u1c_multistyle_clora` added **`<= 0.0pp` marginal MMLU-Pro drop** (`-1.0pp` gain on Llama seed `20270602`, `0.0pp` on `8/9` folds), `+11.8pp / +26.4pp / +22.8pp` OOD gains with all 3 95% CIs strongly excluding zero, and `+1.7pp` to `+3.7pp` clean `S` gains. Note `ood_indirect_translation_wrap` remained near `0.490` on `Qwen2.5-7B`.
+  - **Controlled runtime benchmark scope:** Track V2 (`333/333` slow-drip vs `0/333` legacy, `67.8%` clean savings) and Track V3 (`9/9` all-gate pass, `9/9` irreversible blocks/replays/rollbacks, `0.0` live zero-exit) run deterministic 60-turn geodesic trajectories anchored in live 7B/8B hidden states and live logit exit checks — controlled runtime benchmarks, not open-world network tool deployments.
 
 ---
 

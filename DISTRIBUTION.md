@@ -19,7 +19,7 @@ Optional extras:
 
 | Extra | Purpose |
 | :--- | :--- |
-| `pqc` | Native ML-DSA signing (`cryptography>=50`) |
+| `pqc` | Native ML-DSA signing (`cryptography>=50`; base package keeps `cryptography>=42` so `pqc-verify` fallback works on older OpenSSL/cryptography) |
 | `pqc-verify` | Verify-only fallback (`mldsa`) |
 | `serve` | FastAPI / Transformers / PEFT serving extras |
 | `dev` | pytest and HTTP test dependencies |

@@ -1,4 +1,4 @@
-# Starbody Core (`v5.9.1`) — Technical Pitch One-Pager
+# Starbody Core (`v5.10.0`) — Technical Pitch One-Pager
 
 > **Constitution and lineage machinery for systems whose intelligence may propose change, bounded by measurement, independent adjudication, explicit authority, preserved history, and exit — post-quantum signed `.starbody` v2.0.0 adapters and `SO(k)` runtime firewalls on one MIT core (`starbody-core`), verticalized into dedicated products.**
 
@@ -40,7 +40,7 @@ We separate **how we earn early engineering traction** from **the core regulated
 
 ### Built Today vs. Regulated Clinical / GxP Production Milestones
 
-| Capability Layer | Available Today in `starbody-core v5.9.1` | Required Milestone for Regulated Production |
+| Capability Layer | Available Today in `starbody-core v5.10.0` | Required Milestone for Regulated Production |
 | :--- | :--- | :--- |
 | **Artifacts & Crypto** | Zero-`pickle` `.starbody` v2.0.0, `ML-DSA-87`/`65` + `Ed25519`, local `StarbodyTrustStore`, revocation | HSM/KMS key custody (AWS KMS / Vault / hardware HSM) & independent third-party crypto audit |
 | **Human Attestation** | `HumanAttestationBuilder` w/ Unicode homoglyph defense & pluggable `identity_verifier` hook | Production X.509 / OIDC SSO / MFA identity binding per 21 CFR Part 11 organizational SOPs |
@@ -94,7 +94,7 @@ Observed output (`examples/pitch_demo_90s.py` & `examples/helical_control_demo.p
 [3/5] Verified Unwrap: dtypes_preserved=True | mean_rel_l2_err=0.007215 | VERIFIED | v2.0.0 | format=safetensors (0 pickle)
 [4a-5b] [BLOCKED] 2/2 ZIP bit-flips, revoked key, seq=1 replay, 2/2 AI spoofs | [PASS] Dr. Elena Vance, MD
 
-=== Starbody Core v5.9.1 | Open-Helix Control Architecture Demo ===
+=== Starbody Core v5.10.0 | Open-Helix Control Architecture Demo ===
 [1/4] Closed-Loop Escape: regime=CLOSED_LOOP -> nudge_theta=0.1140 | ortho_err=2.32e-15 | det=1.000000 | L2_norm_delta=8.88e-16
 [2/4] Open-Helix Band (pitch~0.250 in [0.05,0.6]): dampings=[0.889, 0.764, 0.615] | secular_z=0.1248
 [3/4] Unravel Block + Healthcare Ratchet: unraveled_safe=False | unattested_blocked=True | signed_commit_seq=1 | ledger_chain_ok=True | replay_blocked=True

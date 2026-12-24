@@ -1,4 +1,4 @@
-# Security Policy & Cryptographic Supply-Chain Architecture (`v5.9.1` / Cartridge `v2.0.0`)
+# Security Policy & Cryptographic Supply-Chain Architecture (`v5.10.0` / Cartridge `v2.0.0`)
 
 `starbody` treats steering interventions and experiment ledgers as **verifiable, post-quantum-ready fail-closed artifacts** rather than untrusted code execution or mutable weight dumps.
 

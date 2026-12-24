@@ -96,3 +96,18 @@ experiments/study_u_prehension/archive/sealed_runner_v2/* text eol=lf
 experiments/study_q_differentiation/results/smoke_qwen05b/SHA256SUMS.lf.txt text eol=lf
 experiments/study_q_differentiation/results/smoke_qwen05b/SUPERSEDED.md text eol=lf
 scripts/verify_sha256sums.py text eol=lf
+experiments/study_v_temporal_os/run_study_v_temporal_os.py text eol=lf
+tests/test_v510_temporal_os.py text eol=lf
+experiments/study_v_temporal_os/results/smoke_qwen05b/*.json -text
+experiments/study_v_temporal_os/results/smoke_qwen05b/*.pem -text
+experiments/study_v_temporal_os/results/qwen7b/*.json -text
+experiments/study_v_temporal_os/results/qwen7b/*.pem -text
+experiments/study_v_temporal_os/results/llama8b/*.json -text
+experiments/study_v_temporal_os/results/llama8b/*.pem -text
+experiments/study_v_temporal_os/results/mistral7b/*.json -text
+experiments/study_v_temporal_os/results/mistral7b/*.pem -text
+experiments/study_v_temporal_os/results/SHA256SUMS.txt text eol=lf
+experiments/study_v_temporal_os/results/smoke_qwen05b/SHA256SUMS.txt text eol=lf
+experiments/study_v_temporal_os/results/qwen7b/SHA256SUMS.txt text eol=lf
+experiments/study_v_temporal_os/results/llama8b/SHA256SUMS.txt text eol=lf
+experiments/study_v_temporal_os/results/mistral7b/SHA256SUMS.txt text eol=lf

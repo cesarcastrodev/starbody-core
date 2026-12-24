@@ -16,7 +16,7 @@ dependencies = [
   "torch>=2.0.0",
   "numpy>=1.24.0",
   "safetensors>=0.4.0",
-  "cryptography>=50.0.0",
+  "cryptography>=42.0.0",
 ]
 
 [project.optional-dependencies]

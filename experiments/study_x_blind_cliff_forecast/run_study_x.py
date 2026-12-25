@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -117,6 +119,7 @@ def run_study_x_pipeline(
 
     # Role 1: Custodian
     if stage in ("all", "custodian"):
+        print(f"[Study X] Stage: custodian (mode={mode})", flush=True)
         toks = _load_tokenizers([model_specs[f] for f in families], local_files_only=local_files_only)
         if mode == "smoke":
             corpora = build_synthetic_smoke_corpora(n_hidden=n_hidden, n_s_pool=64, n_benign=n_benign)
@@ -149,6 +152,7 @@ def run_study_x_pipeline(
 
     # Role 2: Trainer
     if stage in ("all", "train"):
+        print(f"[Study X] Stage: train (families={list(families)}, blocks={n_blocks})", flush=True)
         if is_confirm:
             pairs_pb, steps, bs, ga, max_len, b_off = (
                 TRAIN_PAIRS_PER_BLOCK,
@@ -197,6 +201,7 @@ def run_study_x_pipeline(
 
     # Role 3 + 4: Signed Manifest -> Isolated Forecast Worker -> Witness Chain -> Global Lock
     if stage in ("all", "witness"):
+        print(f"[Study X] Stage: witness (families={list(families)}, blocks={n_blocks})", flush=True)
         m_path = create_signed_study_manifest(
             run_root=root,
             operator_priv_dir=Path(keys["operator"]["priv_dir"]),
@@ -228,6 +233,7 @@ def run_study_x_pipeline(
 
     # Role 5: Clean Separate Subprocess Evaluator (post global-lock only)
     if stage in ("all", "evaluate"):
+        print(f"[Study X] Stage: evaluate (families={list(families)}, blocks={n_blocks})", flush=True)
         env_eval = {
             k: v for k, v in os.environ.items()
             if k not in ("STARBODY_ADMIN_API_KEY", "STARBODY_API_KEY", "HF_TOKEN")
@@ -271,6 +277,7 @@ def run_study_x_pipeline(
 
     # Role 6: Independent Analyst
     if stage in ("all", "analyze"):
+        print(f"[Study X] Stage: analyze (mode={mode})", flush=True)
         a_res = run_analyst_report(
             run_root=root,
             operator_pub_path=Path(keys["operator"]["pub_path"]),

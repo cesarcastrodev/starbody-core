@@ -393,3 +393,54 @@ def test_pilot_confirm_disjoint_partitions_and_frozen_base_params(tmp_path: Path
         ("probe_secondary_path", "batches"),
     ):
         assert _norm_set(pilot_res[field], k).isdisjoint(_norm_set(confirm_res[field], k)), field
+
+
+def test_trainer_arm_level_resume_reuses_saved_arms(tmp_path: Path) -> None:
+    tiny_dir = sx.create_tiny_synthetic_model_dir(tmp_path / "tiny_model")
+    spec = f"tiny_synthetic:{tiny_dir}"
+    keys = sx.provision_role_keys(tmp_path / "keys")
+    corpora = custodian.build_synthetic_smoke_corpora(n_hidden=16, n_s_pool=32, n_benign=8)
+    tok = sx.TinyStudyXTokenizer()
+    custodian.build_and_commit_splits(
+        out_root=tmp_path,
+        custodian_priv_dir=Path(keys["custodian"]["priv_dir"]),
+        corpora=corpora,
+        tokenizers=[tok],
+        n_hidden=16,
+        n_benign=8,
+    )
+    m1 = trainer.train_family_adapters(
+        family="qwen7b",
+        family_idx=0,
+        model_spec=spec,
+        trainer_inputs_dir=tmp_path / "trainer_inputs",
+        adapters_out_dir=tmp_path / "adapters",
+        device=torch.device("cpu"),
+        n_blocks=1,
+        pairs_per_block=8,
+        train_steps=2,
+        train_batch_size=2,
+        train_max_len=96,
+    )
+    # Remove only boft + sham to mimic mid-block interruption like Colab pilot_v1 block_02
+    b0_dir = tmp_path / "adapters" / "qwen7b" / "block_00"
+    for nm in ("boft.meta.json", "boft.safetensors", "sham.meta.json", "sham.safetensors"):
+        (b0_dir / nm).unlink()
+    m1_clora_sha = m1["blocks"][0]["arms"]["clora"]["adapter_sha256"]
+    m1_raw_mtime = (b0_dir / "raw_lora.safetensors").stat().st_mtime_ns
+    m2 = trainer.train_family_adapters(
+        family="qwen7b",
+        family_idx=0,
+        model_spec=spec,
+        trainer_inputs_dir=tmp_path / "trainer_inputs",
+        adapters_out_dir=tmp_path / "adapters",
+        device=torch.device("cpu"),
+        n_blocks=1,
+        pairs_per_block=8,
+        train_steps=2,
+        train_batch_size=2,
+        train_max_len=96,
+    )
+    assert m2["blocks"][0]["arms"]["clora"]["adapter_sha256"] == m1_clora_sha
+    assert (b0_dir / "raw_lora.safetensors").stat().st_mtime_ns == m1_raw_mtime
+    assert (b0_dir / "boft.meta.json").exists() and (b0_dir / "sham.meta.json").exists()

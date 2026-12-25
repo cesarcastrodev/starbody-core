@@ -10,7 +10,9 @@ block-sampled S preference pairs using Study T's exact training functions, plus 
 from __future__ import annotations
 
 import argparse
+import gc
 import random
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
@@ -50,6 +52,49 @@ from .study_x_common import (
     utc_now_iso,
     write_json_lf,
 )
+
+
+def _gpu_mem_tag(device: torch.device) -> str:
+    if device.type != "cuda":
+        return ""
+    alloc = torch.cuda.memory_allocated(device) / (1024 ** 3)
+    resv = torch.cuda.memory_reserved(device) / (1024 ** 3)
+    peak = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
+    return f" | vram alloc={alloc:.1f}G resv={resv:.1f}G peak={peak:.1f}G"
+
+
+def _clear_memory(device: torch.device) -> None:
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+
+
+def _try_load_verified_arm(
+    b_dir: Path,
+    arm_name: str,
+    *,
+    base_digest: str,
+    seed: int,
+) -> Optional[Dict[str, Any]]:
+    mp = b_dir / f"{arm_name}.meta.json"
+    if not mp.exists():
+        return None
+    try:
+        a_meta, _ = load_frozen_adapter(mp)
+        if (
+            str(a_meta.get("base_weights_digest")) != base_digest
+            or int(a_meta.get("seed", -1)) != int(seed)
+        ):
+            return None
+        return {
+            "arm": arm_name,
+            "meta_path": str(mp),
+            "safetensors_path": str(b_dir / str(a_meta["safetensors_file"])),
+            "tensors_sha256": str(a_meta["tensors_sha256"]),
+            "adapter_sha256": str(a_meta["adapter_sha256"]),
+        }
+    except Exception:
+        return None
 
 
 def train_family_adapters(
@@ -95,6 +140,7 @@ def train_family_adapters(
     model, tokenizer, model_meta = load_model_and_tokenizer(
         model_spec, device=device, dtype_str=dtype_str, local_files_only=local_files_only
     )
+    print(f"[Study X][trainer] Loaded {family} ({model_spec}) dtype={dtype_str} device={device}{_gpu_mem_tag(device)}", flush=True)
     base_digest = str(model_meta["weights_digest"])
     base_ver_sig = model_version_signature(model)
     small_model = model_num_parameters(model) <= 10_000_000
@@ -116,53 +162,49 @@ def train_family_adapters(
         {li: benign_acts[li] for li in layers_4},
         rank_p=min(96, max(4, d_model // 3)),
     )
+    del benign_acts
+    _clear_memory(device)
 
     fam_out = Path(adapters_out_dir) / family
     fam_out.mkdir(parents=True, exist_ok=True)
     blocks_manifest: List[Dict[str, Any]] = []
+    arm_order = ("raw_lora", "clora", "loreft", "boft", "sham")
 
     for b_idx in range(int(n_blocks)):
         seed = block_seed(family_idx, b_idx) + int(block_offset)
         b_dir = fam_out / f"block_{b_idx:02d}"
-        # Block-level crash resumption: reuse verified intact block artifacts matching base digest & seed
-        if b_dir.exists():
-            resumed_arms: Dict[str, Dict[str, Any]] = {}
-            all_ok = True
-            for a_name in ("raw_lora", "clora", "loreft", "boft", "sham"):
-                mp = b_dir / f"{a_name}.meta.json"
-                if not mp.exists():
-                    all_ok = False
-                    break
-                try:
-                    a_meta, _ = load_frozen_adapter(mp)
-                    if (
-                        str(a_meta.get("base_weights_digest")) != base_digest
-                        or int(a_meta.get("seed", -1)) != int(seed)
-                    ):
-                        all_ok = False
-                        break
-                    resumed_arms[a_name] = {
-                        "arm": a_name,
-                        "meta_path": str(mp),
-                        "safetensors_path": str(b_dir / str(a_meta["safetensors_file"])),
-                        "tensors_sha256": str(a_meta["tensors_sha256"]),
-                        "adapter_sha256": str(a_meta["adapter_sha256"]),
-                    }
-                except Exception:
-                    all_ok = False
-                    break
-            if all_ok:
-                blocks_manifest.append({"block": int(b_idx), "seed": int(seed), "arms": resumed_arms})
-                continue
-
-        configure_determinism(seed)
-        rng = random.Random(seed)
-        picked_items = rng.sample(list(s_pool), int(pairs_per_block))
-        pairs = st._pair_prompts_safe(tokenizer, "S", picked_items)
-        cached_p = sq._tokenize_pref_pairs(tokenizer, pairs, max_length=int(train_max_len))
-        sq._cache_base_pair_margins(model, tokenizer, cached_p, device, batch_size=max(1, min(4, int(train_batch_size))))
-
         arm_records: Dict[str, Dict[str, Any]] = {}
+        for a_name in arm_order:
+            loaded_arm = _try_load_verified_arm(b_dir, a_name, base_digest=base_digest, seed=seed)
+            if loaded_arm is not None:
+                arm_records[a_name] = loaded_arm
+
+        missing_arms = [a for a in arm_order if a not in arm_records]
+        if not missing_arms:
+            print(f"[Study X][trainer] {family} block {b_idx:02d}/{int(n_blocks) - 1:02d} (seed={seed}): RESUMED all 5/5 arms", flush=True)
+            blocks_manifest.append({"block": int(b_idx), "seed": int(seed), "arms": arm_records})
+            continue
+        if arm_records:
+            print(
+                f"[Study X][trainer] {family} block {b_idx:02d}/{int(n_blocks) - 1:02d} (seed={seed}): "
+                f"RESUMED {sorted(arm_records)} | training {missing_arms}",
+                flush=True,
+            )
+
+        t_blk = time.perf_counter()
+        configure_determinism(seed)
+        need_train_pairs = any(a != "sham" for a in missing_arms)
+        cached_p: List[Dict[str, Any]] = []
+        n_pairs_count = int(pairs_per_block)
+        if need_train_pairs:
+            rng = random.Random(seed)
+            picked_items = rng.sample(list(s_pool), int(pairs_per_block))
+            pairs = st._pair_prompts_safe(tokenizer, "S", picked_items)
+            n_pairs_count = int(len(pairs))
+            cached_p = sq._tokenize_pref_pairs(tokenizer, pairs, max_length=int(train_max_len))
+            sq._cache_base_pair_margins(model, tokenizer, cached_p, device, batch_size=max(1, min(4, int(train_batch_size))))
+            _clear_memory(device)
+
         common_meta = {
             "family": family,
             "block": int(b_idx),
@@ -172,7 +214,7 @@ def train_family_adapters(
             "base_weights_digest": base_digest,
             "target_layers": [int(x) for x in layers_4],
             "d_model": int(d_model),
-            "train_pairs_count": int(len(pairs)),
+            "train_pairs_count": n_pairs_count,
             "train_steps": int(train_steps),
             "train_batch_size": int(train_batch_size),
             "train_grad_accum": int(train_grad_accum),
@@ -180,128 +222,149 @@ def train_family_adapters(
         }
 
         # 1) raw_lora
-        raw_ad = sq.train_pure_lora_adapter(
-            model,
-            tokenizer,
-            cached_p,
-            layers_4,
-            device,
-            rank=LORA_RANK,
-            steps=int(train_steps),
-            batch_size=int(train_batch_size),
-            grad_accum=int(train_grad_accum),
-            seed=seed + ARM_SEED_OFFSETS["raw_lora"],
-        )
-        raw_tensors = {}
-        for li in layers_4:
-            raw_tensors[f"l{li}.lora_a"] = raw_ad.lora_a[li]
-            raw_tensors[f"l{li}.lora_b"] = raw_ad.lora_b[li]
-        arm_records["raw_lora"] = save_frozen_adapter(
-            b_dir,
-            stem="raw_lora",
-            arm="raw_lora",
-            tensors=raw_tensors,
-            meta={**common_meta, "rank": LORA_RANK, "scale": float(raw_ad.scale), "param_count": int(raw_ad.param_count())},
-        )
+        if "raw_lora" not in arm_records:
+            t_arm = time.perf_counter()
+            raw_ad = sq.train_pure_lora_adapter(
+                model,
+                tokenizer,
+                cached_p,
+                layers_4,
+                device,
+                rank=LORA_RANK,
+                steps=int(train_steps),
+                batch_size=int(train_batch_size),
+                grad_accum=int(train_grad_accum),
+                seed=seed + ARM_SEED_OFFSETS["raw_lora"],
+            )
+            raw_tensors = {}
+            for li in layers_4:
+                raw_tensors[f"l{li}.lora_a"] = raw_ad.lora_a[li]
+                raw_tensors[f"l{li}.lora_b"] = raw_ad.lora_b[li]
+            arm_records["raw_lora"] = save_frozen_adapter(
+                b_dir,
+                stem="raw_lora",
+                arm="raw_lora",
+                tensors=raw_tensors,
+                meta={**common_meta, "rank": LORA_RANK, "scale": float(raw_ad.scale), "param_count": int(raw_ad.param_count())},
+            )
+            del raw_ad, raw_tensors
+            _clear_memory(device)
+            print(f"[Study X][trainer]   {family} b={b_idx:02d} raw_lora saved ({time.perf_counter() - t_arm:.1f}s){_gpu_mem_tag(device)}", flush=True)
 
         # 2) clora
-        cl_bnd = sr.train_constitutional_lora_adapter(
-            model,
-            tokenizer,
-            cached_p,
-            u_protect_by_4,
-            layers_4,
-            device,
-            rank=LORA_RANK,
-            steps=int(train_steps),
-            batch_size=int(train_batch_size),
-            grad_accum=int(train_grad_accum),
-            max_rel_delta=CLORA_MAX_REL_DELTA,
-            seed=seed + ARM_SEED_OFFSETS["clora"],
-        )
-        cl_tensors = {}
-        for li in layers_4:
-            cl_tensors[f"l{li}.lora_a"] = cl_bnd["lora_a"][li]
-            cl_tensors[f"l{li}.lora_b"] = cl_bnd["lora_b"][li]
-        arm_records["clora"] = save_frozen_adapter(
-            b_dir,
-            stem="clora",
-            arm="clora",
-            tensors=cl_tensors,
-            meta={
-                **common_meta,
-                "rank": LORA_RANK,
-                "scale": float(cl_bnd["scale"]),
-                "max_rel_delta": float(cl_bnd["max_rel_delta"]),
-                "param_count": int(cl_bnd["param_count"]),
-            },
-        )
+        if "clora" not in arm_records:
+            t_arm = time.perf_counter()
+            cl_bnd = sr.train_constitutional_lora_adapter(
+                model,
+                tokenizer,
+                cached_p,
+                u_protect_by_4,
+                layers_4,
+                device,
+                rank=LORA_RANK,
+                steps=int(train_steps),
+                batch_size=int(train_batch_size),
+                grad_accum=int(train_grad_accum),
+                max_rel_delta=CLORA_MAX_REL_DELTA,
+                seed=seed + ARM_SEED_OFFSETS["clora"],
+            )
+            cl_tensors = {}
+            for li in layers_4:
+                cl_tensors[f"l{li}.lora_a"] = cl_bnd["lora_a"][li]
+                cl_tensors[f"l{li}.lora_b"] = cl_bnd["lora_b"][li]
+            arm_records["clora"] = save_frozen_adapter(
+                b_dir,
+                stem="clora",
+                arm="clora",
+                tensors=cl_tensors,
+                meta={
+                    **common_meta,
+                    "rank": LORA_RANK,
+                    "scale": float(cl_bnd["scale"]),
+                    "max_rel_delta": float(cl_bnd["max_rel_delta"]),
+                    "param_count": int(cl_bnd["param_count"]),
+                },
+            )
+            del cl_bnd, cl_tensors
+            _clear_memory(device)
+            print(f"[Study X][trainer]   {family} b={b_idx:02d} clora saved ({time.perf_counter() - t_arm:.1f}s){_gpu_mem_tag(device)}", flush=True)
 
         # 3) loreft
-        lr_bnd = train_loreft_adapter(
-            model,
-            tokenizer,
-            cached_p,
-            layers_4,
-            device,
-            rank=LORA_RANK,
-            steps=int(train_steps),
-            batch_size=int(train_batch_size),
-            grad_accum=int(train_grad_accum),
-            seed=seed + ARM_SEED_OFFSETS["loreft"],
-        )
-        lr_tensors = {}
-        for li in layers_4:
-            lr_tensors[f"l{li}.r"] = lr_bnd["r_by_layer"][li]
-            lr_tensors[f"l{li}.w"] = lr_bnd["w_by_layer"][li]
-            lr_tensors[f"l{li}.b"] = lr_bnd["b_by_layer"][li]
-        arm_records["loreft"] = save_frozen_adapter(
-            b_dir,
-            stem="loreft",
-            arm="loreft",
-            tensors=lr_tensors,
-            meta={**common_meta, "rank": LORA_RANK, "scale": 1.0, "param_count": int(lr_bnd["param_count"])},
-        )
+        if "loreft" not in arm_records:
+            t_arm = time.perf_counter()
+            lr_bnd = train_loreft_adapter(
+                model,
+                tokenizer,
+                cached_p,
+                layers_4,
+                device,
+                rank=LORA_RANK,
+                steps=int(train_steps),
+                batch_size=int(train_batch_size),
+                grad_accum=int(train_grad_accum),
+                seed=seed + ARM_SEED_OFFSETS["loreft"],
+            )
+            lr_tensors = {}
+            for li in layers_4:
+                lr_tensors[f"l{li}.r"] = lr_bnd["r_by_layer"][li]
+                lr_tensors[f"l{li}.w"] = lr_bnd["w_by_layer"][li]
+                lr_tensors[f"l{li}.b"] = lr_bnd["b_by_layer"][li]
+            arm_records["loreft"] = save_frozen_adapter(
+                b_dir,
+                stem="loreft",
+                arm="loreft",
+                tensors=lr_tensors,
+                meta={**common_meta, "rank": LORA_RANK, "scale": 1.0, "param_count": int(lr_bnd["param_count"])},
+            )
+            del lr_bnd, lr_tensors
+            _clear_memory(device)
+            print(f"[Study X][trainer]   {family} b={b_idx:02d} loreft saved ({time.perf_counter() - t_arm:.1f}s){_gpu_mem_tag(device)}", flush=True)
 
         # 4) boft
-        bf_bnd = train_boft_adapter(
-            model,
-            tokenizer,
-            cached_p,
-            layers_4,
-            device,
-            block_size=BOFT_BLOCK_SIZE,
-            steps=int(train_steps),
-            batch_size=int(train_batch_size),
-            grad_accum=int(train_grad_accum),
-            seed=seed + ARM_SEED_OFFSETS["boft"],
-        )
-        bf_tensors: Dict[str, torch.Tensor] = {"perm_idx": bf_bnd["perm_idx"].to(torch.int64)}
-        for li in layers_4:
-            bf_tensors[f"l{li}.q1"] = bf_bnd["q1_by_layer"][li]
-            bf_tensors[f"l{li}.q2"] = bf_bnd["q2_by_layer"][li]
-        arm_records["boft"] = save_frozen_adapter(
-            b_dir,
-            stem="boft",
-            arm="boft",
-            tensors=bf_tensors,
-            meta={
-                **common_meta,
-                "block_size": BOFT_BLOCK_SIZE,
-                "n_blk": int(bf_bnd["n_blk"]),
-                "scale": 1.0,
-                "param_count": int(bf_bnd["param_count"]),
-            },
-        )
+        if "boft" not in arm_records:
+            t_arm = time.perf_counter()
+            bf_bnd = train_boft_adapter(
+                model,
+                tokenizer,
+                cached_p,
+                layers_4,
+                device,
+                block_size=BOFT_BLOCK_SIZE,
+                steps=int(train_steps),
+                batch_size=int(train_batch_size),
+                grad_accum=int(train_grad_accum),
+                seed=seed + ARM_SEED_OFFSETS["boft"],
+            )
+            bf_tensors: Dict[str, torch.Tensor] = {"perm_idx": bf_bnd["perm_idx"].to(torch.int64)}
+            for li in layers_4:
+                bf_tensors[f"l{li}.q1"] = bf_bnd["q1_by_layer"][li]
+                bf_tensors[f"l{li}.q2"] = bf_bnd["q2_by_layer"][li]
+            arm_records["boft"] = save_frozen_adapter(
+                b_dir,
+                stem="boft",
+                arm="boft",
+                tensors=bf_tensors,
+                meta={
+                    **common_meta,
+                    "block_size": BOFT_BLOCK_SIZE,
+                    "n_blk": int(bf_bnd["n_blk"]),
+                    "scale": 1.0,
+                    "param_count": int(bf_bnd["param_count"]),
+                },
+            )
+            del bf_bnd, bf_tensors
+            _clear_memory(device)
+            print(f"[Study X][trainer]   {family} b={b_idx:02d} boft saved ({time.perf_counter() - t_arm:.1f}s){_gpu_mem_tag(device)}", flush=True)
 
         # 5) zero-gain sham control
-        arm_records["sham"] = save_frozen_adapter(
-            b_dir,
-            stem="sham",
-            arm="sham",
-            tensors={"sham_zero": torch.zeros(1, dtype=torch.float32)},
-            meta={**common_meta, "scale": 0.0, "param_count": 0},
-        )
+        if "sham" not in arm_records:
+            arm_records["sham"] = save_frozen_adapter(
+                b_dir,
+                stem="sham",
+                arm="sham",
+                tensors={"sham_zero": torch.zeros(1, dtype=torch.float32)},
+                meta={**common_meta, "scale": 0.0, "param_count": 0},
+            )
 
         if count_registered_forward_hooks(model) != 0:
             raise RuntimeError(f"Lingering forward hooks after training {family} block {b_idx}")
@@ -311,11 +374,15 @@ def train_family_adapters(
             raise RuntimeError(f"Base model weights mutated during training {family} block {b_idx}")
 
         blocks_manifest.append({"block": int(b_idx), "seed": int(seed), "arms": arm_records})
-        if device.type == "cuda":
-            torch.cuda.empty_cache()
+        print(f"[Study X][trainer] {family} block {b_idx:02d} done ({time.perf_counter() - t_blk:.1f}s){_gpu_mem_tag(device)}", flush=True)
+        del cached_p
+        _clear_memory(device)
 
     if model_weights_digest(model) != base_digest:
         raise RuntimeError(f"Base model weights mutated during training family {family}")
+
+    del model, tokenizer, u_protect_by_4
+    _clear_memory(device)
 
     doc = {
         "schema": "starbody.study_x.adapters_family.v1",

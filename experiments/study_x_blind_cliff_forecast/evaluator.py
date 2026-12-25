@@ -9,6 +9,7 @@ and zero lingering hooks between doses; verifies per-item exact sham equality ag
 from __future__ import annotations
 
 import argparse
+import gc
 import os
 import time
 from pathlib import Path
@@ -100,6 +101,7 @@ def run_post_lock_evaluation(
         model, tokenizer, model_meta = load_model_and_tokenizer(
             model_specs[fam], device=device, dtype_str=dtype_str, local_files_only=local_files_only
         )
+        print(f"[Study X][evaluator] Evaluating {fam} ({model_specs[fam]}) blocks={n_blocks}", flush=True)
         if str(model_meta["weights_digest"]) != expected_base_digest:
             raise StarbodyIntegrityError(f"Evaluator base weights mismatch for {fam}.")
         base_digests[fam] = expected_base_digest
@@ -202,10 +204,13 @@ def run_post_lock_evaluation(
                     pfh.flush()
                     outcome_rows.append(o_row)
                     item_level_records[f"{fam}|b{b_idx}|{arm}|{scale}"] = it_rec
+                print(f"[Study X][evaluator] {fam} block {b_idx:02d}/{int(n_blocks) - 1:02d} done", flush=True)
 
         if model_weights_digest(model) != expected_base_digest:
             model_restoration_exact_match = False
             raise StarbodyIntegrityError(f"Final base weights digest mismatch after evaluating family {fam}.")
+        del model, tokenizer, panel_cache
+        gc.collect()
         if device.type == "cuda":
             torch.cuda.empty_cache()
 

@@ -18,6 +18,8 @@
 
 ## v5.11.0 Core Architecture Map
 
+- [Operator guide](https://github.com/cesarcastrodev/starbody-core/blob/main/docs/CONTROL_PLANE.md) — Admin configuration, signed recovery and optional live causal checks.
+
 ### Kernel Modules (`starbody/`)
 
 - [starbody/__init__.py](https://github.com/cesarcastrodev/starbody-core/blob/main/starbody/__init__.py) — Public kernel exports (`connect`, `compile_cartridge`, `verify_cartridge`, `apply_cartridge`, `control_layers` APIs, `CausalConsensusProbe`, `prehension` APIs, `temporal_os` APIs, `metrology` APIs, `escalation` APIs, `gated_so` primitives, `wrap_peft_lora`, `unwrap_peft_lora`, Open-Helix control primitives, crypto/trust-store, domains, allostasis, barrier, autopilot).

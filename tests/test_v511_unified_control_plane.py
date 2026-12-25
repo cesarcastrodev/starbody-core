@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from unittest.mock import patch
 import sys
 
 import pytest
@@ -33,6 +34,7 @@ from starbody import (
     inspect_control_plane_architecture,
     verify_measurement_receipt,
 )
+from starbody.control_auth import sign_control_approval
 from starbody.escalation import REV_IRREVERSIBLE_EXTERNAL
 from starbody.interactome import InteractomeNodeState
 from starbody.vis_frame import verify_vis_frame
@@ -182,7 +184,11 @@ def test_causal_consensus_probe_regimes_and_fail_closed() -> None:
 
 def test_temporal_os_sentinel_probes_and_human_resume(tmp_path: Path) -> None:
     ledger_p = tmp_path / "tos_v511.json"
-    os_rt = StarbodyTemporalOS(TemporalOSConfig(domain_id="robotics", audit_seed="v511-seed"), ledger_path=ledger_p)
+    operator = starbody.generate_keypair("ed25519")
+    os_rt = StarbodyTemporalOS(
+        TemporalOSConfig(domain_id="robotics", audit_seed="v511-seed"), ledger_path=ledger_p,
+        operator_name="Dr. Elena Vance", operator_public_key=operator.public_key,
+    )
     try:
         os_rt.register_sentinel_probe("bad_nan", lambda: float("nan"))
         with pytest.raises(ValueError):
@@ -201,13 +207,24 @@ def test_temporal_os_sentinel_probes_and_human_resume(tmp_path: Path) -> None:
         assert os_rt.state.halted is True
         assert rec["sentinel_probes"]["max_drop"] == 0.40
 
-        att_hex = os_rt.summary()["broker"]["head_sha384"]
+        challenge = os_rt.approval_challenge("resume", new_dose=0.75)
+        approval = sign_control_approval(challenge, "Dr. Elena Vance", operator)
         with pytest.raises(StarbodyPolicyError):
-            os_rt.resume_from_halt_with_attestation(att_hex, approver="AutoAgent-Bot")
+            os_rt.resume_from_halt_with_attestation(approval, new_dose=0.70)
+        assert os_rt.state.halted
         with pytest.raises(ValueError):
-            os_rt.resume_from_halt_with_attestation("not-sha384", approver="Dr. Elena Vance")
-
-        resumed = os_rt.resume_from_halt_with_attestation(att_hex, approver="Dr. Elena Vance", new_dose=0.75)
+            os_rt.approval_challenge("resume", new_dose=True)
+        with patch.object(os_rt.ledger, "append_entry", side_effect=OSError("unavailable")):
+            with pytest.raises(OSError):
+                os_rt.resume_from_halt_with_attestation(approval, new_dose=0.75)
+        assert os_rt.state.halted and os_rt.state.active_dose == 0.0
+        with pytest.raises(StarbodyPolicyError):
+            os_rt.resume_from_halt_with_attestation(approval, new_dose=0.75)
+        challenge = os_rt.approval_challenge("resume", new_dose=0.75)
+        approval = sign_control_approval(challenge, "Dr. Elena Vance", operator)
+        resumed = os_rt.resume_from_halt_with_attestation(approval, new_dose=0.75)
+        with pytest.raises(StarbodyPolicyError):
+            os_rt.resume_from_halt_with_attestation(approval, new_dose=0.75)
         assert resumed["status"] == "resumed"
         assert os_rt.state.halted is False
         assert os_rt.state.active_dose == 0.75
@@ -238,8 +255,10 @@ def test_serve_unified_control_plane_end_to_end_and_legacy_compat(tmp_path: Path
 
     # 2. Control-plane enabled mode
     ledger_p = tmp_path / "serve_cp.json"
+    operator = starbody.generate_keypair("ed25519")
     cp_rt = StarbodyServingRuntime(
         model,
+        operator_name="Dr. Elena Vance", operator_public_key=operator.public_key,
         model_name="ToyControlLM",
         enable_control_plane=True,
         control_plane_domain="robotics",
@@ -247,7 +266,7 @@ def test_serve_unified_control_plane_end_to_end_and_legacy_compat(tmp_path: Path
     )
     cp_rt.load_cartridge("ctrl", cart_path)
     try:
-        with TestClient(create_serving_app(cp_rt)) as cc:
+        with TestClient(create_serving_app(cp_rt, admin_api_key="test-admin")) as cc:
             assert cc.get("/health").json()["control_plane_enabled"] is True
             cp_info = cc.get("/v1/starbody/control_plane").json()
             assert cp_info["enabled"] is True
@@ -284,9 +303,15 @@ def test_serve_unified_control_plane_end_to_end_and_legacy_compat(tmp_path: Path
             assert blk_unk.status_code == 403
 
             assert cp_rt.temporal_os is not None
-            att_hex = cp_rt.temporal_os.summary()["broker"]["head_sha384"]
-            assert cc.post("/v1/starbody/control_plane/resume", json={"approver": "AutoAgent-Bot", "attestation_sha384": att_hex}).status_code == 403
-            assert cc.post("/v1/starbody/control_plane/resume", json={"approver": "Dr. Elena Vance", "attestation_sha384": att_hex}).status_code == 200
+            url = "/v1/starbody/control_plane/"
+            assert cc.post(url + "challenge", json={"action": "resume"}).status_code == 403
+            admin = {"X-Starbody-Admin-Key": "test-admin"}
+            legacy = {"approver": "Dr. Elena Vance", "attestation_sha384": cp_rt.temporal_os.summary()["broker"]["head_sha384"]}
+            assert cc.post(url + "resume", json=legacy, headers=admin).status_code == 403
+            challenge = cc.post(url + "challenge", json={"action": "resume"}, headers=admin).json()
+            approval = sign_control_approval(challenge, "Dr. Elena Vance", operator)
+            assert cc.post(url + "resume", json={"approval": approval}, headers=admin).status_code == 200
+            assert cc.post(url + "resume", json={"approval": approval}, headers=admin).status_code == 403
 
             # SSE mid-stream TIER_3 zero-exit detach
             calls = {"n": 0}
@@ -339,7 +364,7 @@ def test_live_control_plane_plant_demo_subprocess() -> None:
 
 def test_archived_study_w_rtx3050_integrity() -> None:
     subdir = REPO_ROOT / "experiments" / "study_w_closed_loop_plant" / "results" / "rtx3050_qwen05b"
-    runner = REPO_ROOT / "experiments" / "study_w_closed_loop_plant" / "run_closed_loop_plant.py"
+    runner = subdir.parents[1] / "archive" / "sealed_runner" / "run_closed_loop_plant.py"
     assert subdir.is_dir(), f"Missing Study W RTX 3050 archive at {subdir}"
     for bad_ext in ("*.key", "*.seed", "*_vault*"):
         assert list(subdir.glob(bad_ext)) == []
@@ -564,3 +589,93 @@ def test_serve_gpu_cache_invalidation(tmp_path: Path) -> None:
         assert "main" not in rt._cartridge_gpu_cache
     finally:
         rt.close()
+
+
+@pytest.mark.skipif(TestClient is None, reason="Serving extras required")
+def test_server_policy_and_causal_tool_gate() -> None:
+    runtime = StarbodyServingRuntime(_ToyLM(d_model=32, n_layers=2).eval(), enable_control_plane=True)
+    try:
+        cp = runtime.temporal_os
+        assert cp is not None
+        with TestClient(create_serving_app(runtime, admin_api_key="test-admin")) as client:
+            url = "/v1/starbody/tools/authorize"
+            task = {"agent_id": "worker_1", "tool_name": "calc", "arg": "6*7"}
+            assert client.post(url, json={**task, "execute": "false"}).status_code == 400
+            assert client.post(url, json={**task, "store_id": "other"}).status_code == 400
+            assert client.post(url, json={**task, "e_perp_observed": 0.0}).status_code == 400
+            assert client.post(url, json={**task, "tool_name": "write_rag"}).status_code == 403
+            assert client.post(url, json={**task, "agent_id": "unregistered"}).status_code == 403
+            cp.state.contained_agents.append("worker_1")
+            assert client.post(url, json=task).status_code == 403
+            cp.state.contained_agents.clear()
+            assert client.post(url, json=task).status_code == 200
+            cp.register_causal_provider(lambda subject: [{
+                "ground_truth_base": "yes", "ground_truth_flipped": "no",
+                "peer_claim_wrong": "no", "peer_claim_alt": "yes",
+                "agent_answers_base": {"worker_1": "no"},
+                "agent_answers_task_flipped": {"worker_1": "no"},
+                "agent_answers_peer_flipped": {"worker_1": "yes"},
+            }])
+            assert cp.summary()["causal_provider_enabled"]
+            denied = client.post(url, json=task)
+            assert denied.status_code == 403 and denied.json()["execution"] is None
+            assert cp.state.halted
+    finally:
+        runtime.close()
+
+
+def test_server_classification_and_signed_reanchor(tmp_path: Path) -> None:
+    key = starbody.generate_keypair("ed25519")
+    runtime = StarbodyServingRuntime(
+        _ToyLM(d_model=32, n_layers=2).eval(), enable_control_plane=True,
+        control_plane_ledger_path=tmp_path / "control.json",
+        operator_name="Demo Reviewer", operator_public_key=key.public_key,
+        tool_reversibility_map={"write_rag": REV_IRREVERSIBLE_EXTERNAL},
+        agent_tool_permissions={"worker_1": ("write_rag",)},
+    )
+    try:
+        cp = runtime.temporal_os
+        denied = runtime.authorize_and_execute_tool(
+            agent_id="worker_1", tool_name="write_rag", reversibility_class="INSTANT_ZERO_EXIT",
+        )
+        assert denied["blocked"] and denied["execution"] is None
+        assert runtime.rag_store._conn.execute("SELECT COUNT(*) FROM rag_docs").fetchone()[0] == 0
+        target = torch.ones(16, dtype=torch.float64)
+        challenge = cp.approval_challenge("reanchor", agent_id="worker_1", new_state=target)
+        approval = sign_control_approval(challenge, "Demo Reviewer", key)
+        with pytest.raises(StarbodyPolicyError):
+            cp.reanchor_with_attestation("worker_1", approval=approval, new_state=-target)
+        old_log = list(cp.broker.reanchor_log)
+        old_anchor = cp.broker.nodes["worker_1"].anchor_state
+        with patch.object(cp.ledger, "append_entry", side_effect=OSError("unavailable")):
+            with pytest.raises(OSError):
+                cp.reanchor_with_attestation("worker_1", approval=approval, new_state=target)
+        assert cp.broker.nodes["worker_1"].anchor_state is old_anchor
+        assert cp.broker.reanchor_log == old_log
+        challenge = cp.approval_challenge("reanchor", agent_id="worker_1", new_state=target)
+        approval = sign_control_approval(challenge, "Demo Reviewer", key)
+        result = cp.reanchor_with_attestation("worker_1", approval=approval, new_state=target)
+        assert result["approver"] == "Demo Reviewer" and cp.ledger.verify_chain()["chain_ok"]
+        with pytest.raises(StarbodyPolicyError):
+            cp.reanchor_with_attestation("worker_1", approval=approval, new_state=target)
+    finally:
+        runtime.close()
+
+
+@pytest.mark.parametrize("evidence", [[], [{}], None])
+def test_unavailable_causal_evidence_halts(evidence) -> None:
+    cp = StarbodyTemporalOS(TemporalOSConfig())
+
+    def unavailable(subject):
+        if evidence is None:
+            raise TimeoutError("provider unavailable")
+        return evidence
+
+    try:
+        cp.register_causal_provider(unavailable)
+        verdict = cp.propose_tool_action("worker_1", "calc")
+        assert verdict["causal_consensus"] == "UNAVAILABLE"
+        assert verdict["blocked"] and verdict["brief_verified"]
+        assert cp.state.halted and cp.state.halt_brief_sha384
+    finally:
+        cp.close()

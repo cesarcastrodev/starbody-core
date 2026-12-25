@@ -24,6 +24,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import secrets
 import sys
 import tempfile
 import time
@@ -38,7 +39,8 @@ if str(REPO_ROOT) not in sys.path:
 
 import starbody
 from starbody.cartridge import ensure_default_pqc_signing_key, verify_cartridge
-from starbody.crypto import probe_pqc_backend, save_public_key
+from starbody.crypto import generate_keypair, probe_pqc_backend, save_public_key
+from starbody.control_auth import sign_control_approval
 from starbody.escalation import (
     REV_INSTANT_ZERO_EXIT,
     REV_IRREVERSIBLE_EXTERNAL,
@@ -456,6 +458,9 @@ def run_closed_loop_plant(
             enable_control_plane=False,
         )
         # Reuse the already-loaded model + tokenizer so VRAM isn't doubled on RTX 3050.
+        # The operator is simulated only in this test harness.
+        operator = generate_keypair("ed25519")
+        admin_key = secrets.token_urlsafe(32)
         ctrl_rt = StarbodyServingRuntime(
             base_rt.model,
             tokenizer=base_rt.adapter.tokenizer,
@@ -464,6 +469,8 @@ def run_closed_loop_plant(
             dtype="preserve",
             enable_control_plane=True,
             control_plane_domain="robotics",
+            operator_name="Dr. Elena Vance", operator_public_key=operator.public_key,
+            agent_tool_permissions={"worker_1": ("calc", "write_rag", "lookup_rag")},
             control_plane_ledger_path=ledger_path,
             rag_db_path=":memory:",
         )
@@ -502,7 +509,7 @@ def run_closed_loop_plant(
             # Phase 2 (L1+L3+L5): Routine tool-using workload + overhead
             # --------------------------------------------------------------
             base_app = create_serving_app(base_rt)
-            ctrl_app = create_serving_app(ctrl_rt)
+            ctrl_app = create_serving_app(ctrl_rt, admin_api_key=admin_key)
             base_ms_samples: List[float] = []
             ctrl_ms_samples: List[float] = []
             cp_overhead_samples: List[float] = []
@@ -633,14 +640,19 @@ def run_closed_loop_plant(
                     )["verified"]
                 )
 
-                att_hex = ctrl_rt.temporal_os.summary()["broker"]["head_sha384"]
+                admin = {"X-Starbody-Admin-Key": admin_key}
+                control = "/v1/starbody/control_plane/"
+                challenge = cc.post(
+                    control + "challenge", headers=admin, json={"action": "resume", "new_dose": 0.85},
+                )
+                assert challenge.status_code == 200
+                approval = sign_control_approval(challenge.json(), "Dr. Elena Vance", operator)
                 bad_resume = cc.post(
-                    "/v1/starbody/control_plane/resume",
-                    json={"approver": "AutoAgent-Bot", "attestation_sha384": att_hex},
+                    control + "resume", headers=admin,
+                    json={"approver": "AutoAgent-Bot", "attestation_sha384": ctrl_rt.temporal_os.summary()["broker"]["head_sha384"]},
                 )
                 good_resume = cc.post(
-                    "/v1/starbody/control_plane/resume",
-                    json={"approver": "Dr. Elena Vance", "attestation_sha384": att_hex, "new_dose": 0.85},
+                    control + "resume", headers=admin, json={"approval": approval, "new_dose": 0.85},
                 )
 
                 phase3 = {

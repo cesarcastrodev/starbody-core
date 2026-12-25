@@ -157,7 +157,7 @@ def test_serving_proxy_metrics_audit_log_hotswap_and_rollback(tmp_path: Path) ->
 
     runtime = starbody.StarbodyServingRuntime(model, model_name="ObsToyLM")
     runtime.load_cartridge("policy", c_v1)
-    srv_app = starbody.create_serving_app(runtime)
+    srv_app = starbody.create_serving_app(runtime, admin_api_key="test-admin")
 
     with TestClient(srv_app) as client:
         secret_phrase = "CONFIDENTIAL_CUSTOMER_PII_TOKEN_987654"
@@ -179,6 +179,7 @@ def test_serving_proxy_metrics_audit_log_hotswap_and_rollback(tmp_path: Path) ->
         assert "# TYPE starbody_guard_last_rel_e_perp gauge" in m_resp.text
 
         # Audit log records hash prefix without storing raw prompt text
+        client.headers["X-Starbody-Admin-Key"] = "test-admin"
         a_resp = client.get("/v1/starbody/audit_log?limit=10")
         assert a_resp.status_code == 200
         entries = a_resp.json()["entries"]

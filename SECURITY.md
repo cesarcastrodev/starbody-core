@@ -1,4 +1,4 @@
-# Security Policy & Cryptographic Supply-Chain Architecture (`v5.10.0` / Cartridge `v2.0.0`)
+# Security Policy & Cryptographic Supply-Chain Architecture (`v5.11.0` / Cartridge `v2.0.0`)
 
 `starbody` treats steering interventions and experiment ledgers as **verifiable, post-quantum-ready fail-closed artifacts** rather than untrusted code execution or mutable weight dumps.
 
@@ -30,6 +30,8 @@
 4. **Runtime Drift Safety & Guaranteed Hook Cleanup**
    - All PyTorch forward hooks (`GeodesicSOKKnob`, `ControllerPipelineKnob`, `LinearPatchKnob`, `QuantizationStepKnob`, `LoRAAlphaKnob`) are managed inside `try...finally` blocks, ensuring zero leaked hooks even under uncaught exceptions, client SSE disconnects (`GeneratorExit`), or circuit-breaker triggers.
 5. **Serving Proxy Authentication & PII-Safe Observability ([starbody/serve.py](starbody/serve.py))**
+   - Cartridge mutations, audit reads and operator control routes require `STARBODY_ADMIN_API_KEY`. These operations are disabled when it is absent. Use a separate inference key.
+   - Resume and re-anchor require an operator signature over a server challenge. Follow the [migration guide](docs/CONTROL_PLANE.md) to pin the operator public key. If you enable the control ledger, restrict access to its signed records, which include operator names.
    - Optional Bearer / `X-API-Key` authentication (`--api-key` or `STARBODY_API_KEY`) enforces constant-time `hmac.compare_digest` validation across `/v1/*` and `/metrics` while keeping `GET /health` unauthenticated for load-balancer probes.
    - `GET /v1/starbody/audit_log` records only `prompt_sha256_prefix` (12 hex chars of SHA-256) and steering telemetry — raw prompt text is never stored or emitted.
 6. **Non-Root Container Execution**

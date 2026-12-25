@@ -175,10 +175,15 @@ def inspect_control_plane_architecture() -> Dict[str, Any]:
         "schema": CONTROL_PLANE_SCHEMA,
         "layers": copy.deepcopy(list(CANONICAL_CONTROL_LAYERS)),
         "layer3_sensor_envelope": copy.deepcopy(LAYER3_SENSOR_ENVELOPE),
+        "causal_consensus": {
+            "activation": "StarbodyTemporalOS.register_causal_provider",
+            "default_enabled": False,
+            "evaluation": "turn boundary and before tool execution",
+        },
         "canonical_live_path": [
             "request -> L5(StarbodyServingRuntime)",
             "-> L1(verified .starbody / zero-exit bypass)",
-            "-> L3(ClocklessPrehensiveBroker.hardened + CausalConsensusProbe + ToolCallRouter)",
+            "-> L3(ClocklessPrehensiveBroker.hardened + optional CausalConsensusProbe + ToolCallRouter)",
             "-> L2(E_perp guard + held-out sentinel probes)",
             "-> L4(EscalationGovernor.evaluate_and_execute + rollback)",
             "-> L0(hybrid PQC brief + StarbodyLedger + HMAC wake schedule)",

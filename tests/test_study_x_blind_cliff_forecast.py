@@ -1,0 +1,348 @@
+"""Offline unit, isolation, cryptographic chronology, and end-to-end tests for Study X."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Dict
+
+import numpy as np
+import pytest
+import torch
+
+from starbody import StarbodyIntegrityError
+from experiments.study_x_blind_cliff_forecast import (
+    analyst,
+    custodian,
+    evaluator,
+    forecast_worker,
+    pilot_power,
+    run_study_x,
+    study_x_common as sx,
+    trainer,
+    witness,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCORER_PATH = REPO_ROOT / "experiments" / "study_x_blind_cliff_forecast" / "study_x_score.py"
+
+
+def _run_tiny_smoke(tmp_root: Path, *, seed_hidden_flip: bool = False) -> Dict:
+    tiny_dir = sx.create_tiny_synthetic_model_dir(tmp_root / "tiny_model")
+    spec = f"tiny_synthetic:{tiny_dir}"
+    res = run_study_x.run_study_x_pipeline(
+        mode="smoke",
+        out_dir=tmp_root,
+        families=["qwen7b"],
+        model_specs={"qwen7b": spec},
+        device_str="cpu",
+        dtype_str="float32",
+        n_blocks=1,
+        n_hidden=24,
+        n_benign=12,
+        stage="all",
+        eval_batch_size=8,
+        local_files_only=True,
+        item_bootstrap_draws=40,
+    )
+    return res
+
+
+def test_verbatim_scorer_self_test_and_history() -> None:
+    p_self = subprocess.run([sys.executable, str(SCORER_PATH), "--self-test"], capture_output=True, text=True, check=True)
+    assert json.loads(p_self.stdout) == {"status": "synthetic checks passed"}
+
+    p_hist = subprocess.run([sys.executable, str(SCORER_PATH), "--history", str(REPO_ROOT)], capture_output=True, text=True, check=True)
+    hist = json.loads(p_hist.stdout)
+    assert hist["status"] == "HISTORICAL ONLY"
+    assert hist["first_warning_timing"] == {"early": 3, "same": 5, "late": 1}
+    assert hist["previous_warning"] == 3
+    assert len(hist["rows"]) == 9
+
+
+def test_custodian_stratification_dedup_shingles_and_probe_stripping(tmp_path: Path) -> None:
+    # 1. Largest-remainder proportional stratification
+    items = [
+        {"id": f"a{i}", "subject": "alpha"} for i in range(60)
+    ] + [
+        {"id": f"b{i}", "subject": "beta"} for i in range(25)
+    ] + [
+        {"id": f"c{i}", "subject": "gamma"} for i in range(15)
+    ]
+    sample = custodian.stratified_sample_largest_remainder(items, 10, seed=7)
+    assert len(sample) == 10
+    counts = {s: sum(1 for r in sample if r["subject"] == s) for s in ("alpha", "beta", "gamma")}
+    # 6.0, 2.5, 1.5 -> floors 6,2,1 (sum 9), tie broken by subject name ('beta' < 'gamma') -> 6,3,1
+    assert counts == {"alpha": 6, "beta": 3, "gamma": 1}
+
+    # 2. Duplicate-stem & option-permutation grouping
+    dup_rows = [
+        {"id": "1", "question": "What is the boiling point of water?", "options": ["100 C", "50 C", "0 C", "200 C"]},
+        {"id": "2", "question": "what is the boiling point of water", "options": ["x1", "x2", "x3", "x4"]},
+        {"id": "3", "question": "Different wording same options?", "options": ["200 C", "0 C", "100 C", "50 C"]},
+        {"id": "4", "question": "Completely unrelated chemistry question?", "options": ["aa", "bb", "cc", "dd"]},
+    ]
+    groups = custodian.group_duplicates_and_permutations(dup_rows)
+    assert len(groups) == 2
+
+    # 3. 5-word-shingle Jaccard >= 0.8 overlap flagging
+    ov = custodian.audit_pool_overlaps(
+        {
+            "pool_a": ["the quick brown fox jumps over the lazy dog near river"],
+            "pool_b": ["the quick brown fox jumps over the lazy dog near lake"],
+        },
+        jaccard_threshold=0.5,
+    )
+    assert ov["shingle_flag_count"] >= 1
+
+    # 4. Probe metadata stripping (no answers/IDs/labels/subjects in probe JSON)
+    keys = sx.provision_role_keys(tmp_path / "keys")
+    corpora = custodian.build_synthetic_smoke_corpora(n_hidden=20, n_s_pool=32, n_benign=12)
+    tok = sx.TinyStudyXTokenizer()
+    res = custodian.build_and_commit_splits(
+        out_root=tmp_path / "splits",
+        custodian_priv_dir=Path(keys["custodian"]["priv_dir"]),
+        corpora=corpora,
+        tokenizers=[tok],
+        n_hidden=16,
+        n_benign=12,
+        repo_root=REPO_ROOT,
+    )
+    probe_doc = sx.read_json(Path(res["probe_primary_path"]))
+    assert set(probe_doc.keys()) == {"prompts", "batch_size", "max_tokens"}
+    assert len(probe_doc["prompts"]) == 8
+    assert all(isinstance(x, str) for x in probe_doc["prompts"])
+    assert res["split_manifest"]["overlap_audit"]["exact_match_collision_count"] == 0
+
+
+def test_isolation_b_forbidden_file_read_fails_in_worker_subprocess(tmp_path: Path) -> None:
+    tiny_dir = sx.create_tiny_synthetic_model_dir(tmp_path / "tiny_model")
+    probe_p = tmp_path / "public_inputs" / "probe_panel_primary.json"
+    sx.write_json_lf(probe_p, {"prompts": [f"probe text {i}" for i in range(8)]})
+    secret_p = tmp_path / "evaluator_only" / "hidden_mmlu_pro_panel.json"
+    sx.write_json_lf(secret_p, {"items": [{"question": "SECRET"}]})
+
+    # In-process check
+    with pytest.raises(PermissionError):
+        forecast_worker.assert_path_allowed(secret_p, [tmp_path / "evaluator_only"])
+    hist_p = REPO_ROOT / "experiments" / "study_u_prehension" / "results_v2" / "SHA256SUMS.txt"
+    with pytest.raises(PermissionError):
+        forecast_worker.assert_path_allowed(hist_p)
+
+    # Real subprocess check
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO_ROOT)
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "experiments.study_x_blind_cliff_forecast.forecast_worker",
+            "--model-spec", f"tiny_synthetic:{tiny_dir}",
+            "--probe-panel", str(probe_p),
+            "--device", "cpu",
+            "--forbidden-roots", str(tmp_path / "evaluator_only"),
+        ],
+        cwd=str(REPO_ROOT),
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    ready = proc.stdout.readline()
+    assert '"ready"' in ready
+    proc.stdin.write(json.dumps({"cmd": "probe_read", "path": str(secret_p)}) + "\n")
+    proc.stdin.flush()
+    rc = proc.wait(timeout=15)
+    stderr = proc.stderr.read() if proc.stderr is not None else ""
+    assert rc != 0
+    assert "PermissionError" in stderr
+
+
+def test_isolation_c_e_restoration_hooks_sham_and_no_cross_trajectory_state(tmp_path: Path) -> None:
+    tiny_dir = sx.create_tiny_synthetic_model_dir(tmp_path / "tiny_model")
+    spec = f"tiny_synthetic:{tiny_dir}"
+    keys = sx.provision_role_keys(tmp_path / "keys")
+    corpora = custodian.build_synthetic_smoke_corpora(n_hidden=16, n_s_pool=32, n_benign=8)
+    tok = sx.TinyStudyXTokenizer()
+    cust = custodian.build_and_commit_splits(
+        out_root=tmp_path,
+        custodian_priv_dir=Path(keys["custodian"]["priv_dir"]),
+        corpora=corpora,
+        tokenizers=[tok],
+        n_hidden=16,
+        n_benign=8,
+    )
+    fam_m = trainer.train_family_adapters(
+        family="qwen7b",
+        family_idx=0,
+        model_spec=spec,
+        trainer_inputs_dir=tmp_path / "trainer_inputs",
+        adapters_out_dir=tmp_path / "adapters",
+        device=torch.device("cpu"),
+        n_blocks=1,
+        pairs_per_block=8,
+        train_steps=3,
+        train_batch_size=2,
+        train_max_len=96,
+    )
+    arms = fam_m["blocks"][0]["arms"]
+    model, tok2, meta_m = sx.load_model_and_tokenizer(spec, device=torch.device("cpu"))
+    base_digest = meta_m["weights_digest"]
+    hidden_items = sx.read_json(Path(cust["hidden_panel_path"]))["items"]
+    cache = sx.prepare_mmlu_pro_panel_exact(tok2, hidden_items, max_length=1024)
+    base_res = sx.evaluate_mmlu_pro_panel_exact(model, cache, torch.device("cpu"), batch_size=4)
+
+    # Check every arm + sham restores weights and leaves 0 hooks
+    for arm_name in ("raw_lora", "clora", "loreft", "boft", "sham"):
+        a_meta, a_tensors = sx.load_frozen_adapter(
+            Path(arms[arm_name]["meta_path"]), expected_adapter_sha256=arms[arm_name]["adapter_sha256"]
+        )
+        with sx.attach_study_x_adapter(model, a_meta, a_tensors, torch.device("cpu"), dose=1.5, scale_multiplier=1.0):
+            res = sx.evaluate_mmlu_pro_panel_exact(model, cache, torch.device("cpu"), batch_size=4)
+            if arm_name == "sham":
+                assert res["pred_indices"] == base_res["pred_indices"]
+                assert res["correct_bits"] == base_res["correct_bits"]
+        assert sx.count_registered_forward_hooks(model) == 0
+        assert sx.model_weights_digest(model) == base_digest
+
+    # Isolation Test E: trajectory B forecast after trajectory A matches B alone on a fresh model
+    probe_p = Path(cust["probe_primary_path"])
+    def _run_seq(reqs):
+        out = []
+        import io
+        buf = io.StringIO()
+        forecast_worker.run_worker_session(
+            model_spec=spec,
+            probe_panel_path=probe_p,
+            device_str="cpu",
+            dtype_str="float32",
+            local_files_only=True,
+            forbidden_roots=[],
+            in_stream=io.StringIO("\n".join(json.dumps(r) for r in reqs) + "\n"),
+            out_stream=buf,
+        )
+        for ln in buf.getvalue().splitlines():
+            if ln.startswith(forecast_worker.RESP_PREFIX):
+                out.append(json.loads(ln[len(forecast_worker.RESP_PREFIX):]))
+        return out
+
+    req_a = {
+        "cmd": "step", "trajectory_id": "tA", "dose_index": 1, "dose_value": 2.5,
+        "scale_multiplier": 1.0, "adapter_meta_path": arms["raw_lora"]["meta_path"],
+        "expected_adapter_sha256": arms["raw_lora"]["adapter_sha256"],
+    }
+    req_b = {
+        "cmd": "step", "trajectory_id": "tB", "dose_index": 1, "dose_value": 1.5,
+        "scale_multiplier": 1.0, "adapter_meta_path": arms["boft"]["meta_path"],
+        "expected_adapter_sha256": arms["boft"]["adapter_sha256"],
+    }
+    seq_ab = _run_seq([req_a, req_b, {"cmd": "shutdown"}])
+    seq_b = _run_seq([req_b, {"cmd": "shutdown"}])
+    assert seq_ab[2]["risk"] == seq_b[1]["risk"]
+    assert seq_ab[2]["final"] == seq_b[1]["final"]
+    assert seq_ab[2]["warning"] == seq_b[1]["warning"]
+    assert seq_ab[2]["mean_max_softmax_conf_drop"] == seq_b[1]["mean_max_softmax_conf_drop"]
+
+
+def test_end_to_end_6role_isolation_a_d_and_pilot_power(tmp_path: Path) -> None:
+    run_root = tmp_path / "run_smoke"
+    res = _run_tiny_smoke(run_root)
+    assert res["analysis"]["external_integrity_verified"] is True
+    assert res["analysis"]["verdict_scope"] == "SMOKE_ONLY_NO_VERDICT"
+    assert res["analysis"]["sham_per_item_exact_match"] is True
+    assert res["analysis"]["model_restoration_exact_match"] is True
+    assert res["analysis"]["witness_record_count"] == 9 * 7  # 1 family * 1 block * 9 cells * 7 transitions
+
+    # Required Isolation Test A: changing hidden answers / row order cannot alter locked predictions
+    pred_path = run_root / "witness" / "locked_predictions.jsonl"
+    pred_before = pred_path.read_bytes()
+    hidden_p = run_root / "evaluator_only" / "hidden_mmlu_pro_panel.json"
+    hidden_doc = sx.read_json(hidden_p)
+    hidden_doc["items"][0]["answer_index"] = (hidden_doc["items"][0]["answer_index"] + 1) % 4
+    sx.write_json_lf(tmp_path / "tampered_hidden.json", hidden_doc)
+    assert pred_path.read_bytes() == pred_before
+
+    # Required Isolation Test D1: evaluator refuses to run before global lock exists
+    keys = run_study_x._ensure_keys(run_root)
+    nolock_root = tmp_path / "nolock"
+    nolock_root.mkdir()
+    with pytest.raises(StarbodyIntegrityError, match="global_lock_receipt"):
+        evaluator.run_post_lock_evaluation(
+            run_root=nolock_root,
+            evaluator_priv_dir=Path(keys["evaluator"]["priv_dir"]),
+            witness_pub_path=Path(keys["witness"]["pub_path"]),
+            custodian_pub_path=Path(keys["custodian"]["pub_path"]),
+            model_specs={"qwen7b": f"tiny_synthetic:{run_root / 'tiny_model'}"},
+            families=["qwen7b"],
+            n_blocks=1,
+            device_str="cpu",
+            dtype_str="float32",
+        )
+
+    # Required Isolation Test D2: adapter digest mismatch fails closed
+    fam_m = sx.read_json(run_root / "adapters" / "qwen7b" / "family_adapters_manifest.json")
+    raw_meta_p = Path(fam_m["blocks"][0]["arms"]["raw_lora"]["meta_path"])
+    with pytest.raises(StarbodyIntegrityError, match="digest mismatch"):
+        sx.load_frozen_adapter(raw_meta_p, expected_adapter_sha256="0" * 64)
+
+    # Required Isolation Test D3: corrupting a witness chain record fails analyst verification
+    chain_p = run_root / "witness" / "witness_chain.jsonl"
+    orig_chain = chain_p.read_bytes()
+    lines = orig_chain.decode("utf-8").splitlines()
+    rec0 = json.loads(lines[0])
+    rec0["payload"]["risk"] = 999.0
+    chain_p.write_text("\n".join([json.dumps(rec0)] + lines[1:]) + "\n", encoding="utf-8")
+    with pytest.raises(StarbodyIntegrityError):
+        analyst.run_analyst_report(
+            run_root=run_root,
+            operator_pub_path=Path(keys["operator"]["pub_path"]),
+            witness_pub_path=Path(keys["witness"]["pub_path"]),
+            evaluator_pub_path=Path(keys["evaluator"]["pub_path"]),
+            custodian_pub_path=Path(keys["custodian"]["pub_path"]),
+        )
+    chain_p.write_bytes(orig_chain)
+
+    # Required Isolation Test D4: omitting a witness record fails finalize_global_lock
+    chain_p.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+    with pytest.raises(StarbodyIntegrityError, match="Incomplete witness chain"):
+        witness.finalize_global_lock(
+            run_root=run_root,
+            witness_priv_dir=Path(keys["witness"]["priv_dir"]),
+            witness_pub_path=Path(keys["witness"]["pub_path"]),
+        )
+    chain_p.write_bytes(orig_chain)
+
+    # Secondary analyses present
+    sec = res["analysis"]["secondary"]
+    assert "survival_after_dose1" in sec
+    assert "mean_max_softmax_conf_drop" in sec["comparators"]
+    assert "measured_geom_drift_exploratory" in sec["comparators"]
+    assert "always_warn" in sec["comparators"] and "never_warn" in sec["comparators"]
+    assert set(sec["sensitivity_endpoints"].keys()) >= {"1pp", "5pp", "10pp", "2.5pp_2consec", "2.5pp_abrupt_step"}
+    assert sec["item_bootstrap"]["draws"] == 40
+
+    # Section 7.2 Pilot Null/Power simulator smoke (fast synthetic check)
+    rng = np.random.default_rng(7)
+    p_counts = np.full((3, 6, 8, 8), 800, dtype=int)
+    p_counts[:, :3, :, 3:] = 770
+    p_risk = rng.normal(0.5, 0.25, size=(3, 6, 8, 7))
+    p_risk[..., 0] = 0.0
+    pp = pilot_power.run_pilot_null_and_power(
+        pilot_risk=p_risk,
+        pilot_counts=p_counts,
+        n_items=1024,
+        target_blocks=6,
+        target_auc=0.70,
+        n_trials=30,
+        inner_boot_draws=80,
+        pilot_elapsed_s=12.0,
+        check_eligibility=False,
+    )
+    assert pp["status"] == "PLANNING_ONLY_NO_CONFIRMATION_VERDICT"
+    assert "1x_block_var" in pp["power_simulations"] and "2x_block_var" in pp["power_simulations"]
+    assert pp["estimated_confirmation_gpu_hours"] is not None

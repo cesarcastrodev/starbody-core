@@ -118,3 +118,7 @@ experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/*.pem -text
 experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/SHA256SUMS.txt text eol=lf
 experiments/study_w_closed_loop_plant/results/SHA256SUMS.txt text eol=lf
 experiments/study_w_closed_loop_plant/archive/sealed_runner/* text eol=lf
+experiments/study_x_blind_cliff_forecast/*.py text eol=lf
+experiments/study_x_blind_cliff_forecast/*.md text eol=lf
+experiments/study_x_blind_cliff_forecast/*.ipynb text eol=lf
+tests/test_study_x_blind_cliff_forecast.py text eol=lf

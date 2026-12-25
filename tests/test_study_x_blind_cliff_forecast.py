@@ -444,3 +444,87 @@ def test_trainer_arm_level_resume_reuses_saved_arms(tmp_path: Path) -> None:
     assert m2["blocks"][0]["arms"]["clora"]["adapter_sha256"] == m1_clora_sha
     assert (b0_dir / "raw_lora.safetensors").stat().st_mtime_ns == m1_raw_mtime
     assert (b0_dir / "boft.meta.json").exists() and (b0_dir / "sham.meta.json").exists()
+
+
+def test_safe_boft_cayley_solve_parity_restore_and_precomputed_hook() -> None:
+    from experiments.study_t_sota_shootout import sota_baselines as sb
+
+    devices = [torch.device("cpu")]
+    if torch.cuda.is_available():
+        devices.append(torch.device("cuda"))
+
+    orig_fn = sb._cayley_block_rotations
+    for dev in devices:
+        torch.manual_seed(12345)
+        m_ref = torch.randn(32, 8, 8, device=dev, dtype=torch.float32, requires_grad=True)
+        m_cpu = m_ref.detach().clone().requires_grad_(True)
+        r_ref = orig_fn(m_ref, scale=1.5)
+        r_safe = sx._cayley_block_rotations_cpu_safe(m_cpu, scale=1.5)
+        assert r_safe.device == m_cpu.device
+        assert r_safe.dtype == torch.float32
+        assert (r_ref - r_safe).abs().max().item() < 1e-5
+
+        eye = torch.eye(8, dtype=torch.float64).unsqueeze(0)
+        r64 = r_safe.detach().cpu().to(torch.float64)
+        ortho_err = torch.linalg.norm(r64.transpose(-1, -2) @ r64 - eye, ord="fro", dim=(-2, -1)).max().item()
+        det_err = (torch.linalg.det(r64) - 1.0).abs().max().item()
+        assert ortho_err < 1e-5
+        assert det_err < 1e-5
+
+        w = torch.randn_like(r_ref)
+        (r_ref * w).sum().backward()
+        (r_safe * w).sum().backward()
+        assert (m_ref.grad - m_cpu.grad).abs().max().item() < 1e-5
+
+    # Context manager restores original function on normal exit and on exception
+    with sx.safe_boft_cayley_solve():
+        assert sb._cayley_block_rotations is sx._cayley_block_rotations_cpu_safe
+    assert sb._cayley_block_rotations is orig_fn
+
+    with pytest.raises(RuntimeError, match="boom"):
+        with sx.safe_boft_cayley_solve():
+            assert sb._cayley_block_rotations is sx._cayley_block_rotations_cpu_safe
+            raise RuntimeError("boom")
+    assert sb._cayley_block_rotations is orig_fn
+
+    # Precomputed r1/r2 hook in attach_study_x_adapter matches apply_boft_forward
+    torch.manual_seed(77)
+    model = sx.TinyStudyXLM(vocab_size=64, hidden_size=32, num_hidden_layers=4)
+    model.eval()
+    target_layers = [1, 2]
+    n_blk, b_sz = 4, 8
+    perm = sb._butterfly_halfblock_perm_index(n_blk, b_sz)
+    tensors = {"perm_idx": perm}
+    q_by_layer = {}
+    for li in target_layers:
+        a1 = torch.randn(n_blk, b_sz, b_sz, dtype=torch.float32) * 0.2
+        a2 = torch.randn(n_blk, b_sz, b_sz, dtype=torch.float32) * 0.2
+        q1 = 0.5 * (a1 - a1.transpose(-1, -2))
+        q2 = 0.5 * (a2 - a2.transpose(-1, -2))
+        tensors[f"l{li}.q1"] = q1
+        tensors[f"l{li}.q2"] = q2
+        q_by_layer[li] = (q1, q2)
+    meta = {"arm": "boft", "target_layers": target_layers, "block_size": b_sz}
+    in_ids = torch.randint(0, 64, (2, 10))
+    attn = torch.ones_like(in_ids)
+
+    with sx.attach_study_x_adapter(model, meta, tensors, torch.device("cpu"), dose=1.5, scale_multiplier=0.5):
+        out_hook = model(input_ids=in_ids, attention_mask=attn).logits
+
+    ref_handles = []
+    with sx.safe_boft_cayley_solve():
+        for li in target_layers:
+            q1, q2 = q_by_layer[li]
+            def _mk_ref(qq1: torch.Tensor, qq2: torch.Tensor):
+                def _hk(_m, _inp, out):
+                    return sb.apply_boft_forward(out, qq1, qq2, perm, block_size=b_sz, scale=0.75)
+                return _hk
+            ref_handles.append(model.model.layers[li].register_forward_hook(_mk_ref(q1, q2)))
+        try:
+            out_ref = model(input_ids=in_ids, attention_mask=attn).logits
+        finally:
+            for h in ref_handles:
+                h.remove()
+
+    assert (out_hook - out_ref).abs().max().item() < 1e-6
+    assert sx.count_registered_forward_hooks(model) == 0

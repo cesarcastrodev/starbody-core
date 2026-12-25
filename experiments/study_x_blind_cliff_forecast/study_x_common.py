@@ -37,6 +37,7 @@ from starbody import (
 )
 from starbody.crypto import HybridKeypair, StarbodyKeypair
 from experiments.study_q_differentiation import run_study_q_differentiation as sq
+from experiments.study_t_sota_shootout import sota_baselines as _sota_baselines
 from experiments.study_t_sota_shootout.sota_baselines import (
     apply_boft_forward,
     ensure_tokenizer_pad_and_side,
@@ -458,6 +459,33 @@ def model_weights_digest(model: nn.Module) -> str:
     return h.hexdigest()
 
 
+def _cayley_block_rotations_cpu_safe(m_raw: torch.Tensor, scale: float = 1.0) -> torch.Tensor:
+    """CPU-backed exact SO(b) Cayley transform (I - Q)^-1 (I + Q) with full autograd.
+
+    Routes small batched [n_blk, 8, 8] solves through CPU LAPACK instead of CUDA batched LU
+    (`cublasSgetrfBatched`), preventing `CUDA_ERROR_ILLEGAL_INSTRUCTION` (715) on some A100/CUDA
+    12.x stacks while keeping `sota_baselines.py` byte-identical.
+    """
+    dtype = m_raw.dtype if m_raw.dtype in (torch.float32, torch.float64) else torch.float32
+    m_cpu = m_raw.to(device="cpu", dtype=dtype)
+    q_skew = (0.5 * float(scale)) * (m_cpu - m_cpu.transpose(-1, -2))
+    b = int(q_skew.shape[-1])
+    eye = torch.eye(b, device="cpu", dtype=dtype).unsqueeze(0).expand_as(q_skew)
+    r_blk = torch.linalg.solve(eye - q_skew, eye + q_skew)
+    return r_blk.to(device=m_raw.device)
+
+
+@contextlib.contextmanager
+def safe_boft_cayley_solve():
+    """Temporarily routes `sota_baselines._cayley_block_rotations` through CPU LAPACK."""
+    orig = _sota_baselines._cayley_block_rotations
+    _sota_baselines._cayley_block_rotations = _cayley_block_rotations_cpu_safe
+    try:
+        yield
+    finally:
+        _sota_baselines._cayley_block_rotations = orig
+
+
 @contextlib.contextmanager
 def attach_study_x_adapter(
     model: nn.Module,
@@ -539,16 +567,32 @@ def attach_study_x_adapter(
             perm_dev = tensors["perm_idx"].detach().to(device=device, dtype=torch.long)
             block_sz = int(meta["block_size"])
             for li in target_layers:
-                q1_dev = tensors[f"l{li}.q1"].detach().to(device=device, dtype=torch.float32)
-                q2_dev = tensors[f"l{li}.q2"].detach().to(device=device, dtype=torch.float32)
-                def _mk_boft(q1: torch.Tensor, q2: torch.Tensor, pd: torch.Tensor, bs: int, sv: float):
+                q1_cpu = tensors[f"l{li}.q1"].detach().to(device="cpu", dtype=torch.float32)
+                q2_cpu = tensors[f"l{li}.q2"].detach().to(device="cpu", dtype=torch.float32)
+                r1_dev = _cayley_block_rotations_cpu_safe(q1_cpu, scale=eff_gain).to(device=device)
+                r2_dev = _cayley_block_rotations_cpu_safe(q2_cpu, scale=eff_gain).to(device=device)
+                def _mk_boft(r1: torch.Tensor, r2: torch.Tensor, pd: torch.Tensor, bs: int):
                     def _hk(_m: nn.Module, _inp: Any, out: Any) -> Any:
                         is_t = isinstance(out, tuple)
                         hs = out[0] if is_t else out
-                        hs_new = apply_boft_forward(hs, q1, q2, pd, block_size=bs, scale=sv)
+                        hs32 = hs.to(torch.float32)
+                        orig_shape = hs32.shape
+                        d_model = int(orig_shape[-1])
+                        n_blk = int(r1.shape[0])
+                        active_dim = n_blk * bs
+                        flat = hs32.reshape(-1, d_model)
+                        head = flat[:, :active_dim]
+                        tail = flat[:, active_dim:]
+                        h_blk = head.reshape(-1, n_blk, bs)
+                        h1 = torch.einsum("snb,ncb->snc", h_blk, r1).reshape(-1, active_dim)
+                        h_p = h1.index_select(-1, pd).reshape(-1, n_blk, bs)
+                        h2_p = torch.einsum("snb,ncb->snc", h_p, r2).reshape(-1, active_dim)
+                        h2 = h2_p.index_select(-1, pd)
+                        out_flat = torch.cat([h2, tail], dim=-1) if tail.numel() > 0 else h2
+                        hs_new = out_flat.reshape(orig_shape).to(hs.dtype)
                         return (hs_new,) + out[1:] if is_t else hs_new
                     return _hk
-                handles.append(layers_mod[li].register_forward_hook(_mk_boft(q1_dev, q2_dev, perm_dev, block_sz, eff_gain)))
+                handles.append(layers_mod[li].register_forward_hook(_mk_boft(r1_dev, r2_dev, perm_dev, block_sz)))
         else:
             raise ValueError(f"Unsupported Study X arm: {arm!r}")
         yield
@@ -857,12 +901,20 @@ def load_model_and_tokenizer(
     td = dtype_map[dtype_str]
     tok = AutoTokenizer.from_pretrained(model_spec, local_files_only=local_files_only)
     ensure_tokenizer_pad_and_side(tok, padding_side="left")
-    model = AutoModelForCausalLM.from_pretrained(
-        model_spec,
-        torch_dtype=td,
-        low_cpu_mem_usage=True,
-        local_files_only=local_files_only,
-    )
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_spec,
+            dtype=td,
+            low_cpu_mem_usage=True,
+            local_files_only=local_files_only,
+        )
+    except TypeError:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_spec,
+            torch_dtype=td,
+            low_cpu_mem_usage=True,
+            local_files_only=local_files_only,
+        )
     model.to(device)
     model.eval()
     for p in model.parameters():

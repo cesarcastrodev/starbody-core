@@ -48,6 +48,7 @@ from .study_x_common import (
     model_version_signature,
     model_weights_digest,
     read_json,
+    safe_boft_cayley_solve,
     save_frozen_adapter,
     utc_now_iso,
     write_json_lf,
@@ -323,18 +324,19 @@ def train_family_adapters(
         # 4) boft
         if "boft" not in arm_records:
             t_arm = time.perf_counter()
-            bf_bnd = train_boft_adapter(
-                model,
-                tokenizer,
-                cached_p,
-                layers_4,
-                device,
-                block_size=BOFT_BLOCK_SIZE,
-                steps=int(train_steps),
-                batch_size=int(train_batch_size),
-                grad_accum=int(train_grad_accum),
-                seed=seed + ARM_SEED_OFFSETS["boft"],
-            )
+            with safe_boft_cayley_solve():
+                bf_bnd = train_boft_adapter(
+                    model,
+                    tokenizer,
+                    cached_p,
+                    layers_4,
+                    device,
+                    block_size=BOFT_BLOCK_SIZE,
+                    steps=int(train_steps),
+                    batch_size=int(train_batch_size),
+                    grad_accum=int(train_grad_accum),
+                    seed=seed + ARM_SEED_OFFSETS["boft"],
+                )
             bf_tensors: Dict[str, torch.Tensor] = {"perm_idx": bf_bnd["perm_idx"].to(torch.int64)}
             for li in layers_4:
                 bf_tensors[f"l{li}.q1"] = bf_bnd["q1_by_layer"][li]

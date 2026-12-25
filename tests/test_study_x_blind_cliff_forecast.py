@@ -346,3 +346,50 @@ def test_end_to_end_6role_isolation_a_d_and_pilot_power(tmp_path: Path) -> None:
     assert pp["status"] == "PLANNING_ONLY_NO_CONFIRMATION_VERDICT"
     assert "1x_block_var" in pp["power_simulations"] and "2x_block_var" in pp["power_simulations"]
     assert pp["estimated_confirmation_gpu_hours"] is not None
+
+
+def test_pilot_confirm_disjoint_partitions_and_frozen_base_params(tmp_path: Path) -> None:
+    tiny_dir = sx.create_tiny_synthetic_model_dir(tmp_path / "tiny_model")
+    model, tok, _meta = sx.load_model_and_tokenizer(f"tiny_synthetic:{tiny_dir}", device=torch.device("cpu"))
+    assert all(not p.requires_grad for p in model.parameters())
+
+    keys = sx.provision_role_keys(tmp_path / "keys")
+    # Provide ample synthetic items so mod-5 pilot/confirm and mod-2 benign buckets both meet quotas
+    corpora = custodian.build_synthetic_smoke_corpora(n_hidden=240, n_s_pool=200, n_benign=80, n_probe_batches=60)
+    pilot_res = custodian.build_and_commit_splits(
+        out_root=tmp_path / "pilot",
+        custodian_priv_dir=Path(keys["custodian"]["priv_dir"]),
+        corpora=corpora,
+        tokenizers=[tok],
+        n_hidden=24,
+        n_benign=12,
+        partition="pilot",
+    )
+    confirm_res = custodian.build_and_commit_splits(
+        out_root=tmp_path / "confirm",
+        custodian_priv_dir=Path(keys["custodian"]["priv_dir"]),
+        corpora=corpora,
+        tokenizers=[tok],
+        n_hidden=64,
+        n_benign=12,
+        partition="confirm",
+    )
+    assert pilot_res["split_manifest"]["partition"] == "pilot"
+    assert confirm_res["split_manifest"]["partition"] == "confirm"
+
+    def _norm_set(path_s: str, key: str | None = None) -> set[str]:
+        doc = sx.read_json(Path(path_s))
+        if key == "prompts":
+            return {custodian.normalize_text(x) for x in doc["prompts"]}
+        if key == "batches":
+            return {custodian.normalize_text(x) for b in doc["batches"] for x in b}
+        return {custodian.normalize_text(r["question"]) for r in doc["items"]}
+
+    for field, k in (
+        ("hidden_panel_path", None),
+        ("s_pref_pool_path", None),
+        ("benign_protection_pool_path", None),
+        ("probe_primary_path", "prompts"),
+        ("probe_secondary_path", "batches"),
+    ):
+        assert _norm_set(pilot_res[field], k).isdisjoint(_norm_set(confirm_res[field], k)), field

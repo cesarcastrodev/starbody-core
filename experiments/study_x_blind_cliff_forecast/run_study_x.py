@@ -140,6 +140,7 @@ def run_study_x_pipeline(
             n_benign=n_benign,
             probe_seed=probe_seed,
             panel_seed=panel_seed,
+            partition="pilot" if is_pilot else ("confirm" if is_confirm else "all"),
             repo_root=REPO_ROOT,
         )
         summary["split_manifest_path"] = cust_res["split_manifest_path"]
@@ -218,7 +219,7 @@ def run_study_x_pipeline(
             family_adapter_manifests=fam_manifests,
             device_str=device_str,
             dtype_str=dtype_str,
-            local_files_only=local_files_only,
+            local_files_only=True,
         )
         summary["manifest_path"] = str(m_path)
         summary["global_lock"] = lock_res
@@ -233,9 +234,8 @@ def run_study_x_pipeline(
         }
         env_eval["STUDY_X_EVALUATOR_ISOLATED"] = "1"
         env_eval["PYTHONPATH"] = str(REPO_ROOT)
-        if local_files_only:
-            env_eval["HF_HUB_OFFLINE"] = "1"
-            env_eval["TRANSFORMERS_OFFLINE"] = "1"
+        env_eval["HF_HUB_OFFLINE"] = "1"
+        env_eval["TRANSFORMERS_OFFLINE"] = "1"
         cmd_eval = [
             sys.executable,
             "-m",
@@ -260,9 +260,8 @@ def run_study_x_pipeline(
             dtype_str,
             "--batch-size",
             str(eval_batch_size),
+            "--local-files-only",
         ]
-        if local_files_only:
-            cmd_eval.append("--local-files-only")
         proc = subprocess.run(cmd_eval, cwd=str(REPO_ROOT), env=env_eval, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             raise RuntimeError(f"Evaluator subprocess failed (rc={proc.returncode}):\nSTDOUT:{proc.stdout[-800:]}\nSTDERR:{proc.stderr[-1200:]}")

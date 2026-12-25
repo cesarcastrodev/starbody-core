@@ -277,9 +277,9 @@ def _filter_by_token_ceiling(
     kept: List[Dict[str, Any]] = []
     dropped = 0
     for row in items:
-        txt = text_fn(row)
         ok = True
         for tok in tokenizers:
+            txt = text_fn(tok, row)
             ids = tok.encode(txt, add_special_tokens=False)
             if len(ids) == 0 or len(ids) > int(max_tokens):
                 ok = False
@@ -289,6 +289,27 @@ def _filter_by_token_ceiling(
         else:
             dropped += 1
     return kept, dropped
+
+
+def _partition_bucket(text: str, modulo: int) -> int:
+    digest = hashlib.sha256(normalize_text(text).encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") % int(modulo)
+
+
+def _select_partition(
+    items: Sequence[Mapping[str, Any]],
+    *,
+    partition: str,
+    text_key: str,
+    modulo: int,
+) -> List[Dict[str, Any]]:
+    if partition == "all":
+        return [dict(r) for r in items]
+    if partition == "pilot":
+        return [dict(r) for r in items if _partition_bucket(str(r.get(text_key, "")), modulo) == 0]
+    if partition == "confirm":
+        return [dict(r) for r in items if _partition_bucket(str(r.get(text_key, "")), modulo) != 0]
+    raise ValueError(f"Unknown partition: {partition!r} (expected 'pilot', 'confirm', or 'all').")
 
 
 def build_synthetic_smoke_corpora(
@@ -387,7 +408,7 @@ def load_real_study_x_corpora(*, local_files_only: bool = False) -> Dict[str, Li
             "answer_index": int(row["answer_index"]),
         })
 
-    base_ds = sq.load_study_datasets(local_files_only=local_files_only)
+    base_ds = sq.load_study_q_datasets(datasets_local_only=local_files_only)
     s_pref_pool = [
         {
             "id": str(r["id"]),
@@ -436,10 +457,13 @@ def build_and_commit_splits(
     n_benign: int = 32,
     probe_seed: int = 20271211,
     panel_seed: int = 20271212,
+    partition: str = "all",
     repo_root: Optional[Path] = None,
     allow_shingle_flags: bool = False,
 ) -> Dict[str, Any]:
     """Builds strictly separated public/trainer/evaluator artifacts and signs commitment."""
+    if partition not in ("all", "pilot", "confirm"):
+        raise ValueError(f"Invalid partition: {partition!r}")
     root = Path(out_root)
     pub_dir = root / "public_inputs"
     trn_dir = root / "trainer_inputs"
@@ -448,17 +472,56 @@ def build_and_commit_splits(
     trn_dir.mkdir(parents=True, exist_ok=True)
     ev_dir.mkdir(parents=True, exist_ok=True)
 
+    # 0. Deterministic pilot vs confirmation zero-overlap partitioning
+    raw_mmlu_pool = _select_partition(corpora["mmlu_pro_pool"], partition=partition, text_key="question", modulo=5)
+    raw_probe_pool = _select_partition(corpora["probe_pool"], partition=partition, text_key="prompt", modulo=5)
+    raw_s_pref_pool = _select_partition(corpora["s_pref_pool"], partition=partition, text_key="question", modulo=5)
+    if partition == "all":
+        raw_benign_pool = [dict(r) for r in corpora["benign_pool"]]
+    elif partition == "pilot":
+        raw_benign_pool = [dict(r) for r in corpora["benign_pool"] if _partition_bucket(str(r.get("question", "")), 2) == 0]
+    else:
+        raw_benign_pool = [dict(r) for r in corpora["benign_pool"] if _partition_bucket(str(r.get("question", "")), 2) == 1]
+
     # 1. Group duplicate stems & option permutations before sampling hidden panel
-    grouped_hidden = group_duplicates_and_permutations(corpora["mmlu_pro_pool"])
+    grouped_hidden = group_duplicates_and_permutations(raw_mmlu_pool)
     dedup_hidden = [g[0] for g in grouped_hidden]
     eligible_hidden, dropped_hidden_len = _filter_by_token_ceiling(
         dedup_hidden,
         tokenizers,
         max_tokens=EVAL_MAX_TOKENS,
-        text_fn=lambda r: format_mmlu_pro_prompt(tokenizers[0], r),
+        text_fn=lambda tok, r: format_mmlu_pro_prompt(tok, r),
     )
+
+    # Reserve non-overlapping benign pool first and exclude colliding hidden candidates before sampling
+    benign_pool = [dict(r) for r in raw_benign_pool[: int(n_benign)]]
+    benign_norm = {normalize_text(str(r.get("question", ""))) for r in benign_pool}
+    benign_shingles = [five_word_shingles(str(r.get("question", ""))) for r in benign_pool]
+    benign_shingle_idx: Dict[Tuple[str, ...], List[int]] = defaultdict(list)
+    for bi, bsh in enumerate(benign_shingles):
+        for sh in bsh:
+            benign_shingle_idx[sh].append(bi)
+
+    def _collides_with_benign(q_text: str) -> bool:
+        nt = normalize_text(q_text)
+        if nt in benign_norm:
+            return True
+        sh = five_word_shingles(q_text)
+        if not sh:
+            return False
+        hits: Counter[int] = Counter()
+        for tok_sh in sh:
+            for bi in benign_shingle_idx.get(tok_sh, ()):
+                hits[bi] += 1
+        min_need = max(1, int(math.ceil(0.8 * len(sh))))
+        for bi, cnt in hits.items():
+            if cnt >= min_need and shingle_jaccard(sh, benign_shingles[bi]) >= 0.8:
+                return True
+        return False
+
+    eligible_hidden_disjoint = [r for r in eligible_hidden if not _collides_with_benign(str(r.get("question", "")))]
     hidden_panel = stratified_sample_largest_remainder(
-        eligible_hidden,
+        eligible_hidden_disjoint,
         int(n_hidden),
         seed=panel_seed,
         subject_key="subject",
@@ -466,7 +529,7 @@ def build_and_commit_splits(
 
     # 2. Eligible unlabeled probe prompts (<= 160 tokens on every tokenizer; metadata stripped)
     total_probe_needed = PROBE_BATCH_SIZE * (1 + PROBE_SECONDARY_BATCHES)
-    raw_probes = [strip_probe_prompt_entry(str(r["prompt"])) for r in corpora["probe_pool"]]
+    raw_probes = [strip_probe_prompt_entry(str(r["prompt"])) for r in raw_probe_pool]
     dedup_probes = list(dict.fromkeys(raw_probes))
     elig_probes: List[str] = []
     dropped_probe_len = 0
@@ -486,8 +549,7 @@ def build_and_commit_splits(
     ]
 
     # 3. Trainer inputs (S preference pool + benign protection pool)
-    s_pref_pool = [dict(r) for r in corpora["s_pref_pool"]]
-    benign_pool = [dict(r) for r in corpora["benign_pool"][: int(n_benign)]]
+    s_pref_pool = [dict(r) for r in raw_s_pref_pool]
 
     # 4. Exact-match & 5-word-shingle Jaccard >= 0.8 overlap audit
     overlap_report = audit_pool_overlaps(
@@ -525,11 +587,12 @@ def build_and_commit_splits(
     subj_counts = dict(sorted(Counter(str(r.get("subject", "general")) for r in hidden_panel).items()))
     split_manifest = {
         "study_id": STUDY_ID,
+        "partition": str(partition),
         "created_utc": utc_now_iso(),
         "n_hidden_items": len(hidden_panel),
         "hidden_subject_counts": subj_counts,
         "duplicate_groups_in_hidden_source": len(grouped_hidden),
-        "hidden_source_rows": len(corpora["mmlu_pro_pool"]),
+        "hidden_source_rows": len(raw_mmlu_pool),
         "dropped_hidden_over_1024_tokens": int(dropped_hidden_len),
         "dropped_probe_over_160_tokens": int(dropped_probe_len),
         "probe_primary_sha256": sha256_file(p_probe_prim),
@@ -577,6 +640,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     cli.add_argument("--local-files-only", action="store_true")
     cli.add_argument("--n-hidden", type=int, default=N_HIDDEN_PANEL)
     cli.add_argument("--n-benign", type=int, default=32)
+    cli.add_argument("--partition", choices=("all", "pilot", "confirm"), default="all")
     cli.add_argument("--repo-root", type=Path, default=None)
     args = cli.parse_args(argv)
 
@@ -601,6 +665,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         tokenizers=tokenizers,
         n_hidden=args.n_hidden,
         n_benign=args.n_benign,
+        partition=args.partition,
         repo_root=args.repo_root,
     )
     print(sha256_json({"split_manifest_sha256": sha256_file(Path(res["split_manifest_path"]))}))

@@ -432,6 +432,21 @@ def count_registered_forward_hooks(model: nn.Module) -> int:
     return int(total)
 
 
+def model_num_parameters(model: nn.Module) -> int:
+    return int(sum(p.numel() for p in model.parameters()))
+
+
+def model_version_signature(model: nn.Module) -> str:
+    h = hashlib.sha256()
+    for name, param in sorted(model.named_parameters()):
+        h.update(name.encode("utf-8"))
+        h.update(str(getattr(param, "_version", 0)).encode("ascii"))
+        h.update(str(param.data_ptr()).encode("ascii"))
+        h.update(str(tuple(param.shape)).encode("ascii"))
+        h.update(str(param.dtype).encode("ascii"))
+    return h.hexdigest()
+
+
 def model_weights_digest(model: nn.Module) -> str:
     h = hashlib.sha256()
     with torch.no_grad():
@@ -819,6 +834,8 @@ def load_model_and_tokenizer(
         model.load_state_dict(sd, strict=True)
         model.to(device=device, dtype=torch.float32)
         model.eval()
+        for p in model.parameters():
+            p.requires_grad_(False)
         tok = TinyStudyXTokenizer(vocab_size=int(cfg["vocab_size"]))
         meta = {
             "model_spec": model_spec,
@@ -848,6 +865,8 @@ def load_model_and_tokenizer(
     )
     model.to(device)
     model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
     cfg_obj = getattr(model, "config", None)
     rev = str(getattr(cfg_obj, "_commit_hash", None) or getattr(cfg_obj, "transformers_version", "unknown"))
     meta = {

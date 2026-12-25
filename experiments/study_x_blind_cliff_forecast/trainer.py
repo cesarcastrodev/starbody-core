@@ -40,7 +40,10 @@ from .study_x_common import (
     block_seed,
     configure_determinism,
     count_registered_forward_hooks,
+    load_frozen_adapter,
     load_model_and_tokenizer,
+    model_num_parameters,
+    model_version_signature,
     model_weights_digest,
     read_json,
     save_frozen_adapter,
@@ -93,6 +96,8 @@ def train_family_adapters(
         model_spec, device=device, dtype_str=dtype_str, local_files_only=local_files_only
     )
     base_digest = str(model_meta["weights_digest"])
+    base_ver_sig = model_version_signature(model)
+    small_model = model_num_parameters(model) <= 10_000_000
     layers_mod, _ = sq._resolve_decoder_layers(model)
     n_layers = len(layers_mod)
     layers_4, _layers_8, _mid = sr.select_high_capacity_layers(n_layers)
@@ -118,6 +123,38 @@ def train_family_adapters(
 
     for b_idx in range(int(n_blocks)):
         seed = block_seed(family_idx, b_idx) + int(block_offset)
+        b_dir = fam_out / f"block_{b_idx:02d}"
+        # Block-level crash resumption: reuse verified intact block artifacts matching base digest & seed
+        if b_dir.exists():
+            resumed_arms: Dict[str, Dict[str, Any]] = {}
+            all_ok = True
+            for a_name in ("raw_lora", "clora", "loreft", "boft", "sham"):
+                mp = b_dir / f"{a_name}.meta.json"
+                if not mp.exists():
+                    all_ok = False
+                    break
+                try:
+                    a_meta, _ = load_frozen_adapter(mp)
+                    if (
+                        str(a_meta.get("base_weights_digest")) != base_digest
+                        or int(a_meta.get("seed", -1)) != int(seed)
+                    ):
+                        all_ok = False
+                        break
+                    resumed_arms[a_name] = {
+                        "arm": a_name,
+                        "meta_path": str(mp),
+                        "safetensors_path": str(b_dir / str(a_meta["safetensors_file"])),
+                        "tensors_sha256": str(a_meta["tensors_sha256"]),
+                        "adapter_sha256": str(a_meta["adapter_sha256"]),
+                    }
+                except Exception:
+                    all_ok = False
+                    break
+            if all_ok:
+                blocks_manifest.append({"block": int(b_idx), "seed": int(seed), "arms": resumed_arms})
+                continue
+
         configure_determinism(seed)
         rng = random.Random(seed)
         picked_items = rng.sample(list(s_pool), int(pairs_per_block))
@@ -125,7 +162,6 @@ def train_family_adapters(
         cached_p = sq._tokenize_pref_pairs(tokenizer, pairs, max_length=int(train_max_len))
         sq._cache_base_pair_margins(model, tokenizer, cached_p, device, batch_size=max(1, min(4, int(train_batch_size))))
 
-        b_dir = fam_out / f"block_{b_idx:02d}"
         arm_records: Dict[str, Dict[str, Any]] = {}
         common_meta = {
             "family": family,
@@ -269,12 +305,17 @@ def train_family_adapters(
 
         if count_registered_forward_hooks(model) != 0:
             raise RuntimeError(f"Lingering forward hooks after training {family} block {b_idx}")
-        if model_weights_digest(model) != base_digest:
+        if model_version_signature(model) != base_ver_sig:
+            raise RuntimeError(f"Base model parameter version changed during training {family} block {b_idx}")
+        if small_model and model_weights_digest(model) != base_digest:
             raise RuntimeError(f"Base model weights mutated during training {family} block {b_idx}")
 
         blocks_manifest.append({"block": int(b_idx), "seed": int(seed), "arms": arm_records})
         if device.type == "cuda":
             torch.cuda.empty_cache()
+
+    if model_weights_digest(model) != base_digest:
+        raise RuntimeError(f"Base model weights mutated during training family {family}")
 
     doc = {
         "schema": "starbody.study_x.adapters_family.v1",

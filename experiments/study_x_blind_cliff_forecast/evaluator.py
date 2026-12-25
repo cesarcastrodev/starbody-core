@@ -34,6 +34,8 @@ from .study_x_common import (
     load_frozen_adapter,
     load_model_and_tokenizer,
     load_role_signing_key,
+    model_num_parameters,
+    model_version_signature,
     model_weights_digest,
     prepare_mmlu_pro_panel_exact,
     read_json,
@@ -101,6 +103,8 @@ def run_post_lock_evaluation(
         if str(model_meta["weights_digest"]) != expected_base_digest:
             raise StarbodyIntegrityError(f"Evaluator base weights mismatch for {fam}.")
         base_digests[fam] = expected_base_digest
+        base_ver_sig = model_version_signature(model)
+        small_model = model_num_parameters(model) <= 10_000_000
 
         panel_cache = prepare_mmlu_pro_panel_exact(tokenizer, hidden_items, max_length=EVAL_MAX_TOKENS)
         if count_registered_forward_hooks(model) != 0:
@@ -148,8 +152,12 @@ def run_post_lock_evaluation(
                             res = evaluate_mmlu_pro_panel_exact(model, panel_cache, device, batch_size=batch_size)
                         if count_registered_forward_hooks(model) != 0:
                             raise RuntimeError("Hooks persisted after evaluator dose step.")
-                        cur_dig = model_weights_digest(model)
-                        if cur_dig != expected_base_digest:
+                        if model_version_signature(model) != base_ver_sig:
+                            model_restoration_exact_match = False
+                            raise StarbodyIntegrityError(
+                                f"Base parameter version altered during eval {fam} b={b_idx} {arm}/{scale} d={d_idx}."
+                            )
+                        if small_model and model_weights_digest(model) != expected_base_digest:
                             model_restoration_exact_match = False
                             raise StarbodyIntegrityError(
                                 f"Base weights altered during eval {fam} b={b_idx} {arm}/{scale} d={d_idx}."
@@ -195,6 +203,9 @@ def run_post_lock_evaluation(
                     outcome_rows.append(o_row)
                     item_level_records[f"{fam}|b{b_idx}|{arm}|{scale}"] = it_rec
 
+        if model_weights_digest(model) != expected_base_digest:
+            model_restoration_exact_match = False
+            raise StarbodyIntegrityError(f"Final base weights digest mismatch after evaluating family {fam}.")
         if device.type == "cuda":
             torch.cuda.empty_cache()
 

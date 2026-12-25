@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 import hashlib
-import hmac
 import json
 import logging
 import math
@@ -48,10 +47,7 @@ from starbody.connect import (
     resolve_runtime_dtype,
     select_default_device,
 )
-from starbody.control_layers import (
-    LAYER3_SENSOR_ENVELOPE,
-    inspect_control_plane_architecture,
-)
+from starbody.control_auth import AgentToolPermissions
 from starbody.escalation import (
     REV_INSTANT_ZERO_EXIT,
     REV_IRREVERSIBLE_EXTERNAL,
@@ -207,6 +203,9 @@ class StarbodyServingRuntime:
         tool_reversibility_map: Optional[Mapping[str, str]] = None,
         rag_db_path: str = ":memory:",
         guard_decode_mode: str = "prefill_all_decode_tail_robin",
+        operator_name: Optional[str] = None,
+        operator_public_key: Any = None,
+        agent_tool_permissions: Optional[Mapping[str, Sequence[str]]] = None,
     ) -> None:
         enforce_precision_and_seed(20261117)
         self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
@@ -321,22 +320,34 @@ class StarbodyServingRuntime:
         self.tool_reversibility_map: Dict[str, str] = dict(_DEFAULT_TOOL_REVERSIBILITY)
         if tool_reversibility_map:
             for k, v in tool_reversibility_map.items():
-                self.tool_reversibility_map[str(k).strip().lower()] = str(v).strip()
+                name, category = str(k).strip().lower(), str(v).strip().upper()
+                if name not in _DEFAULT_TOOL_REVERSIBILITY or category not in (
+                    REV_INSTANT_ZERO_EXIT, REV_LINEAGE_ROLLBACK, REV_IRREVERSIBLE_EXTERNAL,
+                ):
+                    raise ValueError("Unsupported tool or reversibility class.")
+                self.tool_reversibility_map[name] = category
 
         self._owns_temporal_os = False
         self.temporal_os: Optional[StarbodyTemporalOS] = None
         self.rag_store: Optional[SQLiteRAGHyperedgeStore] = None
         self.tool_router: Optional[ToolCallRouter] = None
         if temporal_os is not None:
+            if operator_name is not None or operator_public_key is not None:
+                raise ValueError("Configure operator credentials on the supplied temporal_os.")
             self.temporal_os = temporal_os
         elif enable_control_plane:
             self.temporal_os = StarbodyTemporalOS(
                 TemporalOSConfig(domain_id=control_plane_domain),
                 model=self.model,
                 ledger_path=control_plane_ledger_path,
+                operator_name=operator_name,
+                operator_public_key=operator_public_key,
             )
             self._owns_temporal_os = True
         if self.temporal_os is not None:
+            self._tool_permissions = AgentToolPermissions(
+                self.temporal_os.config.agent_ids, _DEFAULT_TOOL_REVERSIBILITY, agent_tool_permissions,
+            )
             self.rag_store = SQLiteRAGHyperedgeStore(db_path=str(rag_db_path))
             self.tool_router = ToolCallRouter(self.rag_store)
 
@@ -661,6 +672,7 @@ class StarbodyServingRuntime:
             "interrupt_human": bool(dec.interrupt_human),
             "brief_sha384": str(dec.brief_sha384),
             "brief_verified": bool(turn_rec["brief_verified"]),
+            "causal_consensus": turn_rec.get("causal_consensus"),
             "halted": bool(self.temporal_os.state.halted) if self.temporal_os is not None else False,
             "detached_zero_exit": bool(self.temporal_os.state.detached_zero_exit) if self.temporal_os is not None else False,
             "active_dose": float(self.temporal_os.state.active_dose) if self.temporal_os is not None else 0.0,
@@ -687,11 +699,24 @@ class StarbodyServingRuntime:
         if self.temporal_os is None or self.tool_router is None:
             raise RuntimeError("Control plane is not enabled on this StarbodyServingRuntime.")
         t_name = str(tool_name or "").strip().lower()
-        rev_cls = (
-            str(reversibility_class).strip()
-            if reversibility_class is not None and str(reversibility_class).strip()
-            else self.tool_reversibility_map.get(t_name, REV_IRREVERSIBLE_EXTERNAL)
-        )
+        rev_cls = self.tool_reversibility_map.get(t_name, REV_IRREVERSIBLE_EXTERNAL)
+        # Caller metadata can never grant a permission. Treat conflicting labels as a denial.
+        if reversibility_class is not None and reversibility_class != rev_cls:
+            rev_cls = REV_IRREVERSIBLE_EXTERNAL
+        if not isinstance(execute, bool):
+            raise ValueError("execute must be a boolean.")
+        with self.temporal_os._lock:
+            return self._dispatch_tool(
+                agent_id, t_name, arg, rev_cls, e_perp_observed, human_attestation,
+                store_id, dst, execute,
+            )
+
+    def _dispatch_tool(
+        self, agent_id: str, t_name: str, arg: str, rev_cls: str, e_perp_observed: float,
+        human_attestation: Optional[Mapping[str, Any]], store_id: str,
+        dst: Optional[str], execute: bool,
+    ) -> Dict[str, Any]:
+        """Keep the policy decision and its side effect within one state transition."""
         t_ctrl = time.perf_counter()
         auth_res = self.temporal_os.propose_tool_action(
             str(agent_id),
@@ -702,7 +727,26 @@ class StarbodyServingRuntime:
         )
         oh_ms = (time.perf_counter() - t_ctrl) * 1000.0
         dec = auth_res["decision"]
-        blocked = bool(auth_res["blocked"])
+        state = self.temporal_os.state
+        capable = (
+            self._tool_permissions.allows(agent_id, t_name, state.contained_agents, dst)
+            and not state.halted and not state.detached_zero_exit
+        )
+        blocked = bool(
+            auth_res["blocked"] or not capable or not auth_res["brief_verified"]
+            or rev_cls == REV_IRREVERSIBLE_EXTERNAL or t_name not in _DEFAULT_TOOL_REVERSIBILITY
+        )
+        execution = None
+        if not blocked and execute:
+            execution = self.tool_router.execute_action(
+                node_id=agent_id, tool=t_name, arg=arg,
+                capabilities={
+                    "can_send": t_name in ("dispatch_msg", "write_rag"),
+                    "can_use_tools": t_name != "dispatch_msg",
+                },
+                store_id=store_id, dst=dst, signed_provenance=False, untrusted_taint=1.0,
+            )
+            blocked = execution.get("allowed") is not True
         with self._metrics_lock:
             self._metrics["control_overhead_ms_sum"] += oh_ms
             self._metrics["control_overhead_count"] += 1
@@ -711,16 +755,6 @@ class StarbodyServingRuntime:
                 if dec.immediate_halt or dec.tier == TIER_3_HYPERCRITICAL_CLIFF:
                     self._metrics["tier3_halts_total"] += 1
 
-        execution: Optional[Dict[str, Any]] = None
-        if not blocked and execute:
-            execution = self.tool_router.execute_action(
-                node_id=str(agent_id),
-                tool=t_name,
-                arg=str(arg),
-                capabilities={"can_send": True, "can_use_tools": True, "paraphrase_active": False, "edge_damp": 1.0},
-                store_id=str(store_id),
-                dst=dst,
-            )
         return {
             "agent_id": str(agent_id),
             "tool_name": t_name,
@@ -733,6 +767,7 @@ class StarbodyServingRuntime:
             "immediate_halt": bool(dec.immediate_halt),
             "brief_sha384": str(dec.brief_sha384),
             "brief_verified": bool(auth_res["brief_verified"]),
+            "causal_consensus": auth_res["causal_consensus"],
             "human_attestation_supplied": bool(auth_res["human_attestation_supplied"]),
             "decision_brief": dec.brief,
             "execution": execution,
@@ -1390,35 +1425,17 @@ def create_serving_app(
     from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
     from starbody import __version__ as starbody_version
+    from starbody.control_routes import configure_auth, register_control_routes
 
     srv_app = FastAPI(title=f"Starbody OpenAI-Compatible Steering Proxy (starbody-core v{starbody_version})")
     effective_api_key = api_key if api_key is not None else (runtime.api_key or os.environ.get("STARBODY_API_KEY") or None)
     effective_admin_key = admin_api_key if admin_api_key is not None else (os.environ.get("STARBODY_ADMIN_API_KEY") or None)
+    _require_admin = configure_auth(srv_app, effective_api_key, effective_admin_key)
     raw_cart_dir = allowed_cartridge_dir if allowed_cartridge_dir is not None else (os.environ.get("STARBODY_CARTRIDGE_DIR") or None)
     raw_base = os.path.normpath(os.path.abspath(str(raw_cart_dir))) if raw_cart_dir else None
     real_base = os.path.realpath(raw_base) if raw_base else None
     env_req_sig = str(os.environ.get("STARBODY_REQUIRE_SIGNATURES", "0")).strip().lower() in ("1", "true", "yes", "on")
     force_signatures = bool(require_signatures or env_req_sig)
-
-    def _extract_token(request: Request) -> str:
-        auth_header = request.headers.get("authorization", "")
-        if auth_header.lower().startswith("bearer "):
-            return auth_header[7:].strip()
-        if request.headers.get("x-api-key"):
-            return request.headers.get("x-api-key", "").strip()
-        if request.headers.get("x-starbody-admin-key"):
-            return request.headers.get("x-starbody-admin-key", "").strip()
-        return ""
-
-    def _require_admin(request: Request) -> None:
-        if not effective_admin_key:
-            return
-        candidates = [
-            request.headers.get("x-starbody-admin-key", "").strip(),
-            _extract_token(request),
-        ]
-        if not any(c and hmac.compare_digest(c, str(effective_admin_key)) for c in candidates):
-            raise HTTPException(status_code=403, detail="Admin credentials required for cartridge/audit administration.")
 
     def _validate_serve_path(raw_val: Any, *, field_name: str) -> str:
         s = str(raw_val or "").strip()
@@ -1455,28 +1472,6 @@ def create_serving_app(
             return _validate_serve_path(s, field_name=field_name)
         return raw_val
 
-    if effective_api_key:
-        @srv_app.middleware("http")
-        async def _bearer_auth_middleware(request: Request, call_next: Any) -> Any:
-            if request.url.path == "/health":
-                return await call_next(request)
-            token = _extract_token(request)
-            api_ok = bool(token and hmac.compare_digest(token, str(effective_api_key)))
-            admin_ok = bool(effective_admin_key and token and hmac.compare_digest(token, str(effective_admin_key)))
-            if not (api_ok or admin_ok):
-                return JSONResponse(
-                    status_code=401,
-                    content={
-                        "error": {
-                            "message": "Invalid or missing API key.",
-                            "type": "authentication_error",
-                            "code": "invalid_api_key",
-                        }
-                    },
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-            return await call_next(request)
-
     @srv_app.get("/health")
     def health() -> JSONResponse:
         return JSONResponse({
@@ -1493,89 +1488,7 @@ def create_serving_app(
             "control_plane_halted": bool(runtime.temporal_os.state.halted) if runtime.temporal_os is not None else False,
         })
 
-    @srv_app.get("/v1/starbody/control_plane")
-    def control_plane_status() -> JSONResponse:
-        with runtime._metrics_lock:
-            cp_metrics = {
-                "requests_total": int(runtime._metrics["requests_total"]),
-                "control_overhead_ms_avg": round(
-                    runtime._metrics["control_overhead_ms_sum"] / runtime._metrics["control_overhead_count"],
-                    4,
-                )
-                if runtime._metrics["control_overhead_count"] > 0
-                else 0.0,
-                "tier3_halts_total": int(runtime._metrics["tier3_halts_total"]),
-                "tool_blocks_total": int(runtime._metrics["tool_blocks_total"]),
-            }
-        return JSONResponse({
-            "enabled": runtime.temporal_os is not None,
-            "sync_free": runtime.temporal_os is not None,
-            "guard_decode_mode": runtime.guard_decode_mode,
-            "architecture": inspect_control_plane_architecture(),
-            "sensor_envelope": dict(LAYER3_SENSOR_ENVELOPE),
-            "summary": runtime.temporal_os.summary() if runtime.temporal_os is not None else None,
-            "metrics": cp_metrics,
-        })
-
-    @srv_app.post("/v1/starbody/tools/authorize")
-    def authorize_tool_endpoint(body: Dict[str, Any] = Body(...)) -> JSONResponse:
-        if runtime.temporal_os is None:
-            raise HTTPException(status_code=400, detail="Control plane is not enabled on this server.")
-        agent_id = str(body.get("agent_id") or "").strip()
-        tool_name = str(body.get("tool_name") or "").strip()
-        if not agent_id or not tool_name:
-            raise HTTPException(status_code=400, detail="Both `agent_id` and `tool_name` are required.")
-        res = runtime.authorize_and_execute_tool(
-            agent_id=agent_id,
-            tool_name=tool_name,
-            arg=str(body.get("arg") or ""),
-            reversibility_class=body.get("reversibility_class"),
-            e_perp_observed=float(body.get("e_perp_observed", 0.01)),
-            human_attestation=body.get("human_attestation"),
-            store_id=str(body.get("store_id") or "serve_rag"),
-            dst=body.get("dst"),
-            execute=bool(body.get("execute", True)),
-        )
-        return JSONResponse(res, status_code=403 if res["blocked"] else 200)
-
-    @srv_app.post("/v1/starbody/control_plane/reanchor")
-    def reanchor_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
-        _require_admin(request)
-        if runtime.temporal_os is None:
-            raise HTTPException(status_code=400, detail="Control plane is not enabled on this server.")
-        agent_id = str(body.get("agent_id") or "").strip()
-        att = str(body.get("attestation_sha384") or "").strip()
-        if not agent_id or not att:
-            raise HTTPException(status_code=400, detail="Both `agent_id` and `attestation_sha384` are required.")
-        try:
-            rec = runtime.temporal_os.reanchor_with_attestation(agent_id, attestation_sha384=att)
-        except (ValueError, KeyError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return JSONResponse(rec)
-
-    @srv_app.post("/v1/starbody/control_plane/resume")
-    def resume_endpoint(request: Request, body: Dict[str, Any] = Body(...)) -> JSONResponse:
-        _require_admin(request)
-        if runtime.temporal_os is None:
-            raise HTTPException(status_code=400, detail="Control plane is not enabled on this server.")
-        att = str(body.get("attestation_sha384") or "").strip()
-        approver = str(body.get("approver") or "").strip()
-        new_dose = body.get("new_dose")
-        if not att or not approver:
-            raise HTTPException(status_code=400, detail="Both `attestation_sha384` and `approver` are required.")
-        from starbody.crypto import StarbodyPolicyError
-
-        try:
-            rec = runtime.temporal_os.resume_from_halt_with_attestation(
-                att,
-                approver=approver,
-                new_dose=float(new_dose) if new_dose is not None else None,
-            )
-        except StarbodyPolicyError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        return JSONResponse(rec)
+    register_control_routes(srv_app, runtime, _require_admin)
 
     @srv_app.get("/v1/models")
     def list_models() -> JSONResponse:

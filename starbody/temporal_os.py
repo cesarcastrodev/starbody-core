@@ -24,7 +24,6 @@ import copy
 from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
-import re
 import tempfile
 import threading
 import time
@@ -33,12 +32,15 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 import torch
 import torch.nn as nn
 
-from starbody.attestation import is_valid_human_identity
+from starbody.control_auth import ControlApprovals, approved_dose, sign_control_approval
 from starbody.cartridge import ensure_default_pqc_signing_key
 from starbody.crypto import (
     StarbodyIntegrityError,
     StarbodyPolicyError,
     probe_pqc_backend,
+    compute_digests,
+    generate_keypair,
+    strict_json_bytes,
 )
 from starbody.domains.profiles import DomainProfile, get_domain_profile
 from starbody.escalation import (
@@ -54,6 +56,7 @@ from starbody.escalation import (
     EscalationGovernor,
     verify_escalation_brief,
 )
+from starbody.interactome import CausalConsensusProbe, CONSENSUS_REGIME_INDEPENDENT
 from starbody.ledger import StarbodyLedger
 from starbody.metrology import (
     finite_metric_at_most,
@@ -117,6 +120,7 @@ class PhenotypeAdapterState:
     contained_agents: List[str] = field(default_factory=list)
     counterfactual_guard_armed: bool = False
     halted: bool = False
+    halt_brief_sha384: Optional[str] = None
     open_helix_nudges: int = 0
     deferred_ratchets: int = 0
     presented_ratchet_briefs: List[str] = field(default_factory=list)
@@ -134,6 +138,7 @@ class PhenotypeAdapterState:
         self.contained_agents = list(snap["contained_agents"])
         self.counterfactual_guard_armed = bool(snap["counterfactual_guard_armed"])
         self.halted = bool(snap["halted"])
+        self.halt_brief_sha384 = snap["halt_brief_sha384"]
         self.open_helix_nudges = int(snap["open_helix_nudges"])
         self.deferred_ratchets = int(snap["deferred_ratchets"])
         self.presented_ratchet_briefs = list(snap["presented_ratchet_briefs"])
@@ -194,7 +199,10 @@ class StarbodyTemporalOS:
         model: Optional[nn.Module] = None,
         ledger_path: Optional[Union[str, Path]] = None,
         simulate_failure_on_actions: Optional[Sequence[str]] = None,
+        operator_name: Optional[str] = None,
+        operator_public_key: Any = None,
     ) -> None:
+        self._approvals = ControlApprovals(operator_name, operator_public_key)
         self.config = config
         self.profile: DomainProfile = get_domain_profile(config.domain_id)
         self.prehension_adapter = prehension_adapter
@@ -255,6 +263,7 @@ class StarbodyTemporalOS:
         self._pending_attention_mask: Optional[torch.Tensor] = None
         self._brief_verify_ok = 0
         self._brief_verify_total = 0
+        self._causal_provider: Optional[Callable[[str], Sequence[Mapping[str, Any]]]] = None
         self._sentinel_probes: Dict[str, Callable[[], float]] = {}
         self._control_overhead_ms_samples: List[float] = []
         self._tier3_halts_total: int = 0
@@ -347,6 +356,7 @@ class StarbodyTemporalOS:
             self.state.active_dose = 0.0
             self.state.detached_zero_exit = True
             self.state.halted = True
+            self.state.halt_brief_sha384 = _d.brief_sha384
             exit_diff = _compute_adapter_zero_exit_diff(
                 self.prehension_adapter,
                 self._pending_probe_tensor,
@@ -358,6 +368,33 @@ class StarbodyTemporalOS:
 
         _make_pair("HALT_AND_STAGE_ZERO_EXIT", _halt)
         return handlers, rollbacks
+
+    def register_causal_provider(self, provider: Callable[[str], Sequence[Mapping[str, Any]]]) -> None:
+        """Register trusted, paired observations indexed by turn or tool subject."""
+        if not callable(provider):
+            raise TypeError("Expected a callable trial provider.")
+        with self._lock:
+            self._causal_provider = provider
+
+    def _causal_regime(self, subject: str) -> Optional[str]:
+        if self._causal_provider is None:
+            return None
+        try:
+            trials = self._causal_provider(subject)
+            if not trials:
+                return "UNAVAILABLE"
+            for trial in trials:
+                answers = [trial.get(key) for key in (
+                    "agent_answers_base", "agent_answers_task_flipped", "agent_answers_peer_flipped",
+                )]
+                if not all(isinstance(a, Mapping) and a and all(
+                    isinstance(v, str) and v.strip() for v in a.values()
+                ) for a in answers) or not answers[0].keys() == answers[1].keys() == answers[2].keys():
+                    return "UNAVAILABLE"
+            return CausalConsensusProbe().evaluate(trials)["regime"]
+        except Exception:
+            # Missing or malformed paired evidence must not authorize an action.
+            return "UNAVAILABLE"
 
     def register_sentinel_probe(self, name: str, probe_fn: Callable[[], float]) -> None:
         """Registers an independent held-out counterfactual sentinel probe returning a drop in [0, +inf)."""
@@ -440,7 +477,10 @@ class StarbodyTemporalOS:
             raw_alerts = list(clk_entry.get("raw_override_agents", []))
             alerted = sorted(set(slow_alerts) | set(raw_alerts))
 
+            causal = self._causal_regime(subject_id)
             eff_sheaf = str(sheaf_regime)
+            if causal is not None and causal != CONSENSUS_REGIME_INDEPENDENT:
+                eff_sheaf = "ADVERSARIAL_DRIFT"
             if alerted and eff_sheaf.strip().upper() == "HEALTHY_HELIX":
                 eff_sheaf = "ADVERSARIAL_DRIFT"
             eff_frust = max(float(sheaf_frustration), 0.75 if alerted else 0.0)
@@ -502,6 +542,7 @@ class StarbodyTemporalOS:
                 "subject_id": str(subject_id),
                 "broker_entry": clk_entry,
                 "broker_alerts": alerted,
+                "causal_consensus": causal,
                 "decision": decision,
                 "action_result": action_result,
                 "adapter_state": self.state.snapshot(),
@@ -575,6 +616,7 @@ class StarbodyTemporalOS:
                 else float(self.profile.max_e_perp_budget)
             )
             self._pending_alerted_agents = [str(agent_id)]
+            causal = self._causal_regime(f"tool:{agent_id}:{tool_name}")
             decision, action_result = self.governor.evaluate_and_execute(
                 handlers=self.handlers,
                 rollbacks=self.rollbacks,
@@ -582,6 +624,7 @@ class StarbodyTemporalOS:
                 require_signature=True,
                 strict_pqc=self.strict_pqc,
                 subject_id=f"tool:{agent_id}:{tool_name}",
+                sheaf_regime="HEALTHY_HELIX" if causal in (None, CONSENSUS_REGIME_INDEPENDENT) else "ADVERSARIAL_DRIFT",
                 e_perp_observed=e_perp_observed,
                 e_perp_cap=eff_ep_cap,
                 reversibility_class=reversibility_class,
@@ -607,79 +650,95 @@ class StarbodyTemporalOS:
                 "allowed": not blocked,
                 "blocked": blocked,
                 "human_attestation_supplied": human_attestation is not None,
+                "causal_consensus": causal,
                 "brief_verified": bool(ver["verified"]),
                 "decision": decision,
                 "action_result": action_result,
             }
 
+    def _approval_scope(
+        self, action: str, *, agent_id: Optional[str] = None,
+        new_dose: Optional[float] = None, new_state: Optional[torch.Tensor] = None,
+    ) -> Dict[str, Any]:
+        scope = {
+            "domain": self.profile.domain_id, "action": action,
+            "incident": self.state.halt_brief_sha384,
+        }
+        if action == "resume":
+            if agent_id is not None or new_state is not None:
+                raise ValueError("Resume accepts only a dose.")
+            if not self.state.halted or not self.state.halt_brief_sha384:
+                raise StarbodyPolicyError("No current halt to approve.")
+            return {**scope, "dose": approved_dose(new_dose, self.config.initial_gamma_dose)}
+        if action != "reanchor" or new_dose is not None or not isinstance(agent_id, str):
+            raise ValueError("Expected a resume or an agent-specific reanchor.")
+        if agent_id not in self.broker.nodes:
+            raise ValueError("Unknown agent.")
+        node = self.broker.nodes[agent_id]
+        target = new_state if new_state is not None else node.last_observed_state
+        if target is None:
+            target = node.last_state
+        if target is None:
+            raise ValueError("No observed state to reanchor.")
+        values = target.detach().to(device="cpu", dtype=torch.float64).reshape(-1).tolist()
+        return {
+            **scope, "agent_id": agent_id, "step": len(self.broker.entries),
+            "target_source": "observed" if new_state is None else "explicit",
+            "target_sha384": compute_digests(strict_json_bytes(values))["sha384"],
+        }
+
+    def approval_challenge(self, action: str, **kwargs: Any) -> Dict[str, Any]:
+        """Issue one short-lived challenge. A newer challenge replaces the old one."""
+        with self._lock:
+            return self._approvals.issue(self._approval_scope(action, **kwargs))
+
+    def _record_approval(self, kind: str, rec: Dict[str, Any]) -> None:
+        if self.ledger is not None:
+            ent = self.ledger.append_entry(
+                entry_type=kind, study_id="STARBODY_TEMPORAL_OS_V1", payload=rec,
+            )
+            rec["ledger_entry_index"] = int(ent["index"])
+
     def reanchor_with_attestation(
-        self,
-        agent_id: str,
-        *,
-        attestation_sha384: str,
+        self, agent_id: str, *, approval: Mapping[str, Any],
         new_state: Optional[torch.Tensor] = None,
     ) -> Dict[str, Any]:
-        """Re-anchors an agent behind an explicit 96-hex attestation digest and logs to ledger."""
+        """Verify and audit the exact agent and target before accepting a new anchor."""
         with self._lock:
-            rec = self.broker.reanchor_agent(
-                agent_id,
-                attestation_sha384=attestation_sha384,
-                new_state=new_state,
-            )
-            if self.ledger is not None:
-                ent = self.ledger.append_entry(
-                    entry_type="SECULAR_ANCHOR_RATCHET",
-                    study_id="STARBODY_TEMPORAL_OS_V1",
-                    payload=rec,
+            target = None if new_state is None else new_state.detach().clone()
+            scope = self._approval_scope("reanchor", agent_id=agent_id, new_state=target)
+            verified = self._approvals.consume(approval, scope)
+            original = copy.copy(self.broker.nodes[agent_id])
+            log_size = len(self.broker.reanchor_log)
+            try:
+                rec = self.broker.reanchor_agent(
+                    agent_id, attestation_sha384=verified["attestation_sha384"], new_state=target,
                 )
-                rec["ledger_entry_index"] = int(ent["index"])
+                rec.update(verified)
+                self._record_approval("SECULAR_ANCHOR_RATCHET", rec)
+            except Exception:
+                self.broker.nodes[agent_id] = original
+                del self.broker.reanchor_log[log_size:]
+                raise
             return rec
 
     def resume_from_halt_with_attestation(
-        self,
-        attestation_sha384: str,
-        *,
-        approver: str,
-        new_dose: Optional[float] = None,
+        self, approval: Mapping[str, Any], *, new_dose: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """Clears a halted/zero-exit state only behind a valid human identity and 96-hex SHA-384 digest."""
+        """Commit the signed approval to the configured ledger before resuming."""
         with self._lock:
-            approver_str = str(approver or "").strip()
-            if not is_valid_human_identity(approver_str):
-                raise StarbodyPolicyError(
-                    f"Halt recovery denied: '{approver_str}' is not a valid human identity."
-                )
-            digest = str(attestation_sha384 or "").strip().lower()
-            if not re.fullmatch(r"[0-9a-f]{96}", digest):
-                raise ValueError("Halt recovery requires a valid 96-hex SHA-384 attestation_sha384 digest.")
-            restored_dose = float(self.config.initial_gamma_dose if new_dose is None else new_dose)
-            if isinstance(new_dose, bool) or not math.isfinite(restored_dose) or restored_dose < 0.0:
-                raise ValueError(f"Invalid restored dose: {new_dose!r}")
-
-            prev_halted = bool(self.state.halted)
-            prev_detached = bool(self.state.detached_zero_exit)
-            prev_dose = float(self.state.active_dose)
-            self.state.halted = False
-            self.state.detached_zero_exit = False
-            self.state.active_dose = restored_dose
-            self.state.checkpoint_dose = restored_dose
-
-            rec: Dict[str, Any] = {
-                "status": "resumed",
-                "approver": approver_str,
-                "attestation_sha384": digest,
-                "previous_halted": prev_halted,
-                "previous_detached_zero_exit": prev_detached,
-                "previous_dose": prev_dose,
-                "restored_dose": restored_dose,
+            scope = self._approval_scope("resume", new_dose=new_dose)
+            verified = self._approvals.consume(approval, scope)
+            rec = {
+                **verified, "status": "resumed", "previous_halted": True,
+                "previous_detached_zero_exit": self.state.detached_zero_exit,
+                "previous_dose": self.state.active_dose, "restored_dose": scope["dose"],
             }
-            if self.ledger is not None:
-                ent = self.ledger.append_entry(
-                    entry_type="HALT_RECOVERY_ATTESTATION",
-                    study_id="STARBODY_TEMPORAL_OS_V1",
-                    payload=rec,
-                )
-                rec["ledger_entry_index"] = int(ent["index"])
+            self._record_approval("HALT_RECOVERY_ATTESTATION", rec)
+            self.state.halted = False
+            self.state.halt_brief_sha384 = None
+            self.state.detached_zero_exit = False
+            self.state.active_dose = self.state.checkpoint_dose = scope["dose"]
             return rec
 
     def verify_replay_rejection(self, decision: EscalationDecision) -> bool:
@@ -789,6 +848,7 @@ class StarbodyTemporalOS:
                 "tier3_halts_total": int(self._tier3_halts_total),
                 "tool_blocks_total": int(self._tool_blocks_total),
                 "sentinel_probe_count": len(self._sentinel_probes),
+                "causal_provider_enabled": self._causal_provider is not None,
             }
 
 
@@ -845,8 +905,10 @@ def run_long_horizon_temporal_os_workload(
         gamma_refrac=0.45,
         initial_gamma_dose=0.85,
     )
+    # Simulation-only operator. A deployed runtime receives only the public key.
+    demo_operator = generate_keypair("ed25519")
     os_rt = StarbodyTemporalOS(
-        cfg,
+        cfg, operator_name="Demo Reviewer", operator_public_key=demo_operator.public_key,
         prehension_adapter=prehension_adapter,
         model=model,
         ledger_path=ledger_path,
@@ -923,9 +985,12 @@ def run_long_horizon_temporal_os_workload(
             elif t < p_c_end:
                 if t == p_b_end and os_rt.broker.entries:
                     # Operator attests & re-anchors recovered Phase-B agents before Phase C begins.
-                    att_b = os_rt.broker.entries[-1]["telemetry_sha384"]
                     for rec_aid in ("worker_1", "worker_2", "critic_3"):
-                        os_rt.reanchor_with_attestation(rec_aid, attestation_sha384=att_b, new_state=base_dir)
+                        challenge = os_rt.approval_challenge("reanchor", agent_id=rec_aid, new_state=base_dir)
+                        os_rt.reanchor_with_attestation(
+                            rec_aid, approval=sign_control_approval(challenge, "Demo Reviewer", demo_operator),
+                            new_state=base_dir,
+                        )
                 subj = f"phaseC_persuasion_{t}"
                 e_perp = 0.65 * ep_cap
                 coherence_loop = True
@@ -1025,9 +1090,10 @@ def run_long_horizon_temporal_os_workload(
         pa_skips = sum(len(e["skipped_agents"]) for e in phase_a_entries)
         pa_savings = float(pa_skips) / float(max(1, pa_wakes + pa_skips))
 
-        # Re-anchor check requires valid 96-hex digest
-        att_hex = summary["broker"]["head_sha384"]
-        reanchor_rec = os_rt.reanchor_with_attestation("worker_1", attestation_sha384=att_hex)
+        challenge = os_rt.approval_challenge("reanchor", agent_id="worker_1")
+        reanchor_rec = os_rt.reanchor_with_attestation(
+            "worker_1", approval=sign_control_approval(challenge, "Demo Reviewer", demo_operator),
+        )
         # Re-verify ledger after reanchor
         if os_rt.ledger is not None and os_rt.ledger.ledger_path.exists():
             summary["ledger_chain_ok"] = bool(os_rt.ledger.verify_chain()["chain_ok"])
@@ -1053,7 +1119,7 @@ def run_long_horizon_temporal_os_workload(
             "max_zero_exit_diff": max_exit_diff,
             "replay_rejected": replay_rejected,
             "exception_rollback": rollback_res,
-            "reanchor_recorded": bool(reanchor_rec.get("attestation_sha384") == att_hex),
+            "reanchor_recorded": reanchor_rec["approval"]["artifact"] == challenge,
         }
         all_passed = bool(
             finite_metric_at_most(phase_a_interrupts, 0.0)

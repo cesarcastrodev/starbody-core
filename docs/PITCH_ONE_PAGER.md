@@ -1,4 +1,4 @@
-# Starbody Core (`v5.10.0`) — Technical Pitch One-Pager
+# Starbody Core (`v5.11.0`) — Technical Pitch One-Pager
 
 > **Constitution and lineage machinery for systems whose intelligence may propose change, bounded by measurement, independent adjudication, explicit authority, preserved history, and exit — post-quantum signed `.starbody` v2.0.0 adapters and `SO(k)` runtime firewalls on one MIT core (`starbody-core`), verticalized into dedicated products.**
 
@@ -40,7 +40,7 @@ We separate **how we earn early engineering traction** from **the core regulated
 
 ### Built Today vs. Regulated Clinical / GxP Production Milestones
 
-| Capability Layer | Available Today in `starbody-core v5.10.0` | Required Milestone for Regulated Production |
+| Capability Layer | Available Today in `starbody-core v5.11.0` | Required Milestone for Regulated Production |
 | :--- | :--- | :--- |
 | **Artifacts & Crypto** | Zero-`pickle` `.starbody` v2.0.0, `ML-DSA-87`/`65` + `Ed25519`, local `StarbodyTrustStore`, revocation | HSM/KMS key custody (AWS KMS / Vault / hardware HSM) & independent third-party crypto audit |
 | **Human Attestation** | `HumanAttestationBuilder` w/ Unicode homoglyph defense & pluggable `identity_verifier` hook | Production X.509 / OIDC SSO / MFA identity binding per 21 CFR Part 11 organizational SOPs |

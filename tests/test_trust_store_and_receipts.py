@@ -235,8 +235,9 @@ def test_apply_cartridge_and_serve_expose_trust_store_and_receipt(
     assert direct_ver.trust_store_used is True
 
     if TestClient is not None:
-        app = create_serving_app(rt)
+        app = create_serving_app(rt, admin_api_key="test-admin")
         client = TestClient(app)
+        client.headers["X-Starbody-Admin-Key"] = "test-admin"
 
         load_resp = client.post(
             "/v1/starbody/cartridges/load",

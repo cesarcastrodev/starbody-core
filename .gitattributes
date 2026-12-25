@@ -117,3 +117,4 @@ experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/*.json -text
 experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/*.pem -text
 experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/SHA256SUMS.txt text eol=lf
 experiments/study_w_closed_loop_plant/results/SHA256SUMS.txt text eol=lf
+experiments/study_w_closed_loop_plant/archive/sealed_runner/* text eol=lf

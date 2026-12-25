@@ -793,6 +793,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         enable_control_plane=bool(getattr(args, "enable_control_plane", False)),
         control_plane_domain=str(getattr(args, "domain", "robotics") or "robotics"),
         control_plane_ledger_path=getattr(args, "control_plane_ledger", None),
+        operator_name=os.environ.get("STARBODY_OPERATOR_NAME"),
+        operator_public_key=os.environ.get("STARBODY_OPERATOR_PUBLIC_KEY"),
     )
     for spec in (args.cartridges or []):
         if "=" in spec:
@@ -810,7 +812,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             trust_store_root_key=getattr(args, "trust_store_root_key", None),
         )
 
-    srv_app = create_serving_app(runtime)
+    srv_app = create_serving_app(runtime, require_signatures=bool(args.require_signature))
     uvicorn.run(srv_app, host=args.host, port=int(args.port))
     return 0
 

@@ -132,6 +132,7 @@ def _basis_dict(
     u_craft_perp: torch.Tensor,
     craft_centroid: torch.Tensor,
     slop_centroid: torch.Tensor,
+    reference_mean: torch.Tensor,
 ) -> Dict[str, Any]:
     return {
         "u_craft": u_craft.tolist(),
@@ -140,6 +141,7 @@ def _basis_dict(
         "u_craft_perp": u_craft_perp.tolist(),
         "craft_centroid": craft_centroid.tolist(),
         "slop_centroid": slop_centroid.tolist(),
+        "reference_mean": reference_mean.tolist(),
     }
 
 
@@ -205,6 +207,7 @@ class PerceptualAnchorSet:
     u_craft_perp: torch.Tensor
     craft_centroid: torch.Tensor
     slop_centroid: torch.Tensor
+    reference_mean: torch.Tensor
     signature_envelope: Mapping[str, Any]
 
     def canonical_payload(self) -> Dict[str, Any]:
@@ -226,6 +229,7 @@ class PerceptualAnchorSet:
                 u_craft_perp=self.u_craft_perp,
                 craft_centroid=self.craft_centroid,
                 slop_centroid=self.slop_centroid,
+                reference_mean=self.reference_mean,
             ),
         }
 
@@ -245,6 +249,7 @@ def fit_perceptual_anchor_set(
     min_impedance_floor: float = 0.50,
     max_causal_echo_edi: float = 0.35,
     max_rank: int = 4,
+    center_mode: Literal["auto", "always", "none"] = "none",
 ) -> PerceptualAnchorSet:
     """Fits an orthogonalized J1 perceptual chart and signs it under L0 hybrid PQC."""
     if not str(lineage_id).strip():
@@ -258,13 +263,41 @@ def fit_perceptual_anchor_set(
         raise ValueError(f"Invalid tension_band {tension_band!r}; require 0 <= lo < hi <= 1.")
     if int(max_rank) < 1:
         raise ValueError("max_rank must be >= 1.")
+    if center_mode not in ("auto", "always", "none"):
+        raise ValueError(f"Invalid center_mode {center_mode!r}; expected 'auto', 'always', or 'none'.")
 
-    x_craft = _normalize_rows_f64(crafted_anchors, "crafted_anchors")
-    x_slop = _normalize_rows_f64(slop_anchors, "slop_anchors")
-    x_chaos = _normalize_rows_f64(chaos_anchors, "chaos_anchors")
-    d_feat = int(x_craft.shape[1])
-    if int(x_slop.shape[1]) != d_feat or int(x_chaos.shape[1]) != d_feat:
+    x_craft0 = _normalize_rows_f64(crafted_anchors, "crafted_anchors")
+    x_slop0 = _normalize_rows_f64(slop_anchors, "slop_anchors")
+    x_chaos0 = _normalize_rows_f64(chaos_anchors, "chaos_anchors")
+    d_feat = int(x_craft0.shape[1])
+    if int(x_slop0.shape[1]) != d_feat or int(x_chaos0.shape[1]) != d_feat:
         raise ValueError("crafted_anchors, slop_anchors, and chaos_anchors must share feature dimension D.")
+
+    def _unit_mean(mat: torch.Tensor) -> torch.Tensor:
+        m = mat.mean(dim=0)
+        return m / torch.linalg.norm(m).clamp(min=1e-12)
+
+    c_c, c_s, c_x = _unit_mean(x_craft0), _unit_mean(x_slop0), _unit_mean(x_chaos0)
+    mean_inter_cos = float((torch.dot(c_c, c_s) + torch.dot(c_c, c_x) + torch.dot(c_s, c_x)).item() / 3.0)
+    should_center = center_mode == "always" or (center_mode == "auto" and mean_inter_cos > 0.25)
+
+    ref_mean = torch.zeros(d_feat, dtype=torch.float64)
+    x_craft, x_slop, x_chaos = x_craft0, x_slop0, x_chaos0
+    if should_center:
+        cand_mean = ((x_craft0.mean(dim=0) + x_slop0.mean(dim=0) + x_chaos0.mean(dim=0)) / 3.0).contiguous()
+        sc = x_craft0 - cand_mean
+        ss = x_slop0 - cand_mean
+        sx = x_chaos0 - cand_mean
+        all_ok = (
+            bool((torch.linalg.norm(sc, dim=-1) > 1e-6).all().item())
+            and bool((torch.linalg.norm(ss, dim=-1) > 1e-6).all().item())
+            and bool((torch.linalg.norm(sx, dim=-1) > 1e-6).all().item())
+        )
+        if all_ok:
+            ref_mean = cand_mean
+            x_craft = _normalize_rows_f64(sc, "crafted_anchors_centered")
+            x_slop = _normalize_rows_f64(ss, "slop_anchors_centered")
+            x_chaos = _normalize_rows_f64(sx, "chaos_anchors_centered")
 
     u_craft = _svd_row_basis(x_craft, int(max_rank))
     u_slop = _svd_row_basis(x_slop, int(max_rank))
@@ -283,6 +316,7 @@ def fit_perceptual_anchor_set(
         u_craft_perp=u_craft_perp,
         craft_centroid=craft_centroid,
         slop_centroid=slop_centroid,
+        reference_mean=ref_mean,
     )
     basis_sha384 = _compute_basis_sha384(basis_payload)
     payload = {
@@ -316,6 +350,7 @@ def fit_perceptual_anchor_set(
         u_craft_perp=u_craft_perp,
         craft_centroid=craft_centroid,
         slop_centroid=slop_centroid,
+        reference_mean=ref_mean,
         signature_envelope=envelope,
     )
 
@@ -428,6 +463,13 @@ def score_aesthetic_coordinates(
     d_feat = int(u_c.shape[1]) if int(u_c.shape[0]) > 0 else int(u_s.shape[1])
     if int(v.shape[0]) != d_feat:
         raise ValueError(f"Feature dim {int(v.shape[0])} does not match anchor dim {d_feat}.")
+
+    ref_mean = anchor.reference_mean.detach().to(device="cpu", dtype=torch.float64)
+    if float(torch.linalg.norm(ref_mean).item()) > 1e-12:
+        v_shifted = v - ref_mean
+        norm_s = float(torch.linalg.norm(v_shifted).item())
+        if norm_s > 1e-9:
+            v = v_shifted / norm_s
 
     proj_c = (u_c @ v) if int(u_c.shape[0]) > 0 else torch.empty(0, dtype=torch.float64)
     proj_s = (u_s @ v) if int(u_s.shape[0]) > 0 else torch.empty(0, dtype=torch.float64)
@@ -706,9 +748,9 @@ class ResidualHapticImpedanceBackend:
             raise ValueError("epsilon must lie in (0, 0.5] radians.")
         blocks = _resolve_decoder_blocks(model, layer_path=self.layer_path)
         target_indices = self._resolve_target_indices(len(blocks))
-        for t_idx in target_indices:
-            if len(getattr(blocks[t_idx], "_forward_hooks", {})) != 0:
-                raise RuntimeError(f"Target block {t_idx} already has lingering forward hooks before probe.")
+        pre_hook_keys = {
+            t_idx: set(getattr(blocks[t_idx], "_forward_hooks", {}).keys()) for t_idx in target_indices
+        }
 
         mask = attention_mask if attention_mask is not None else torch.ones_like(input_ids)
         cap_base: Dict[int, torch.Tensor] = {}
@@ -800,8 +842,8 @@ class ResidualHapticImpedanceBackend:
             per_layer_z[t_idx] = float(1.0 / max(l_peak, 1e-6))
 
         for t_idx in target_indices:
-            if len(getattr(blocks[t_idx], "_forward_hooks", {})) != 0:
-                raise RuntimeError(f"Forward hooks persisted on block {t_idx} after haptic impedance probe.")
+            if set(getattr(blocks[t_idx], "_forward_hooks", {}).keys()) != pre_hook_keys[t_idx]:
+                raise RuntimeError(f"Forward hooks changed on block {t_idx} after haptic impedance probe.")
 
         max_exit_diff = 0.0
         if verify_zero_exit:

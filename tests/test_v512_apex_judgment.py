@@ -290,3 +290,72 @@ def test_multidepth_haptic_impedance_zero_exit_and_horizon_coupling(tmp_path) ->
     assert v_echo.recommended_escalation_tier == TIER_1_MARGIN_DAMPING
     with pytest.raises(StarbodyIntegrityError, match="non-zero exit diff"):
         stack.evaluate(lineage_id="control_v1", impedance_report=replace(stiff_imp, max_exit_diff=1e-4))
+
+    # Hook-set invariance: probing directly over a live adapter hook on layer 2 preserves it exactly
+    def _live_adapter_hk(_m, _inp, out):
+        return out * 1.05
+
+    h_live = model.model.layers[2].register_forward_hook(_live_adapter_hk)
+    pre_keys = set(model.model.layers[2]._forward_hooks.keys())
+    try:
+        assert len(pre_keys) == 1
+        live_rep = backend.probe_hf_model(model, in_ids, attention_mask=attn, baseline_report=base_rep, verify_zero_exit=True)
+        assert set(model.model.layers[2]._forward_hooks.keys()) == pre_keys
+        assert len(model.model.layers[2]._forward_hooks) == 1
+        assert live_rep.max_exit_diff == 0.0
+    finally:
+        h_live.remove()
+    assert len(model.model.layers[2]._forward_hooks) == 0
+
+
+def test_j1_anisotropic_cone_centering_and_reference_mean_tamper(tmp_path) -> None:
+    sk, pub_p = _make_key(tmp_path)
+    eye = torch.eye(32, dtype=torch.float64)
+    cone = eye[0]
+    craft_raw = torch.stack([0.92 * cone + 0.39 * eye[i] for i in range(1, 5)])
+    slop_raw = torch.stack([0.92 * cone + 0.39 * eye[i] for i in range(5, 9)])
+    chaos_raw = torch.stack([0.92 * cone + 0.39 * eye[i] for i in range(9, 13)])
+
+    a_none = fit_perceptual_anchor_set(
+        lineage_id="aniso_none",
+        medium="prose",
+        curator_id="Dr. Elena Vance",
+        crafted_anchors=craft_raw,
+        slop_anchors=slop_raw,
+        chaos_anchors=chaos_raw,
+        signing_key=sk,
+        center_mode="none",
+    )
+    a_auto = fit_perceptual_anchor_set(
+        lineage_id="aniso_auto",
+        medium="prose",
+        curator_id="Dr. Elena Vance",
+        crafted_anchors=craft_raw,
+        slop_anchors=slop_raw,
+        chaos_anchors=chaos_raw,
+        signing_key=sk,
+        center_mode="auto",
+    )
+
+    assert float(torch.linalg.norm(a_none.reference_mean).item()) == 0.0
+    assert float(torch.linalg.norm(a_auto.reference_mean).item()) > 0.5
+
+    v_craft_mode = 0.92 * cone + 0.39 * (0.7 * eye[1] - 0.7 * eye[2])
+    v_slop_mode = 0.92 * cone + 0.39 * (0.7 * eye[5] - 0.7 * eye[6])
+
+    r_craft_none = score_aesthetic_coordinates(v_craft_mode, a_none)
+    r_craft_auto = score_aesthetic_coordinates(v_craft_mode, a_auto)
+    r_slop_none = score_aesthetic_coordinates(v_slop_mode, a_none)
+    r_slop_auto = score_aesthetic_coordinates(v_slop_mode, a_auto)
+
+    # Auto-centering removes the dominant shared cone from u_craft[0]
+    assert float((a_none.u_craft[0, 0] ** 2).item()) > 0.90
+    assert float((a_auto.u_craft[0, 0] ** 2).item()) < 1e-6
+    assert r_craft_auto.proportion > r_craft_none.proportion + 0.08
+    assert (r_craft_auto.originality - r_slop_auto.originality) > (r_craft_none.originality - r_slop_none.originality) + 0.30
+
+    with pytest.raises(StarbodyIntegrityError, match="basis_sha384|signed payload"):
+        verify_perceptual_anchor_set(
+            replace(a_auto, reference_mean=torch.zeros_like(a_auto.reference_mean)),
+            pub_p,
+        )

@@ -1,0 +1,68 @@
+{
+  "estimated_confirmation_gpu_hours": 52.77,
+  "fitted_noise": {
+    "rho": 0.9047104374115953,
+    "sigma_block": 0.14576784349901803,
+    "sigma_resid": 0.44254245512883056
+  },
+  "n_trials": 2000,
+  "null_permutation": {
+    "false_pass_cp95": {
+      "alpha": 0.05,
+      "ci95_hi": 0.00184274,
+      "ci95_lo": 0.0,
+      "ci_hi": 0.00184274,
+      "ci_lo": 0.0,
+      "confidence_level": 0.95,
+      "proportion": 0.0,
+      "successes": 0,
+      "trials": 2000
+    },
+    "false_pass_rate": 0.0,
+    "false_passes": 0,
+    "inconclusive": 327,
+    "meets_5pct_target": true
+  },
+  "power_simulations": {
+    "1x_block_var": {
+      "calibrated_delta": 0.347636,
+      "sigma_block": 0.145768,
+      "x1_inconclusive": 333,
+      "x1_passes": 1645,
+      "x1_power": 0.8225,
+      "x1_power_cp95": {
+        "alpha": 0.05,
+        "ci95_hi": 0.83901342,
+        "ci95_lo": 0.80503551,
+        "ci_hi": 0.83901342,
+        "ci_lo": 0.80503551,
+        "confidence_level": 0.95,
+        "proportion": 0.8225,
+        "successes": 1645,
+        "trials": 2000
+      }
+    },
+    "2x_block_var": {
+      "calibrated_delta": 0.358891,
+      "sigma_block": 0.206147,
+      "x1_inconclusive": 310,
+      "x1_passes": 1636,
+      "x1_power": 0.818,
+      "x1_power_cp95": {
+        "alpha": 0.05,
+        "ci95_hi": 0.83468439,
+        "ci95_lo": 0.80037799,
+        "ci_hi": 0.83468439,
+        "ci_lo": 0.80037799,
+        "confidence_level": 0.95,
+        "proportion": 0.818,
+        "successes": 1636,
+        "trials": 2000
+      }
+    }
+  },
+  "schema": "starbody.study_x.pilot_power.v1",
+  "status": "PLANNING_ONLY_NO_CONFIRMATION_VERDICT",
+  "target_auc": 0.7,
+  "target_blocks_per_family": 24
+}

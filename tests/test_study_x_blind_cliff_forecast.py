@@ -528,3 +528,97 @@ def test_safe_boft_cayley_solve_parity_restore_and_precomputed_hook() -> None:
 
     assert (out_hook - out_ref).abs().max().item() < 1e-6
     assert sx.count_registered_forward_hooks(model) == 0
+
+
+def test_archived_study_x_pilot_v1_integrity() -> None:
+    study_dir = REPO_ROOT / "experiments" / "study_x_blind_cliff_forecast"
+    pilot_dir = study_dir / "results" / "pilot_v1"
+    sums_path = pilot_dir / "SHA256SUMS.txt"
+    if not sums_path.exists():
+        pytest.skip("Study X pilot_v1 archive not present.")
+
+    # No private keys or forbidden files may live in the archive
+    all_files = sorted(p for p in pilot_dir.rglob("*") if p.is_file())
+    for fp in all_files:
+        name_l = fp.name.lower()
+        assert not name_l.endswith((".key", ".seed", ".pem")), f"Forbidden key material: {fp}"
+        assert name_l not in ("hidden_mmlu_pro_panel.json", "witness_chain.jsonl", "outcomes_item_level.json")
+        assert "witness_private" not in fp.parts
+
+    raw_sums = sums_path.read_bytes()
+    assert b"\r\n" not in raw_sums, "pilot_v1/SHA256SUMS.txt must use LF line endings."
+    entries = raw_sums.decode("utf-8").strip().splitlines()
+    assert len(entries) == 17
+    for line in entries:
+        expected_hex, rel_path = line.split(None, 1)
+        fp = pilot_dir / rel_path.strip()
+        assert fp.is_file(), f"Missing archived pilot_v1 target: {fp}"
+        assert sx.sha256_file(fp) == expected_hex, f"SHA-256 mismatch on {rel_path}"
+
+    # Verify 4 distinct hybrid PQC role public keys (ml-dsa-87 + ed25519)
+    roles = ("operator", "custodian", "witness", "evaluator")
+    pub_paths = {r: pilot_dir / "keys" / "public" / r / "role_hybrid_pub.json" for r in roles}
+    role_key_ids: Dict[str, set[str]] = {}
+    for r in roles:
+        key_doc = sx.read_json(pub_paths[r])
+        assert set(key_doc["keys"].keys()) == {"ml-dsa-87", "ed25519"}
+        role_key_ids[r] = {str(v["key_id"]) for v in key_doc["keys"].values()}
+    for i, r1 in enumerate(roles):
+        for r2 in roles[i + 1 :]:
+            assert role_key_ids[r1].isdisjoint(role_key_ids[r2])
+
+    # Verify all 4 signed role envelopes
+    manifest_p = pilot_dir / "study_x_manifest.json"
+    cust_p = pilot_dir / "evaluator_only" / "custodian_commitment.json"
+    lock_p = pilot_dir / "witness" / "global_lock_receipt.json"
+    ev_p = pilot_dir / "outcomes" / "evaluator_receipt.json"
+    manifest = sx.verify_role_envelope(sx.read_json(manifest_p), pub_paths["operator"], context=sx.CTX_MANIFEST, expected_role="operator")
+    cust = sx.verify_role_envelope(sx.read_json(cust_p), pub_paths["custodian"], context=sx.CTX_CUSTODIAN, expected_role="custodian")
+    lock = sx.verify_role_envelope(sx.read_json(lock_p), pub_paths["witness"], context=sx.CTX_GLOBAL_LOCK, expected_role="witness")
+    ev_rec = sx.verify_role_envelope(sx.read_json(ev_p), pub_paths["evaluator"], context=sx.CTX_EVAL_RECEIPT, expected_role="evaluator")
+
+    # Cross-verify provenance chain and invariants
+    assert manifest["scorer_sha256"] == sx.sha256_file(study_dir / "study_x_score.py")
+    assert manifest["protocol_sha256"] == sx.sha256_file(study_dir / "PROTOCOL.md")
+    split_sha = sx.sha256_file(pilot_dir / "public_inputs" / "split_manifest.json")
+    assert manifest["split_manifest_sha256"] == cust["split_manifest_sha256"] == split_sha
+    assert manifest["probe_primary_sha256"] == sx.sha256_file(pilot_dir / "public_inputs" / "probe_panel_primary.json")
+    assert manifest["hidden_panel_sha256"] == cust["hidden_panel_sha256"] == ev_rec["hidden_panel_sha256"]
+    assert lock["manifest_sha256"] == sx.sha256_file(manifest_p)
+    assert lock["locked_predictions_sha256"] == sx.sha256_file(pilot_dir / "witness" / "locked_predictions.jsonl")
+    assert lock["locked_comparators_sha256"] == sx.sha256_file(pilot_dir / "witness" / "locked_comparators.jsonl")
+    assert int(lock["witness_record_count"]) == 756
+    assert ev_rec["global_lock_sha256"] == sx.sha256_file(lock_p)
+    assert ev_rec["outcomes_sha256"] == sx.sha256_file(pilot_dir / "outcomes" / "outcomes.jsonl")
+    assert sx.parse_utc_iso(str(lock["global_lock_utc"])) < sx.parse_utc_iso(str(ev_rec["eval_started_utc"]))
+    assert ev_rec["sham_per_item_exact_match"] is True
+    assert ev_rec["model_restoration_exact_match"] is True
+    for fam in ("qwen7b", "llama8b", "mistral7b"):
+        assert ev_rec["base_weights_digests"][fam] == manifest["model_metas"][fam]["weights_digest"]
+
+    # Independently recompute 2.5pp and 10.0pp within-cell matched_auc from archived JSONLs
+    pred_rows = sx.read_jsonl(pilot_dir / "witness" / "locked_predictions.jsonl")
+    comp_rows = sx.read_jsonl(pilot_dir / "witness" / "locked_comparators.jsonl")
+    out_rows = sx.read_jsonl(pilot_dir / "outcomes" / "outcomes.jsonl")
+    _fams, _nb, p_arr, o_arr = analyst._pack_arrays(pred_rows, comp_rows, out_rows)
+    counts = o_arr["correct"][:, :, :-1]
+    risk = p_arr["risk"][:, :, :-1]
+
+    report = sx.read_json(pilot_dir / "analysis" / "study_x_analysis_report.json")
+    assert report["verdict_scope"] == "PILOT_ONLY_NO_VERDICT"
+    for pct, rep_obj in (
+        (2.5, report["secondary"]["primary_point_check"]),
+        (10.0, report["secondary"]["sensitivity_endpoints"]["10pp"]),
+    ):
+        pos, neg = analyst._events_threshold(counts, int(manifest["n_hidden"]), pct)
+        auc_val, n_pairs = analyst._matched_auc_point(pos, neg, risk)
+        assert int(pos.any(axis=-1).sum()) == int(rep_obj["events"])
+        assert n_pairs == int(rep_obj["matched_pairs"])
+        assert auc_val is not None and abs(auc_val - float(rep_obj["matched_auc"])) < 1e-9
+
+    assert report["secondary"]["primary_point_check"]["events"] == 69
+    assert report["secondary"]["primary_point_check"]["matched_pairs"] == 87
+
+    pp_report = sx.read_json(pilot_dir / "analysis" / "pilot_power_report.json")
+    assert pp_report["status"] == "PLANNING_ONLY_NO_CONFIRMATION_VERDICT"
+    assert pp_report["null_permutation"]["meets_5pct_target"] is True

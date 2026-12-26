@@ -122,3 +122,8 @@ experiments/study_x_blind_cliff_forecast/*.py text eol=lf
 experiments/study_x_blind_cliff_forecast/*.md text eol=lf
 experiments/study_x_blind_cliff_forecast/*.ipynb text eol=lf
 tests/test_study_x_blind_cliff_forecast.py text eol=lf
+experiments/study_x_blind_cliff_forecast/results/pilot_v1/**/*.json -text
+experiments/study_x_blind_cliff_forecast/results/pilot_v1/**/*.jsonl -text
+experiments/study_x_blind_cliff_forecast/results/pilot_v1/*.json -text
+experiments/study_x_blind_cliff_forecast/results/pilot_v1/SHA256SUMS.txt text eol=lf
+experiments/study_x_blind_cliff_forecast/results/pilot_v1/PILOT_SUMMARY.md text eol=lf

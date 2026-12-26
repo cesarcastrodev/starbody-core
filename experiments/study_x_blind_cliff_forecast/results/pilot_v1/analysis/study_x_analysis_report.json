@@ -1,0 +1,108 @@
+{
+  "eval_started_utc": "2026-12-25T23:20:50Z",
+  "external_integrity_verified": true,
+  "global_lock_utc": "2026-12-25T23:20:47Z",
+  "model_restoration_exact_match": true,
+  "primary": {
+    "conditional_on_external_integrity_checks": {
+      "X1": "PILOT_ONLY_NO_VERDICT",
+      "X2": "PILOT_ONLY_NO_VERDICT",
+      "X3": "PILOT_ONLY_NO_VERDICT"
+    },
+    "families": [
+      "qwen7b",
+      "llama8b",
+      "mistral7b"
+    ],
+    "n_blocks": 4,
+    "n_hidden_items": 128,
+    "status": "PILOT_ONLY_NO_VERDICT"
+  },
+  "risk_vs_next_acc_plot": "/content/drive/MyDrive/Colab Notebooks/starbody_study_x/pilot_v1/analysis/study_x_risk_vs_next_acc.png",
+  "schema": "starbody.study_x.analysis.v1",
+  "secondary": {
+    "comparators": {
+      "always_warn": {
+        "false_alarm_rate": 1.0,
+        "recall": 1.0,
+        "stable_any_alarm": 1.0
+      },
+      "frozen_probe_warning": {
+        "false_alarm_rate": 0.058355437665782495,
+        "recall": 0.18840579710144928,
+        "stable_any_alarm": 0.2962962962962963
+      },
+      "mean_max_softmax_conf_drop": {
+        "matched_auc": 0.3793103448275862,
+        "matched_pairs": 87
+      },
+      "measured_geom_drift_exploratory": {
+        "matched_auc": 0.5862068965517241,
+        "matched_pairs": 87
+      },
+      "never_warn": {
+        "false_alarm_rate": 0.0,
+        "recall": 0.0,
+        "stable_any_alarm": 0.0
+      }
+    },
+    "item_bootstrap": {
+      "draws": 200,
+      "first_crossing_exact_stability_mean": 0.5305729166666667,
+      "matched_auc_ci95": [
+        0.39505360623781677,
+        0.5957041844246417
+      ],
+      "matched_auc_valid_draws": 200
+    },
+    "primary_point_check": {
+      "events": 69,
+      "final_layer_auc": 0.4482758620689655,
+      "matched_auc": 0.40229885057471265,
+      "matched_pairs": 87
+    },
+    "sensitivity_endpoints": {
+      "10pp": {
+        "events": 37,
+        "matched_auc": 0.6904761904761905,
+        "matched_pairs": 42
+      },
+      "1pp": {
+        "events": 84,
+        "matched_auc": 0.5674157303370787,
+        "matched_pairs": 89
+      },
+      "2.5pp_2consec": {
+        "events": 58,
+        "matched_auc": 0.4117647058823529,
+        "matched_pairs": 68
+      },
+      "2.5pp_abrupt_step": {
+        "events": 55,
+        "matched_auc": 0.546875,
+        "matched_pairs": 64
+      },
+      "2.5pp_primary": {
+        "events": 69,
+        "matched_auc": 0.40229885057471265,
+        "matched_pairs": 87
+      },
+      "5pp": {
+        "events": 51,
+        "matched_auc": 0.5,
+        "matched_pairs": 58
+      }
+    },
+    "survival_after_dose1": {
+      "events": 65,
+      "hits": 13,
+      "matched_auc": 0.40229885057471265,
+      "matched_pairs": 87,
+      "recall": 0.2
+    }
+  },
+  "sham_per_item_exact_match": true,
+  "verdict_scope": "PILOT_ONLY_NO_VERDICT",
+  "verified_utc": "2026-12-26T00:01:43Z",
+  "witness_record_count": 756
+}

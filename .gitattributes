@@ -121,3 +121,6 @@ experiments/study_w_closed_loop_plant/archive/sealed_runner/* text eol=lf
 starbody/judgment_layers.py text eol=lf
 tests/test_v512_apex_judgment.py text eol=lf
 examples/apex_judgment_demo.py text eol=lf
+starbody/morphospace.py text eol=lf
+tests/test_v513_morphospace.py text eol=lf
+examples/morphospace_navigator_demo.py text eol=lf

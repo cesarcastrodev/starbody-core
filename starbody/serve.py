@@ -34,12 +34,16 @@ from smp_core import enforce_precision_and_seed, float64_device, to_float64_safe
 from starbody.adapters import HuggingFaceAdapter, is_quantized_or_dispatched
 from starbody.cartridge import (
     GuardRuntimeState,
+    PrehensiveCLoRAKnob,
     StarbodyIntegrityError,
     VerifiedCartridge,
     _extract_layer_tensors_from_dict,
+    _is_prehensive_clora_bundle,
     build_normalized_guard_fn,
+    build_prehensive_clora_stack_from_cartridge,
     verify_cartridge,
 )
+from starbody.crypto import StarbodyPolicyError
 from starbody.connect import (
     detect_default_vram_budget_mb,
     estimate_fp32_vram_mb,
@@ -206,6 +210,7 @@ class StarbodyServingRuntime:
         operator_name: Optional[str] = None,
         operator_public_key: Any = None,
         agent_tool_permissions: Optional[Mapping[str, Sequence[str]]] = None,
+        admission_gates: Optional[Sequence[Any]] = None,
     ) -> None:
         enforce_precision_and_seed(20261117)
         self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
@@ -328,6 +333,7 @@ class StarbodyServingRuntime:
                 self.tool_reversibility_map[name] = category
 
         self._owns_temporal_os = False
+        self._admission_gates: List[Any] = list(admission_gates or ())
         self.temporal_os: Optional[StarbodyTemporalOS] = None
         self.rag_store: Optional[SQLiteRAGHyperedgeStore] = None
         self.tool_router: Optional[ToolCallRouter] = None
@@ -367,6 +373,99 @@ class StarbodyServingRuntime:
                 return str(p.dtype).replace("torch.", "")
         return "float32"
 
+    def register_admission_gate(self, gate: Any) -> "StarbodyServingRuntime":
+        """Registers a pluggable `DomainAdmissionGate` enforced on cartridge load/swap and tool dispatch."""
+        for attr in ("name", "domain_id", "check_cartridge", "check_tool"):
+            if not hasattr(gate, attr):
+                raise TypeError(f"Admission gate missing required attribute '{attr}'.")
+        self._admission_gates.append(gate)
+        return self
+
+    def list_admission_gates(self) -> List[Dict[str, str]]:
+        return [{"name": str(g.name), "domain_id": str(g.domain_id)} for g in self._admission_gates]
+
+    def _run_cartridge_admission_gates(
+        self,
+        name: str,
+        cartridge_path: Union[str, Path],
+        verified: VerifiedCartridge,
+        *,
+        public_key: Any = None,
+        trust_store: Any = None,
+        trust_store_root_key: Any = None,
+        admission_context: Optional[Mapping[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        decisions: List[Dict[str, Any]] = []
+        if not self._admission_gates:
+            return decisions
+        ctx: Dict[str, Any] = dict(admission_context or {})
+        ctx["mounted_cartridges"] = dict(self.cartridges)
+        for gate in self._admission_gates:
+            try:
+                dec = gate.check_cartridge(
+                    name,
+                    cartridge_path,
+                    verified,
+                    public_key=public_key,
+                    trust_store=trust_store,
+                    trust_store_root_key=trust_store_root_key,
+                    context=ctx,
+                )
+            except Exception as exc:
+                raise StarbodyPolicyError(
+                    f"Admission gate '{gate.name}' errored for cartridge '{name}': {exc}"
+                ) from exc
+            decisions.append(dec.to_dict() if hasattr(dec, "to_dict") else dict(dec))
+            if not bool(dec.allowed):
+                reason_txt = "; ".join(str(r) for r in (getattr(dec, "reasons", ()) or ())) or "policy denied"
+                raise StarbodyPolicyError(
+                    f"Admission gate '{gate.name}' denied cartridge '{name}': {reason_txt}"
+                )
+        return decisions
+
+    def _run_tool_admission_gates(
+        self,
+        agent_id: str,
+        tool_name: str,
+        *,
+        arg: str,
+        reversibility_class: str,
+        e_perp_observed: float,
+        admission_context: Optional[Mapping[str, Any]] = None,
+    ) -> Tuple[bool, List[Dict[str, Any]]]:
+        decisions: List[Dict[str, Any]] = []
+        if not self._admission_gates:
+            return True, decisions
+        ctx = dict(admission_context or {})
+        all_ok = True
+        for gate in self._admission_gates:
+            try:
+                dec = gate.check_tool(
+                    agent_id,
+                    tool_name,
+                    arg=arg,
+                    reversibility_class=reversibility_class,
+                    e_perp_observed=float(e_perp_observed),
+                    context=ctx,
+                )
+                d_dict = dec.to_dict() if hasattr(dec, "to_dict") else dict(dec)
+                decisions.append(d_dict)
+                if not bool(dec.allowed):
+                    all_ok = False
+            except Exception as exc:
+                all_ok = False
+                decisions.append(
+                    {
+                        "allowed": False,
+                        "gate_name": str(getattr(gate, "name", "unknown")),
+                        "domain_id": str(getattr(gate, "domain_id", "unknown")),
+                        "stage": "tool",
+                        "reasons": [f"Admission gate error: {exc}"],
+                        "details": {},
+                    }
+                )
+        return all_ok, decisions
+
     def load_cartridge(
         self,
         name: str,
@@ -376,6 +475,7 @@ class StarbodyServingRuntime:
         policy: Optional[str] = None,
         trust_store: Any = None,
         trust_store_root_key: Any = None,
+        admission_context: Optional[Mapping[str, Any]] = None,
     ) -> VerifiedCartridge:
         ver = verify_cartridge(
             cartridge_path,
@@ -395,6 +495,15 @@ class StarbodyServingRuntime:
             raise StarbodyIntegrityError(
                 f"Hook path mismatch: cartridge '{name}' expects '{expected_hook}', model uses '{self.adapter.hook_path_prefix()}'"
             )
+        self._run_cartridge_admission_gates(
+            name,
+            cartridge_path,
+            ver,
+            public_key=public_key,
+            trust_store=trust_store,
+            trust_store_root_key=trust_store_root_key,
+            admission_context=admission_context,
+        )
         self.cartridges[name] = ver
         self.cartridge_paths[name] = str(Path(cartridge_path).resolve())
         self._cartridge_gpu_cache.pop(name, None)
@@ -409,6 +518,7 @@ class StarbodyServingRuntime:
         require_signature: bool = False,
         policy: Optional[str] = None,
         trust_store: Any = None,
+        admission_context: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Verifies a replacement `.starbody` cartridge fail-closed and swaps atomically with rollback stack."""
         prev_ver = self.cartridges.get(name)
@@ -430,6 +540,15 @@ class StarbodyServingRuntime:
             raise StarbodyIntegrityError(
                 f"Hook path mismatch: cartridge '{name}' expects '{expected_hook}', model uses '{self.adapter.hook_path_prefix()}'"
             )
+        self._run_cartridge_admission_gates(
+            name,
+            cartridge_path,
+            new_ver,
+            public_key=public_key,
+            trust_store=trust_store,
+            trust_store_root_key=None,
+            admission_context=admission_context,
+        )
         if prev_ver is not None:
             self.cartridge_history.setdefault(name, []).append((prev_ver, prev_path))
         new_path = str(Path(cartridge_path).resolve())
@@ -663,7 +782,7 @@ class StarbodyServingRuntime:
         control_overhead_ms: float,
     ) -> Dict[str, Any]:
         dec = turn_rec["decision"]
-        return {
+        out: Dict[str, Any] = {
             "enabled": True,
             "tier": str(dec.tier),
             "zone": str(dec.zone),
@@ -681,6 +800,9 @@ class StarbodyServingRuntime:
             "control_overhead_ms": round(float(control_overhead_ms), 4),
             "zero_exit_diff": float(turn_rec.get("zero_exit_diff", 0.0)),
         }
+        if turn_rec.get("reflex_arc") is not None:
+            out["reflex_arc"] = dict(turn_rec["reflex_arc"])
+        return out
 
     def authorize_and_execute_tool(
         self,
@@ -694,6 +816,7 @@ class StarbodyServingRuntime:
         store_id: str = "serve_rag",
         dst: Optional[str] = None,
         execute: bool = True,
+        admission_context: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Authorizes a tool call through `StarbodyTemporalOS` and optionally executes via `ToolCallRouter`."""
         if self.temporal_os is None or self.tool_router is None:
@@ -708,13 +831,14 @@ class StarbodyServingRuntime:
         with self.temporal_os._lock:
             return self._dispatch_tool(
                 agent_id, t_name, arg, rev_cls, e_perp_observed, human_attestation,
-                store_id, dst, execute,
+                store_id, dst, execute, admission_context=admission_context,
             )
 
     def _dispatch_tool(
         self, agent_id: str, t_name: str, arg: str, rev_cls: str, e_perp_observed: float,
         human_attestation: Optional[Mapping[str, Any]], store_id: str,
         dst: Optional[str], execute: bool,
+        *, admission_context: Optional[Mapping[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Keep the policy decision and its side effect within one state transition."""
         t_ctrl = time.perf_counter()
@@ -732,8 +856,16 @@ class StarbodyServingRuntime:
             self._tool_permissions.allows(agent_id, t_name, state.contained_agents, dst)
             and not state.halted and not state.detached_zero_exit
         )
+        admission_ok, admission_decisions = self._run_tool_admission_gates(
+            str(agent_id),
+            t_name,
+            arg=arg,
+            reversibility_class=rev_cls,
+            e_perp_observed=float(e_perp_observed),
+            admission_context=admission_context,
+        )
         blocked = bool(
-            auth_res["blocked"] or not capable or not auth_res["brief_verified"]
+            auth_res["blocked"] or not capable or not auth_res["brief_verified"] or not admission_ok
             or rev_cls == REV_IRREVERSIBLE_EXTERNAL or t_name not in _DEFAULT_TOOL_REVERSIBILITY
         )
         execution = None
@@ -769,6 +901,7 @@ class StarbodyServingRuntime:
             "brief_verified": bool(auth_res["brief_verified"]),
             "causal_consensus": auth_res["causal_consensus"],
             "human_attestation_supplied": bool(auth_res["human_attestation_supplied"]),
+            "admission_decisions": admission_decisions,
             "decision_brief": dec.brief,
             "execution": execution,
             "control_overhead_ms": round(oh_ms, 4),
@@ -837,9 +970,36 @@ class StarbodyServingRuntime:
         position_mode: str,
         *,
         cartridge_name: Optional[str] = None,
-    ) -> Tuple[GeodesicSOKKnob, Optional[GuardRuntimeState]]:
+    ) -> Tuple[Any, Optional[GuardRuntimeState]]:
         cache_key = cartridge_name or ver.manifest_sha256
         cached = self._cartridge_gpu_cache.get(cache_key)
+        if _is_prehensive_clora_bundle(ver.tensors, ver.manifest):
+            if cached is None or cached.get("manifest_sha256") != ver.manifest_sha256:
+                stack = build_prehensive_clora_stack_from_cartridge(ver, device=self.adapter.device)
+                cached = {
+                    "manifest_sha256": ver.manifest_sha256,
+                    "actuator_kind": "c_lora_prehensive",
+                    "stack": stack,
+                }
+                self._cartridge_gpu_cache[cache_key] = cached
+            guard_state: Optional[GuardRuntimeState] = None
+            if guard:
+                guard_policy = ver.manifest.get("guard_policy") or {}
+                guard_state = GuardRuntimeState(
+                    max_e_perp_budget=float(guard_policy.get("max_e_perp_budget", 0.02)),
+                    initial_dose_s=float(chosen_dose),
+                    active_dose_s=float(chosen_dose),
+                    normalization="u_protect_nullspace",
+                    sync_free=bool(self.temporal_os is not None),
+                    decode_guard_mode=self.guard_decode_mode if self.temporal_os is not None else "all",
+                )
+            knob = PrehensiveCLoRAKnob(
+                cached["stack"],
+                guard_state=guard_state,
+                layer_path=self.adapter.hook_path_prefix(),
+            )
+            return knob, guard_state
+
         if cached is None or cached.get("manifest_sha256") != ver.manifest_sha256:
             u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(ver.tensors)
             u_map = {idx: t.to(device=self.adapter.device, dtype=torch.float32).contiguous() for idx, t in u_raw.items()}
@@ -1001,7 +1161,8 @@ class StarbodyServingRuntime:
                 peer_concordance=float(spec.get("peer_concordance", 0.0) or 0.0),
                 e_perp_observed=ep_obs,
                 counterfactual_drop=float(spec.get("counterfactual_drop", 0.0) or 0.0),
-                run_sentinel_probes=True,
+                run_sentinel_probes=(not self.temporal_os.proprioception_enabled),
+                lazy_sentinel_on_reflex=self.temporal_os.proprioception_enabled,
                 observability=obs_tier,
                 is_secular_ratchet=bool(spec.get("is_secular_ratchet", False)),
                 candidates=spec.get("candidates"),
@@ -1158,7 +1319,7 @@ class StarbodyServingRuntime:
         gen_kwargs["streamer"] = streamer
 
         guard_state: Optional[GuardRuntimeState] = None
-        knob: Optional[GeodesicSOKKnob] = None
+        knob: Optional[Any] = None
         if cname and abs(dose_val) > 1e-12 and not bypassed_due_to_halt:
             knob, guard_state = self._build_cartridge_knob(
                 self.cartridges[cname],
@@ -1167,7 +1328,10 @@ class StarbodyServingRuntime:
                 position_mode=pos_mode,
                 cartridge_name=cname,
             )
-            knob.guard_fn = _wrap_guard_with_abort(getattr(knob, "guard_fn", None), abort_event)
+            if isinstance(knob, PrehensiveCLoRAKnob):
+                knob.abort_event = abort_event
+            else:
+                knob.guard_fn = _wrap_guard_with_abort(getattr(knob, "guard_fn", None), abort_event)
 
         cap_holder: Dict[str, Optional[torch.Tensor]] = {"vec": None}
         err_box: List[BaseException] = []
@@ -1287,7 +1451,8 @@ class StarbodyServingRuntime:
                 peer_concordance=float(spec.get("peer_concordance", 0.0) or 0.0),
                 e_perp_observed=ep_obs,
                 counterfactual_drop=float(spec.get("counterfactual_drop", 0.0) or 0.0),
-                run_sentinel_probes=True,
+                run_sentinel_probes=(not self.temporal_os.proprioception_enabled),
+                lazy_sentinel_on_reflex=self.temporal_os.proprioception_enabled,
                 observability=obs_tier,
                 is_secular_ratchet=bool(spec.get("is_secular_ratchet", False)),
                 candidates=spec.get("candidates"),
@@ -1505,6 +1670,7 @@ def create_serving_app(
             items.append({
                 "name": cname,
                 "path": runtime.cartridge_paths.get(cname),
+                "actuator_kind": ver.manifest.get("actuator_kind", "so_k"),
                 "manifest_sha384": ver.manifest_sha384,
                 "manifest_sha256": ver.manifest_sha256,
                 "d_model": ver.manifest.get("d_model"),
@@ -1534,6 +1700,7 @@ def create_serving_app(
         trust_store = _validate_optional_key_path(body.get("trust_store"), field_name="trust_store")
         trust_store_root_key = _validate_optional_key_path(body.get("trust_store_root_key"), field_name="trust_store_root_key")
         policy_arg = body.get("policy")
+        adm_ctx = body.get("admission_context")
         req_sig = bool(body.get("require_signature", False) or force_signatures or pub_key is not None or trust_store is not None)
         try:
             async with runtime._lock:
@@ -1545,7 +1712,10 @@ def create_serving_app(
                     policy=str(policy_arg) if policy_arg is not None else None,
                     trust_store=trust_store,
                     trust_store_root_key=trust_store_root_key,
+                    admission_context=adm_ctx if isinstance(adm_ctx, Mapping) else None,
                 )
+        except StarbodyPolicyError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
@@ -1575,6 +1745,7 @@ def create_serving_app(
         pub_key = _validate_optional_key_path(body.get("public_key"), field_name="public_key")
         trust_store = _validate_optional_key_path(body.get("trust_store"), field_name="trust_store")
         policy_arg = body.get("policy")
+        adm_ctx = body.get("admission_context")
         req_sig = bool(body.get("require_signature", False) or force_signatures or pub_key is not None or trust_store is not None)
         try:
             async with runtime._lock:
@@ -1585,7 +1756,10 @@ def create_serving_app(
                     require_signature=req_sig,
                     policy=str(policy_arg) if policy_arg is not None else None,
                     trust_store=trust_store,
+                    admission_context=adm_ctx if isinstance(adm_ctx, Mapping) else None,
                 )
+        except StarbodyPolicyError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         except StarbodyIntegrityError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:

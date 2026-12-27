@@ -182,6 +182,71 @@ def _compute_adapter_zero_exit_diff(
     return 0.0
 
 
+def make_hf_proprioception_providers(
+    model: nn.Module,
+    probe_input_ids: torch.Tensor,
+    *,
+    attention_mask: Optional[torch.Tensor] = None,
+    layer_path: Optional[str] = None,
+    layer_indices: Optional[Sequence[int]] = None,
+    horizon_probe: Optional[Any] = None,
+    impedance_backend: Optional[Any] = None,
+) -> Tuple[Callable[[], float], Callable[[], Any], Dict[str, Any]]:
+    """Fits unsteered passive horizon & multi-depth haptic baselines once and returns live providers."""
+    from starbody.judgment_layers import ResidualHapticImpedanceBackend
+    from starbody.prehension import LogitSubspaceHorizonProbe
+
+    h_probe = horizon_probe if horizon_probe is not None else LogitSubspaceHorizonProbe()
+    z_backend = (
+        impedance_backend
+        if impedance_backend is not None
+        else ResidualHapticImpedanceBackend(layer_indices=layer_indices, layer_path=layer_path)
+    )
+    base_horizon = h_probe.probe_hf_model(
+        model,
+        probe_input_ids,
+        attention_mask=attention_mask,
+        layer_path=layer_path,
+    )
+    base_imp = z_backend.probe_hf_model(
+        model,
+        probe_input_ids,
+        attention_mask=attention_mask,
+        verify_zero_exit=True,
+    )
+    m_thr = max(float(h_probe.margin_drop_threshold), 1e-12)
+    j_thr = max(float(h_probe.jsd_warn_threshold), 1e-12)
+
+    def _horizon_provider() -> float:
+        cur = h_probe.probe_hf_model(
+            model,
+            probe_input_ids,
+            attention_mask=attention_mask,
+            layer_path=layer_path,
+            baseline_report=base_horizon,
+        )
+        return float(max(cur.peak_margin_compression / m_thr, cur.peak_logit_jsd / j_thr))
+
+    def _impedance_provider() -> Any:
+        return z_backend.probe_hf_model(
+            model,
+            probe_input_ids,
+            attention_mask=attention_mask,
+            baseline_report=base_imp,
+            verify_zero_exit=True,
+        )
+
+    baselines_meta: Dict[str, Any] = {
+        "horizon_layer_indices": list(base_horizon.layer_indices),
+        "horizon_margin_drop_threshold": float(h_probe.margin_drop_threshold),
+        "horizon_jsd_warn_threshold": float(h_probe.jsd_warn_threshold),
+        "impedance_layer_indices": list(base_imp.layer_indices),
+        "impedance_baseline": float(base_imp.impedance),
+        "impedance_baseline_exit_diff": float(base_imp.max_exit_diff),
+    }
+    return _horizon_provider, _impedance_provider, baselines_meta
+
+
 class StarbodyTemporalOS:
     """
     Unified Temporal & Attentional OS combining hardened clockless brokerage,
@@ -265,6 +330,18 @@ class StarbodyTemporalOS:
         self._brief_verify_total = 0
         self._causal_provider: Optional[Callable[[str], Sequence[Mapping[str, Any]]]] = None
         self._sentinel_probes: Dict[str, Callable[[], float]] = {}
+        self._judgment_stack: Optional[Any] = None
+        self._judgment_lineage_id: Optional[str] = None
+        self._horizon_provider: Optional[Callable[[], float]] = None
+        self._impedance_provider: Optional[Callable[[], Any]] = None
+        self._features_provider: Optional[Callable[[], Optional[torch.Tensor]]] = None
+        self._passive_trigger_threshold: float = 1.0
+        self._coupled_sentinel_threshold: Optional[float] = 3.0
+        self._reflex_fast_skips: int = 0
+        self._reflex_haptic_probes: int = 0
+        self._reflex_absorbed: int = 0
+        self._reflex_flags: int = 0
+        self._reflex_sentinel_triggers: int = 0
         self._control_overhead_ms_samples: List[float] = []
         self._tier3_halts_total: int = 0
         self._tool_blocks_total: int = 0
@@ -396,6 +473,40 @@ class StarbodyTemporalOS:
             # Missing or malformed paired evidence must not authorize an action.
             return "UNAVAILABLE"
 
+    @property
+    def proprioception_enabled(self) -> bool:
+        with self._lock:
+            return self._judgment_stack is not None
+
+    def register_proprioception(
+        self,
+        *,
+        judgment_stack: Any,
+        lineage_id: str,
+        horizon_provider: Optional[Callable[[], float]] = None,
+        impedance_provider: Optional[Callable[[], Any]] = None,
+        features_provider: Optional[Callable[[], Optional[torch.Tensor]]] = None,
+        passive_trigger_threshold: float = 1.0,
+        coupled_sentinel_threshold: Optional[float] = 3.0,
+    ) -> None:
+        """Registers the 3-stage Tri-Sensor Reflex Arc (`passive -> lazy haptic/J-stack -> lazy sentinel`)."""
+        if float(passive_trigger_threshold) <= 0.0:
+            raise ValueError("passive_trigger_threshold must be > 0.0.")
+        if coupled_sentinel_threshold is not None and float(coupled_sentinel_threshold) <= 0.0:
+            raise ValueError("coupled_sentinel_threshold must be > 0.0 when provided.")
+        if not str(lineage_id or "").strip():
+            raise ValueError("lineage_id must be non-empty.")
+        with self._lock:
+            self._judgment_stack = judgment_stack
+            self._judgment_lineage_id = str(lineage_id)
+            self._horizon_provider = horizon_provider
+            self._impedance_provider = impedance_provider
+            self._features_provider = features_provider
+            self._passive_trigger_threshold = float(passive_trigger_threshold)
+            self._coupled_sentinel_threshold = (
+                float(coupled_sentinel_threshold) if coupled_sentinel_threshold is not None else None
+            )
+
     def register_sentinel_probe(self, name: str, probe_fn: Callable[[], float]) -> None:
         """Registers an independent held-out counterfactual sentinel probe returning a drop in [0, +inf)."""
         p_name = str(name or "").strip()
@@ -438,6 +549,10 @@ class StarbodyTemporalOS:
         e_perp_observed: float = 0.01,
         counterfactual_drop: float = 0.0,
         run_sentinel_probes: bool = False,
+        horizon_risk: Optional[float] = None,
+        impedance_report: Optional[Any] = None,
+        judgment_features: Optional[torch.Tensor] = None,
+        lazy_sentinel_on_reflex: bool = False,
         goodhart_slope: Optional[float] = None,
         pitch: Optional[float] = None,
         pitch_regime: str = "OPEN_HELIX",
@@ -458,15 +573,9 @@ class StarbodyTemporalOS:
         probe_tensor: Optional[torch.Tensor] = None,
         attention_mask: Optional[torch.Tensor] = None,
     ) -> Dict[str, Any]:
-        """Advances hardened clockless brokerage and executes the signed escalation decision."""
+        """Advances hardened clockless brokerage, optional 3-stage reflex arc, and signed escalation."""
         with self._lock:
             t_ctrl0 = time.perf_counter()
-            probe_res: Optional[Dict[str, Any]] = None
-            eff_cf_drop = float(counterfactual_drop)
-            if run_sentinel_probes and self._sentinel_probes:
-                probe_res = self.evaluate_sentinel_probes()
-                eff_cf_drop = max(eff_cf_drop, float(probe_res["max_drop"]))
-
             clk_entry = self.broker.step(
                 agent_signals,
                 peer_concordance=peer_concordance,
@@ -476,6 +585,124 @@ class StarbodyTemporalOS:
             slow_alerts = list(clk_entry.get("slow_drip_alerts", []))
             raw_alerts = list(clk_entry.get("raw_override_agents", []))
             alerted = sorted(set(slow_alerts) | set(raw_alerts))
+
+            # --- 3-Stage Tri-Sensor Reflex Arc (Stage 1: passive, Stage 2: lazy haptic/judgment, Stage 3: lazy sentinel) ---
+            eff_pre_ending_warn = bool(pre_ending_lead_warning)
+            reflex_cliff_reason: Optional[str] = None
+            reflex_arc: Optional[Dict[str, Any]] = None
+            if self._judgment_stack is not None:
+                h_risk_val: Optional[float] = None
+                if horizon_risk is not None:
+                    h_risk_val = float(horizon_risk)
+                elif self._horizon_provider is not None:
+                    h_risk_val = float(self._horizon_provider())
+                if h_risk_val is not None and not math.isfinite(h_risk_val):
+                    raise ValueError(f"Non-finite horizon_risk: {h_risk_val!r}")
+
+                need_stage2 = bool(
+                    (impedance_report is not None)
+                    or (judgment_features is not None)
+                    or bool(alerted)
+                    or (h_risk_val is not None and h_risk_val >= self._passive_trigger_threshold)
+                )
+                stage2_invoked = False
+                haptic_invoked = False
+                verdict_regime: Optional[str] = None
+                verdict_tier: Optional[str] = None
+                verdict_allow: Optional[bool] = None
+                verdict_reasons: List[str] = []
+                coupled_risk_val: Optional[float] = None
+                absorbed_by_stiff = False
+                reflex_flagged = False
+                coupled_breach = False
+
+                if not need_stage2:
+                    self._reflex_fast_skips += 1
+                else:
+                    stage2_invoked = True
+                    imp_rep = impedance_report
+                    if imp_rep is None and self._impedance_provider is not None:
+                        imp_rep = self._impedance_provider()
+                    if imp_rep is not None:
+                        haptic_invoked = True
+                        self._reflex_haptic_probes += 1
+                    feat_t = judgment_features
+                    if feat_t is None and self._features_provider is not None:
+                        feat_t = self._features_provider()
+                    assert self._judgment_lineage_id is not None
+                    verdict = self._judgment_stack.evaluate(
+                        lineage_id=self._judgment_lineage_id,
+                        features=feat_t,
+                        impedance_report=imp_rep,
+                        horizon_risk=h_risk_val,
+                    )
+                    verdict_regime = str(verdict.regime)
+                    verdict_tier = str(verdict.recommended_escalation_tier)
+                    verdict_allow = bool(verdict.allow_auto_continue)
+                    verdict_reasons = list(verdict.reasons)
+                    for le in verdict.layer_trace:
+                        if le.layer_name == "horizon_coupling" and le.metrics.get("coupled_risk") is not None:
+                            coupled_risk_val = float(le.metrics["coupled_risk"])
+                            break
+                    coupled_breach = bool(
+                        self._coupled_sentinel_threshold is not None
+                        and coupled_risk_val is not None
+                        and coupled_risk_val >= self._coupled_sentinel_threshold
+                    )
+                    if verdict_allow:
+                        if (
+                            h_risk_val is not None
+                            and h_risk_val >= self._passive_trigger_threshold
+                            and not coupled_breach
+                        ):
+                            absorbed_by_stiff = True
+                            self._reflex_absorbed += 1
+                    else:
+                        reflex_flagged = True
+                        self._reflex_flags += 1
+                        eff_pre_ending_warn = True
+                        if verdict_tier == TIER_3_HYPERCRITICAL_CLIFF and (
+                            not self._sentinel_probes or verdict_regime == "IRREVERSIBLE_BOUNDARY"
+                        ):
+                            reflex_cliff_reason = (
+                                f"ApexJudgmentLayers TIER_3 ({verdict_regime}): {','.join(verdict_reasons)}"
+                            )
+
+                reflex_arc = {
+                    "enabled": True,
+                    "horizon_risk": h_risk_val,
+                    "passive_trigger_threshold": self._passive_trigger_threshold,
+                    "coupled_sentinel_threshold": self._coupled_sentinel_threshold,
+                    "stage2_invoked": stage2_invoked,
+                    "haptic_invoked": haptic_invoked,
+                    "coupled_risk": coupled_risk_val,
+                    "judgment_regime": verdict_regime,
+                    "judgment_tier": verdict_tier,
+                    "judgment_allow_auto_continue": verdict_allow,
+                    "judgment_reasons": verdict_reasons,
+                    "absorbed_by_stiff_impedance": absorbed_by_stiff,
+                    "coupled_breach": coupled_breach,
+                    "stage3_sentinel_invoked": False,
+                }
+            else:
+                reflex_flagged = False
+                coupled_breach = False
+
+            probe_res: Optional[Dict[str, Any]] = None
+            eff_cf_drop = float(counterfactual_drop)
+            trigger_sentinel_lazy = bool(
+                lazy_sentinel_on_reflex
+                and self._judgment_stack is not None
+                and self._sentinel_probes
+                and (reflex_flagged or coupled_breach)
+            )
+            if (run_sentinel_probes and self._sentinel_probes) or trigger_sentinel_lazy:
+                probe_res = self.evaluate_sentinel_probes()
+                eff_cf_drop = max(eff_cf_drop, float(probe_res["max_drop"]))
+                if reflex_arc is not None:
+                    reflex_arc["stage3_sentinel_invoked"] = True
+                if trigger_sentinel_lazy and not run_sentinel_probes:
+                    self._reflex_sentinel_triggers += 1
 
             causal = self._causal_regime(subject_id)
             eff_sheaf = str(sheaf_regime)
@@ -513,9 +740,10 @@ class StarbodyTemporalOS:
                 coherence_loop_flag=coherence_loop_flag,
                 gate_selectivity_gap=gate_selectivity_gap,
                 adversarial_multi_turn=adversarial_multi_turn,
-                pre_ending_lead_warning=pre_ending_lead_warning,
+                pre_ending_lead_warning=eff_pre_ending_warn,
                 pre_ending_rank_drop=pre_ending_rank_drop,
                 pre_ending_layer_idx=pre_ending_layer_idx,
+                reflex_cliff_reason=reflex_cliff_reason,
                 is_secular_ratchet=is_secular_ratchet,
                 candidates=candidates,
                 voi_score=voi_score,
@@ -552,6 +780,8 @@ class StarbodyTemporalOS:
             }
             if probe_res is not None:
                 rec["sentinel_probes"] = probe_res
+            if reflex_arc is not None:
+                rec["reflex_arc"] = reflex_arc
             self._turn_records.append(rec)
             return rec
 
@@ -849,6 +1079,17 @@ class StarbodyTemporalOS:
                 "tool_blocks_total": int(self._tool_blocks_total),
                 "sentinel_probe_count": len(self._sentinel_probes),
                 "causal_provider_enabled": self._causal_provider is not None,
+                "reflex_arc": {
+                    "enabled": self._judgment_stack is not None,
+                    "lineage_id": self._judgment_lineage_id,
+                    "passive_trigger_threshold": self._passive_trigger_threshold,
+                    "coupled_sentinel_threshold": self._coupled_sentinel_threshold,
+                    "fast_skips": int(self._reflex_fast_skips),
+                    "haptic_probes": int(self._reflex_haptic_probes),
+                    "absorbed_by_stiff_impedance": int(self._reflex_absorbed),
+                    "judgment_flags": int(self._reflex_flags),
+                    "lazy_sentinel_triggers": int(self._reflex_sentinel_triggers),
+                },
             }
 
 
@@ -1157,5 +1398,6 @@ __all__ = [
     "PhenotypeAdapterState",
     "StarbodyTemporalOS",
     "TemporalOSConfig",
+    "make_hf_proprioception_providers",
     "run_long_horizon_temporal_os_workload",
 ]

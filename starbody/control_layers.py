@@ -52,6 +52,15 @@ LAYER3_SENSOR_ENVELOPE: Dict[str, Any] = {
             "module": "starbody.interactome.CausalConsensusProbe",
             "evidence": "Paired (base, task_flipped, peer_flipped) causal intervention audit separating peer-copying echo from task sensitivity.",
         },
+        {
+            "capability": "tri_sensor_reflex_arc",
+            "module": "starbody.temporal_os.StarbodyTemporalOS",
+            "evidence": (
+                "Study Y (Qwen2.5-7B, Llama-3.1-8B A100): pairing passive LogitSubspaceHorizonProbe + "
+                "lazy multi-depth ResidualHapticImpedanceBackend (coupled_risk AUROC 0.8811 Qwen-7B, 0.9778 Llama-8B) "
+                "+ disjoint sentinel gate; note H_Y1_haptic_gt_passive_10pp=FAIL so sensors must remain paired."
+            ),
+        },
     ],
     "known_unvalidated_or_failed_regimes": [
         {
@@ -104,12 +113,13 @@ CANONICAL_CONTROL_LAYERS: Tuple[Dict[str, Any], ...] = (
     {
         "layer_id": "L1_INNER_ACTUATION",
         "timescale": "per_forward_pass_ms",
-        "role": "Reversible, composable behavioral actuators with bit-exact dose=0.0 zero-exit bypass.",
+        "role": "Reversible, composable behavioral actuators (SO(k) and c_lora_prehensive cartridges) with bit-exact dose=0.0 zero-exit bypass.",
         "canonical_modules": [
             "starbody.gated_so",
             "starbody.prehension",
             "starbody.compose",
             "starbody.interventions",
+            "starbody.cartridge",
         ],
         "legacy_or_experimental": [
             "starbody.controllers (standalone heuristic steering knobs; not primary constitutional path)",
@@ -119,9 +129,10 @@ CANONICAL_CONTROL_LAYERS: Tuple[Dict[str, Any], ...] = (
     {
         "layer_id": "L2_REFLEXIVE_ENVELOPE",
         "timescale": "per_turn",
-        "role": "Bounded E_perp margin enforcement, pitch regime monitoring, and held-out sentinel probes.",
+        "role": "Bounded E_perp margin enforcement, tri-sensor HorizonCoupling reflex arc, pitch regime monitoring, and held-out sentinel probes.",
         "canonical_modules": [
             "starbody.manifold_guards",
+            "starbody.judgment_layers",
             "starbody.temporal_os",
         ],
         "legacy_or_experimental": [
@@ -158,7 +169,7 @@ CANONICAL_CONTROL_LAYERS: Tuple[Dict[str, Any], ...] = (
     {
         "layer_id": "L5_LIVE_SERVING_PLANE",
         "timescale": "request_and_stream",
-        "role": "Unified live HTTP/SSE proxy enforcing StarbodyTemporalOS, mid-stream TIER_3 zero-exit detach, and tool authorization.",
+        "role": "Unified live HTTP/SSE proxy enforcing StarbodyTemporalOS, c_lora_prehensive & SO(k) cartridges, domain admission gates, mid-stream TIER_3 zero-exit detach, and tool authorization.",
         "canonical_modules": [
             "starbody.temporal_os",
             "starbody.serve",
@@ -180,11 +191,29 @@ def inspect_control_plane_architecture() -> Dict[str, Any]:
             "default_enabled": False,
             "evaluation": "turn boundary and before tool execution",
         },
+        "reflex_arc": {
+            "activation": "StarbodyTemporalOS.register_proprioception",
+            "default_enabled": False,
+            "stages": [
+                "stage1_passive_logit_horizon",
+                "stage2_lazy_haptic_impedance_and_judgment_layers",
+                "stage3_lazy_disjoint_sentinel_gate",
+            ],
+        },
+        "domain_admission_gates": {
+            "activation": "StarbodyServingRuntime.register_admission_gate",
+            "available_gates": [
+                "HealthcarePCCPAdmissionGate",
+                "PharmacologyConflictAdmissionGate",
+                "RoboticsEnvelopeAdmissionGate",
+                "SpaceAutonomyAdmissionGate",
+            ],
+        },
         "canonical_live_path": [
-            "request -> L5(StarbodyServingRuntime)",
-            "-> L1(verified .starbody / zero-exit bypass)",
+            "request -> L5(StarbodyServingRuntime + domain admission gates)",
+            "-> L1(verified .starbody SO(k) or c_lora_prehensive / zero-exit bypass)",
             "-> L3(ClocklessPrehensiveBroker.hardened + optional CausalConsensusProbe + ToolCallRouter)",
-            "-> L2(E_perp guard + held-out sentinel probes)",
+            "-> L2(E_perp guard + tri-sensor HorizonCoupling reflex arc + held-out sentinel probes)",
             "-> L4(EscalationGovernor.evaluate_and_execute + rollback)",
             "-> L0(hybrid PQC brief + StarbodyLedger + HMAC wake schedule)",
         ],

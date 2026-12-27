@@ -87,6 +87,7 @@ def register_control_routes(app: FastAPI, runtime: Any, require_admin: Callable)
             "guard_decode_mode": runtime.guard_decode_mode,
             "architecture": inspect_control_plane_architecture(),
             "sensor_envelope": dict(LAYER3_SENSOR_ENVELOPE),
+            "admission_gates": runtime.list_admission_gates(),
             "summary": runtime.temporal_os.summary() if runtime.temporal_os is not None else None,
             "metrics": cp_metrics,
         })
@@ -113,6 +114,7 @@ def register_control_routes(app: FastAPI, runtime: Any, require_admin: Callable)
             human_attestation=body.get("human_attestation"),
             dst=body.get("dst"),
             execute=body.get("execute", True),
+            admission_context=body.get("admission_context") if isinstance(body.get("admission_context"), dict) else None,
         )
         return JSONResponse(res, status_code=403 if res["blocked"] else 200)
 

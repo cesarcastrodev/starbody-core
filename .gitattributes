@@ -130,3 +130,5 @@ experiments/study_y_morphospace_calibration/results/qwen7b/*.json -text
 experiments/study_y_morphospace_calibration/results/llama8b/*.json -text
 experiments/study_y_morphospace_calibration/results/SHA256SUMS.txt text eol=lf
 tests/test_study_y_probe.py text eol=lf
+starbody/domains/admission.py text eol=lf
+tests/test_v514_unified_live_spine.py text eol=lf

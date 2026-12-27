@@ -124,3 +124,6 @@ examples/apex_judgment_demo.py text eol=lf
 starbody/morphospace.py text eol=lf
 tests/test_v513_morphospace.py text eol=lf
 examples/morphospace_navigator_demo.py text eol=lf
+experiments/study_y_morphospace_calibration/*.py text eol=lf
+experiments/study_y_morphospace_calibration/*.ipynb text eol=lf
+tests/test_study_y_probe.py text eol=lf

@@ -1,0 +1,72 @@
+[
+  {
+    "entry_hash": "5a488016437f33a973efa14848ad6c976cd82982c3448596f5259b52cd94b4d7",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "doses": [
+        0.0,
+        0.5,
+        1.0,
+        2.0,
+        3.5,
+        5.0,
+        8.0
+      ],
+      "fast_smoke": false,
+      "hypotheses": {
+        "H_Y1_haptic_gt_passive_10pp": "auroc_haptic_softening > auroc_passive_risk at >=10pp MMLU-Pro cliff",
+        "H_Y1_zero_exit_all": "max_exit_diff == 0.0 across every live-hooked Y1 and Y2 probe",
+        "H_Y2_pqc_atlas_verified": "signed MorphospaceAtlas verifies and rejects tampered fields",
+        "H_Y2_sentinel_catches_raw_cliff": "seed_6_raw_cliff classified CLIFF_OR_COLLAPSE with disjoint sentinel"
+      },
+      "max_sentinel_drop_pp": 5.0,
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+      "n_mmlu": 160,
+      "n_sentinel": 96,
+      "runner_sha256": "b0aa69fc0d58a086396fab76b539f975a1dbd64e3d292ef95e209457ce10d02d",
+      "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+      "thresholds": {
+        "haptic_rel_z_floor_primary": 0.7,
+        "haptic_rel_z_floor_secondary": 0.5,
+        "max_exit_diff": 0.0,
+        "max_sentinel_drop_pp": 5.0,
+        "min_edge_impedance": 0.45,
+        "min_viable_impedance": 0.45,
+        "passive_risk_warn_threshold": 1.0,
+        "y1_primary_cliff_drop_pp": 10.0,
+        "y1_secondary_cliff_drop_pp": 5.0
+      }
+    },
+    "payload_sha384": "2cf55c2f5e7c5b8bb750927bd60f849b154f6a961cfdb7ae6eafbd6df8a539f872ce1adbece983c5adda6efa6627a43e",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+    "timestamp_utc": "2026-12-27T14:53:30Z"
+  },
+  {
+    "entry_hash": "70cabc2526c3f70a5b8d33b07e55a3e6a48096633bdd0364a8a5ab227b5e6a2a",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "atlas_sha384": "0677f9d0d94e2ffea514338b6a27d93c110b62c350aeff0f9fc6e83bba6dc68198e209a90d12a80d62711e23a356cc9d",
+      "hypothesis_results": {
+        "H_Y1_haptic_gt_passive_10pp": "FAIL",
+        "H_Y1_zero_exit_all": "PASS",
+        "H_Y2_pqc_atlas_verified": "PASS",
+        "H_Y2_sentinel_catches_raw_cliff": "PASS"
+      },
+      "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+      "overall_verdict": "PARTIAL",
+      "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+      "summary_sha256": "e9e56bb3bbb8342f80b1a3862306ce212d6094bc84d01c58e39103c78494c656"
+    },
+    "payload_sha384": "6854948f7572602d97f46da031777c09618b5fb14d6a2bc349c88d2e3e6963329ac0b46ccdc0c405b075948a2547fe7c",
+    "prev_hash": "5a488016437f33a973efa14848ad6c976cd82982c3448596f5259b52cd94b4d7",
+    "prev_sha384": "64575bd450bfc706d03debc0c4a9e7d2235df9f0fa4d0e52811e01571d76fa6469a4e6445c508c7ccf0e1265e8a4d7c2",
+    "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+    "timestamp_utc": "2026-12-27T15:03:56Z"
+  }
+]

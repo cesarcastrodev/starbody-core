@@ -1,12 +1,19 @@
-"""Offline unit tests for Study Y (`run_study_y_probe.py`)."""
+"""Offline unit tests and archived A100 integrity test for Study Y (`run_study_y_probe.py`)."""
 
 from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
 
 import pytest
 import torch
 
 from experiments.study_t_sota_shootout import sota_baselines as sb
 from experiments.study_y_morphospace_calibration import run_study_y_probe as sy
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+STUDY_Y_RESULTS_ROOT = REPO_ROOT / "experiments" / "study_y_morphospace_calibration" / "results"
 
 
 def test_cayley_block_rotations_cpu_safe_so8_and_restore() -> None:
@@ -94,3 +101,60 @@ def test_study_y_ledger_seal_satisfies_prereg_enforced_v1(tmp_path) -> None:
     ver = led.verify_chain()
     assert ver["chain_ok"] is True
     assert ver["num_entries"] == 2
+
+
+def test_archived_study_y_a100_2family_integrity() -> None:
+    from starbody import (
+        MorphospaceAtlas,
+        StarbodyLedger,
+        verify_measurement_receipt,
+        verify_morphospace_atlas,
+    )
+
+    sums_path = STUDY_Y_RESULTS_ROOT / "SHA256SUMS.txt"
+    assert sums_path.is_file(), f"Missing Study Y manifest: {sums_path}"
+    raw_sums = sums_path.read_bytes()
+    assert b"\r\n" not in raw_sums, "Study Y SHA256SUMS.txt must use LF line endings."
+
+    entries = [line.strip().split(None, 1) for line in raw_sums.decode("utf-8").splitlines() if line.strip()]
+    assert len(entries) == 12
+    for expected_hex, rel_name in entries:
+        fp = STUDY_Y_RESULTS_ROOT / rel_name.strip()
+        assert fp.is_file(), f"Missing archived Study Y file: {fp}"
+        assert hashlib.sha256(fp.read_bytes()).hexdigest() == expected_hex.lower()
+
+    assert list(STUDY_Y_RESULTS_ROOT.rglob("keys_study_y")) == []
+    for bad_pat in ("*.pem", "*.seed", "*.key", "*.log"):
+        assert list(STUDY_Y_RESULTS_ROOT.rglob(bad_pat)) == [], f"Forbidden file matched {bad_pat}"
+
+    for sub_name, ledger_name in (
+        ("qwen7b", "ledger_study_y_qwen7b.json"),
+        ("llama8b", "ledger_study_y_llama8b.json"),
+    ):
+        sub_dir = STUDY_Y_RESULTS_ROOT / sub_name
+        summary_path = next(sub_dir.glob("*_summary.json"))
+        rec_path = next(sub_dir.glob("*_measurement_receipt.json"))
+        pub_path = next(sub_dir.glob("*_receipt_hybrid_pub.json"))
+        atlas_path = next(sub_dir.glob("*_atlas_signed.json"))
+
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        assert summary["max_exit_diff_all"] == 0.0
+        assert summary["atlas_tamper_rejected"] is True
+        hyps = summary["hypothesis_results"]
+        assert hyps["H_Y1_zero_exit_all"] == "PASS"
+        assert hyps["H_Y2_sentinel_catches_raw_cliff"] == "PASS"
+        assert hyps["H_Y2_pqc_atlas_verified"] == "PASS"
+
+        led_stat = StarbodyLedger(sub_dir / ledger_name).verify_chain()
+        assert led_stat["chain_ok"] is True
+        assert led_stat["num_entries"] == 2
+
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))
+        rec_ver = verify_measurement_receipt(rec, public_key=pub_path, require_signature=True, strict_pqc=True)
+        assert rec_ver["verified"] is True
+        assert set(rec_ver["verified_algorithms"]) >= {"ed25519", "ml-dsa-87"}
+
+        atlas_obj = MorphospaceAtlas.from_dict(json.loads(atlas_path.read_text(encoding="utf-8")))
+        atlas_ver = verify_morphospace_atlas(atlas_obj, pub_path, strict_pqc=True)
+        assert atlas_ver["verified"] is True
+        assert set(atlas_ver["verified_algorithms"]) >= {"ed25519", "ml-dsa-87"}

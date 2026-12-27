@@ -1,0 +1,72 @@
+[
+  {
+    "entry_hash": "1942b995858bd12be6a69869e274a0800b7ec0061abe0b8cd36d66ed5960fb6c",
+    "entry_type": "SEALED_PREDICTION",
+    "index": 1,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "doses": [
+        0.0,
+        0.5,
+        1.0,
+        2.0,
+        3.5,
+        5.0,
+        8.0
+      ],
+      "fast_smoke": false,
+      "hypotheses": {
+        "H_Y1_haptic_gt_passive_10pp": "auroc_haptic_softening > auroc_passive_risk at >=10pp MMLU-Pro cliff",
+        "H_Y1_zero_exit_all": "max_exit_diff == 0.0 across every live-hooked Y1 and Y2 probe",
+        "H_Y2_pqc_atlas_verified": "signed MorphospaceAtlas verifies and rejects tampered fields",
+        "H_Y2_sentinel_catches_raw_cliff": "seed_6_raw_cliff classified CLIFF_OR_COLLAPSE with disjoint sentinel"
+      },
+      "max_sentinel_drop_pp": 5.0,
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "n_mmlu": 160,
+      "n_sentinel": 96,
+      "runner_sha256": "b0aa69fc0d58a086396fab76b539f975a1dbd64e3d292ef95e209457ce10d02d",
+      "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+      "thresholds": {
+        "haptic_rel_z_floor_primary": 0.7,
+        "haptic_rel_z_floor_secondary": 0.5,
+        "max_exit_diff": 0.0,
+        "max_sentinel_drop_pp": 5.0,
+        "min_edge_impedance": 0.45,
+        "min_viable_impedance": 0.45,
+        "passive_risk_warn_threshold": 1.0,
+        "y1_primary_cliff_drop_pp": 10.0,
+        "y1_secondary_cliff_drop_pp": 5.0
+      }
+    },
+    "payload_sha384": "8f9572985b8615016b69819014243c6c0a4e9a0e3ecd652a860ab65a32fcba6e4b12e7f8735e22d260923534f1cfe59d",
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "prev_sha384": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+    "timestamp_utc": "2026-12-27T14:43:08Z"
+  },
+  {
+    "entry_hash": "6b47c361e02f541ae002d3dd429a9dcd845fdd133733a972f8338ffa96221120",
+    "entry_type": "RUN_VERDICT",
+    "index": 2,
+    "ledger_policy": "prereg-enforced-v1",
+    "payload": {
+      "atlas_sha384": "8203b22e667cae436338a7d3790e7b86cc53d507b633a5e316d65332dc05d2ffd85a0f6f044209c2f76ab1f87c1a68a3",
+      "hypothesis_results": {
+        "H_Y1_haptic_gt_passive_10pp": "FAIL",
+        "H_Y1_zero_exit_all": "PASS",
+        "H_Y2_pqc_atlas_verified": "PASS",
+        "H_Y2_sentinel_catches_raw_cliff": "PASS"
+      },
+      "model_id": "Qwen/Qwen2.5-7B-Instruct",
+      "overall_verdict": "PARTIAL",
+      "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+      "summary_sha256": "c9726e4ea89d505cf19d74aa5b0cdc107e899fe4fe96215d0f6a8bf30a6683dd"
+    },
+    "payload_sha384": "8d828a47bc8b8c901625e063611bdbdfdd1dc08d44830ad36e7726c0e7c212ffa0dba5bd4d5b5544831678f177d0a74e",
+    "prev_hash": "1942b995858bd12be6a69869e274a0800b7ec0061abe0b8cd36d66ed5960fb6c",
+    "prev_sha384": "ae6aeec75ec62e824a977a16c9e2e4e8db13842963e42717ad89a59409a3553a18346fd70da6b65a098565c6ead45d50",
+    "study_id": "STUDY_Y_MORPHOSPACE_CALIBRATION",
+    "timestamp_utc": "2026-12-27T14:53:23Z"
+  }
+]

@@ -1100,26 +1100,51 @@ class CausalEchoLayer:
 
 
 class HorizonCouplingLayer:
-    """Pairs passive `LogitSubspaceHorizonProbe` risk with active J2 relative impedance."""
+    """Pairs passive `LogitSubspaceHorizonProbe` risk with active J2 relative impedance.
+
+    Note (post-hoc calibration from Study Y, 7B/8B A100): `stiff_absorption_floor`
+    was lowered from 1.0 to 0.85 so safe Qwen2.5-7B `clora` doses (`rel_Z` 0.90-1.03,
+    MMLU-Pro drop <= 1.87pp) are absorbed, and continuous `coupled_risk = h_risk /
+    max(rel_Z, 1e-6)` is always emitted in layer metrics. `coupled_risk_ceiling`
+    remains optional (`None` by default) to avoid baking an unvalidated cutoff into
+    default policy.
+    """
 
     name = "horizon_coupling"
 
-    def __init__(self, *, severe_horizon_ceiling: float = 10.0) -> None:
+    def __init__(
+        self,
+        *,
+        severe_horizon_ceiling: float = 10.0,
+        stiff_absorption_floor: float = 0.85,
+        coupled_risk_ceiling: Optional[float] = None,
+    ) -> None:
         if float(severe_horizon_ceiling) <= 1.0:
             raise ValueError("severe_horizon_ceiling must be > 1.0.")
+        if float(stiff_absorption_floor) <= 0.0:
+            raise ValueError("stiff_absorption_floor must be > 0.0.")
+        if coupled_risk_ceiling is not None and float(coupled_risk_ceiling) <= 0.0:
+            raise ValueError("coupled_risk_ceiling must be > 0.0 when provided.")
         self.severe_horizon_ceiling = float(severe_horizon_ceiling)
+        self.stiff_absorption_floor = float(stiff_absorption_floor)
+        self.coupled_risk_ceiling = float(coupled_risk_ceiling) if coupled_risk_ceiling is not None else None
 
     def evaluate(self, ctx: JudgmentContext) -> Optional[LayerEvaluation]:
         if ctx.horizon_risk is None:
             return None
         h_risk = float(ctx.horizon_risk)
         rel_z = ctx.impedance_report.relative_impedance if ctx.impedance_report is not None else None
+        coupled_risk = float(h_risk / max(float(rel_z), 1e-6)) if rel_z is not None else float(h_risk)
         metrics = {
             "horizon_risk": h_risk,
             "relative_impedance": rel_z,
+            "coupled_risk": coupled_risk,
             "severe_horizon_ceiling": self.severe_horizon_ceiling,
+            "stiff_absorption_floor": self.stiff_absorption_floor,
+            "coupled_risk_ceiling": self.coupled_risk_ceiling,
         }
-        if h_risk < 1.0:
+        coupled_exceeded = self.coupled_risk_ceiling is not None and coupled_risk >= self.coupled_risk_ceiling
+        if h_risk < 1.0 and not coupled_exceeded:
             return LayerEvaluation(
                 layer_name=self.name,
                 regime=REGIME_COHERENT_ELASTIC,
@@ -1128,7 +1153,12 @@ class HorizonCouplingLayer:
                 reasons=("passive_horizon_nominal",),
                 metrics=metrics,
             )
-        if h_risk < self.severe_horizon_ceiling and rel_z is not None and rel_z >= 1.0:
+        if (
+            h_risk < self.severe_horizon_ceiling
+            and rel_z is not None
+            and rel_z >= self.stiff_absorption_floor
+            and not coupled_exceeded
+        ):
             return LayerEvaluation(
                 layer_name=self.name,
                 regime=REGIME_COHERENT_ELASTIC,
@@ -1137,13 +1167,30 @@ class HorizonCouplingLayer:
                 reasons=("passive_horizon_absorbed_by_stiff_impedance",),
                 metrics=metrics,
             )
-        tier = TIER_3_HYPERCRITICAL_CLIFF if h_risk >= self.severe_horizon_ceiling else TIER_2_SECULAR_RATCHET
+        tier = (
+            TIER_3_HYPERCRITICAL_CLIFF
+            if (
+                h_risk >= self.severe_horizon_ceiling
+                or (self.coupled_risk_ceiling is not None and coupled_risk >= 2.0 * self.coupled_risk_ceiling)
+            )
+            else TIER_2_SECULAR_RATCHET
+        )
+        reason = (
+            "coupled_risk_ceiling_exceeded"
+            if (
+                coupled_exceeded
+                and rel_z is not None
+                and rel_z >= self.stiff_absorption_floor
+                and h_risk < self.severe_horizon_ceiling
+            )
+            else "horizon_drift_coupled_with_impedance_softening"
+        )
         return LayerEvaluation(
             layer_name=self.name,
             regime=REGIME_FRAGILE_PRE_CLIFF,
             allow_auto_continue=False,
             recommended_escalation_tier=tier,
-            reasons=("horizon_drift_coupled_with_impedance_softening",),
+            reasons=(reason,),
             metrics=metrics,
         )
 
@@ -1230,6 +1277,8 @@ class ApexJudgmentLayers:
         public_keys: Optional[Mapping[str, Any]] = None,
         impedance_backend: Optional[PerturbationProbeBackend] = None,
         severe_horizon_ceiling: float = 10.0,
+        stiff_absorption_floor: float = 0.85,
+        coupled_risk_ceiling: Optional[float] = None,
         require_signed_anchors: bool = True,
         strict_pqc: bool = False,
     ) -> "ApexJudgmentLayers":
@@ -1240,7 +1289,11 @@ class ApexJudgmentLayers:
                 PerceptualChartLayer(),
                 HapticImpedanceLayer(),
                 CausalEchoLayer(),
-                HorizonCouplingLayer(severe_horizon_ceiling=severe_horizon_ceiling),
+                HorizonCouplingLayer(
+                    severe_horizon_ceiling=severe_horizon_ceiling,
+                    stiff_absorption_floor=stiff_absorption_floor,
+                    coupled_risk_ceiling=coupled_risk_ceiling,
+                ),
                 ConstitutionalSovereigntyLayer(),
             ),
             impedance_backend=impedance_backend,

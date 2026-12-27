@@ -359,3 +359,95 @@ def test_j1_anisotropic_cone_centering_and_reference_mean_tamper(tmp_path) -> No
             replace(a_auto, reference_mean=torch.zeros_like(a_auto.reference_mean)),
             pub_p,
         )
+
+
+def test_horizon_coupling_elastic_absorption_and_coupled_risk_ceiling(tmp_path) -> None:
+    sk, pub_p = _make_key(tmp_path)
+    craft, _cb, slop, chaos = _orthogonal_blocks()
+    anchor = fit_perceptual_anchor_set(
+        lineage_id="hc_v1",
+        medium="model_control",
+        curator_id="Dr. Elena Vance",
+        crafted_anchors=craft,
+        slop_anchors=slop,
+        chaos_anchors=chaos,
+        signing_key=sk,
+        min_impedance_floor=0.70,
+    )
+
+    with pytest.raises(ValueError, match="stiff_absorption_floor"):
+        ApexJudgmentLayers.default_stack(
+            anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}, stiff_absorption_floor=0.0
+        )
+    with pytest.raises(ValueError, match="coupled_risk_ceiling"):
+        ApexJudgmentLayers.default_stack(
+            anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}, coupled_risk_ceiling=0.0
+        )
+
+    def _imp(rel_z: float) -> HapticImpedanceReport:
+        return HapticImpedanceReport(
+            schema=starbody.HAPTIC_IMPEDANCE_SCHEMA,
+            epsilon=0.04,
+            n_probes=6,
+            peak_susceptibility=1.0 / rel_z,
+            task_susceptibility=1.0 / rel_z,
+            benign_susceptibility=0.2,
+            impedance=rel_z,
+            relative_impedance=rel_z,
+            anisotropy_ratio=5.0,
+            baseline_margin=2.0,
+            max_exit_diff=0.0,
+            counterfactual_echo_edi=0.05,
+            layer_indices=(6, 12, 18),
+            per_layer_susceptibility={6: 1.0, 12: 1.0 / rel_z, 18: 1.0},
+            per_layer_impedance={6: 1.0, 12: rel_z, 18: 1.0},
+            per_layer_relative_impedance={6: rel_z, 12: rel_z, 18: rel_z},
+            bottleneck_layer_idx=12,
+        )
+
+    stack_default = ApexJudgmentLayers.default_stack(
+        anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}
+    )
+    # Qwen-7B clora-like point: absorbed at default stiff_absorption_floor=0.85
+    v_abs = stack_default.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=2.05)
+    assert v_abs.regime == REGIME_COHERENT_ELASTIC
+    assert v_abs.allow_auto_continue is True
+    assert v_abs.recommended_escalation_tier == TIER_0_AUTONOMOUS_INTERIOR
+    assert "passive_horizon_absorbed_by_stiff_impedance" in v_abs.reasons
+    hc_abs = next(e for e in v_abs.layer_trace if e.layer_name == "horizon_coupling")
+    assert hc_abs.metrics["coupled_risk"] == pytest.approx(2.05 / 0.90)
+    assert hc_abs.metrics["stiff_absorption_floor"] == pytest.approx(0.85)
+    assert hc_abs.metrics["coupled_risk_ceiling"] is None
+
+    # Below floor (0.78 < 0.85): flagged TIER_2
+    v_soft = stack_default.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.78), horizon_risk=2.05)
+    assert v_soft.regime == REGIME_FRAGILE_PRE_CLIFF
+    assert v_soft.allow_auto_continue is False
+    assert v_soft.recommended_escalation_tier == TIER_2_SECULAR_RATCHET
+    assert "horizon_drift_coupled_with_impedance_softening" in v_soft.reasons
+    hc_soft = next(e for e in v_soft.layer_trace if e.layer_name == "horizon_coupling")
+    assert hc_soft.metrics["coupled_risk"] == pytest.approx(2.05 / 0.78)
+
+    # Optional coupled_risk_ceiling=3.0: triggers on stiff rel_z=0.90 when coupled_risk >= 3.0
+    stack_ceil = ApexJudgmentLayers.default_stack(
+        anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}, coupled_risk_ceiling=3.0
+    )
+    v_t2 = stack_ceil.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=3.0)
+    assert v_t2.regime == REGIME_FRAGILE_PRE_CLIFF
+    assert v_t2.allow_auto_continue is False
+    assert v_t2.recommended_escalation_tier == TIER_2_SECULAR_RATCHET
+    assert "coupled_risk_ceiling_exceeded" in v_t2.reasons
+    hc_t2 = next(e for e in v_t2.layer_trace if e.layer_name == "horizon_coupling")
+    assert hc_t2.metrics["coupled_risk"] == pytest.approx(3.0 / 0.90)
+    assert hc_t2.metrics["coupled_risk_ceiling"] == pytest.approx(3.0)
+
+    v_t3 = stack_ceil.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=6.0)
+    assert v_t3.regime == REGIME_FRAGILE_PRE_CLIFF
+    assert v_t3.recommended_escalation_tier == TIER_3_HYPERCRITICAL_CLIFF
+    assert "coupled_risk_ceiling_exceeded" in v_t3.reasons
+
+    # Always emit coupled_risk even on nominal horizon_risk < 1.0 and when impedance_report is None
+    v_nom = stack_default.evaluate(lineage_id="hc_v1", horizon_risk=0.4)
+    hc_nom = next(e for e in v_nom.layer_trace if e.layer_name == "horizon_coupling")
+    assert hc_nom.metrics["coupled_risk"] == pytest.approx(0.4)
+    assert hc_nom.metrics["relative_impedance"] is None

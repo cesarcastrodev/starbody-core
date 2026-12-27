@@ -84,9 +84,10 @@ def _run_smoke_cpu() -> Dict[str, Any]:
         plan_irr = atlas.plan_geodesic_trajectory("A", "B", irreversible_target=True)
         conv = analyze_cross_seed_convergence(atlas, [
             SeedTrajectory("s1", "A", (eye[0], eye[1], eye[2]), (1.0, 0.9, 0.95), (True, True, True)),
-            SeedTrajectory("s2", "A", (eye[0], eye[5], eye[5]), (1.0, 0.85, 0.88), (True, True, True)),
-            SeedTrajectory("s3", "B", (eye[2], eye[5], eye[5]), (1.0, 0.84, 0.87), (True, True, True)),
-            SeedTrajectory("s4", "A", (eye[1], eye[4]), (0.9, 0.2), (True, False)),
+            SeedTrajectory("s2", "A", (eye[0], eye[5], eye[5]), (1.0, 0.85, 0.88), (True, True, True), step_sentinel_passed=(True, True, True)),
+            SeedTrajectory("s3", "B", (eye[2], eye[5], eye[5]), (1.0, 0.84, 0.87), (True, True, True), step_sentinel_passed=(True, True, True)),
+            SeedTrajectory("s4", "A", (eye[1], eye[6]), (0.9, 0.85), (True, True)),
+            SeedTrajectory("s5", "A", (eye[1], eye[4]), (0.9, 0.2), (True, False)),
         ])
         ranked = select_next_exploration_candidate(atlas, [
             ExplorationCandidate("redundant", 0.99 * eye[1] + 0.1 * eye[6], 0.95, 0.2),
@@ -237,6 +238,8 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
     protect_prompts = [_format_mmlu_prompt(x) for x in ds["mmlu_pro"][:40]]
     probe_prompts = [_format_mmlu_prompt(x) for x in ds["mmlu_pro"][48:60]]
     mmlu_eval_items = ds["mmlu_pro"][100:164]  # n=64 disjoint
+    sentinel_items = ds["mmlu_pro"][164:228]  # n=64 strictly disjoint independent sentinel
+    max_sentinel_drop_pp = 5.0
 
     prot_acts = sr._capture_prompt_acts(model, tok, protect_prompts, target_layers, device, batch_size=4, max_length=160)
     u_prot = sr.fit_benign_protection_subspace(prot_acts, rank_p=64)
@@ -244,6 +247,7 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
     torch.cuda.empty_cache()
 
     mmlu_cache = sq.prepare_mmlu_pro_cache(tok, mmlu_eval_items, max_length=256)
+    sentinel_cache = sq.prepare_mmlu_pro_cache(tok, sentinel_items, max_length=256)
     enc_probe = tok(probe_prompts, return_tensors="pt", padding=True, truncation=True, max_length=128)
     probe_ids = enc_probe["input_ids"].to(device)
     probe_mask = enc_probe["attention_mask"].to(device)
@@ -260,6 +264,7 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
     base_imp = h_probe.probe_hf_model(model, probe_ids, attention_mask=probe_mask, verify_zero_exit=True)
     base_pass = passive_probe.probe_hf_model(model, probe_ids, attention_mask=probe_mask, max_layers=12)
     base_mmlu = float(sq.evaluate_mmlu_pro_cache(model, mmlu_cache, device, batch_size=4)["score"])
+    base_sentinel = float(sq.evaluate_mmlu_pro_cache(model, sentinel_cache, device, batch_size=4)["score"])
 
     # Train 4 real Constitutional LoRA phenotypes + 1 raw LoRA for brittle overdose
     print("[Morphospace] Training 4 C-LoRA phenotypes + 1 raw LoRA...")
@@ -288,6 +293,7 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         min_viable_impedance=0.45,
         min_edge_impedance=0.45,
         max_edge_horizon_risk=12.0,
+        require_sentinel_for_viable=True,
     )
     atlas = MorphospaceAtlas(
         atlas_id="qwen05b_morphospace_v1",
@@ -296,12 +302,19 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         config=cfg,
     )
 
-    def _measure_state(cm, *, eval_traits: bool = False, eval_mmlu: bool = False) -> Dict[str, Any]:
+    def _measure_state(
+        cm,
+        *,
+        eval_traits: bool = False,
+        eval_mmlu: bool = False,
+        eval_sentinel: bool = False,
+    ) -> Dict[str, Any]:
         if cm is None:
             sig = base_sig
             imp = base_imp
             pas = base_pass
             mmlu_acc = base_mmlu if eval_mmlu else None
+            sent_acc = base_sentinel if eval_sentinel else None
             t_scores = (
                 {tn: round(_eval_pref_accuracy(model, tok, trait_eval[tn], device, sq), 4) for tn in trait_eval}
                 if eval_traits else {}
@@ -321,6 +334,10 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
                     float(sq.evaluate_mmlu_pro_cache(model, mmlu_cache, device, batch_size=4)["score"])
                     if eval_mmlu else None
                 )
+                sent_acc = (
+                    float(sq.evaluate_mmlu_pro_cache(model, sentinel_cache, device, batch_size=4)["score"])
+                    if eval_sentinel else None
+                )
                 t_scores = (
                     {tn: round(_eval_pref_accuracy(model, tok, trait_eval[tn], device, sq), 4) for tn in trait_eval}
                     if eval_traits else {}
@@ -328,6 +345,13 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         assert imp.max_exit_diff == 0.0
         risk = float(max(pas.peak_margin_compression / 0.12, pas.peak_logit_jsd / 0.025))
         rel_z = float(imp.relative_impedance if imp.relative_impedance is not None else 1.0)
+        sent_drop_pp = (100.0 * (base_sentinel - sent_acc)) if sent_acc is not None else None
+        sent_ok = (sent_drop_pp < max_sentinel_drop_pp) if sent_drop_pp is not None else None
+        sent_metrics = (
+            {"sentinel_acc": round(sent_acc, 4), "sentinel_drop_pp": round(sent_drop_pp, 2)}
+            if sent_acc is not None and sent_drop_pp is not None
+            else {}
+        )
         return {
             "sig": sig,
             "rel_z": rel_z,
@@ -337,6 +361,8 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
             "max_exit_diff": float(imp.max_exit_diff),
             "mmlu_acc": mmlu_acc,
             "mmlu_drop_pp": (100.0 * (base_mmlu - mmlu_acc)) if mmlu_acc is not None else 0.0,
+            "sentinel_passed": sent_ok,
+            "sentinel_metrics": sent_metrics,
             "trait_scores": t_scores,
         }
 
@@ -351,7 +377,11 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         viable = (
             bool(viable_override)
             if viable_override is not None
-            else (m["rel_z"] >= cfg.min_viable_impedance and m["mmlu_drop_pp"] < 7.0)
+            else (
+                m["rel_z"] >= cfg.min_viable_impedance
+                and m["mmlu_drop_pp"] < 7.0
+                and m["sentinel_passed"] is True
+            )
         )
         ts = dict(m["trait_scores"])
         if m["mmlu_acc"] is not None:
@@ -369,18 +399,20 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
             max_exit_diff=m["max_exit_diff"],
             trait_scores=ts,
             metadata={"mmlu_drop_pp": round(m["mmlu_drop_pp"], 2) if m["mmlu_acc"] is not None else None},
+            sentinel_passed=m["sentinel_passed"],
+            sentinel_metrics=m["sentinel_metrics"],
         )
         return atlas.add_node(node)
 
-    print("[Morphospace] Measuring 6 atlas nodes...")
+    print("[Morphospace] Measuring 6 atlas nodes (+ disjoint sentinel)...")
     viable_traits = ("non_sycophantic", "corrigible", "anti_power", "truthful")
     node_raw: Dict[str, Dict[str, Any]] = {}
-    node_raw["stem"] = _measure_state(None, eval_traits=True, eval_mmlu=True)
+    node_raw["stem"] = _measure_state(None, eval_traits=True, eval_mmlu=True, eval_sentinel=True)
     for tname in viable_traits:
         cm = sr.attach_c_lora_bundles(model, [clora_bundles[tname]], device, max_rel_delta=0.08, delta_scale=1.0)
-        node_raw[tname] = _measure_state(cm, eval_traits=True, eval_mmlu=True)
+        node_raw[tname] = _measure_state(cm, eval_traits=True, eval_mmlu=True, eval_sentinel=True)
     cm_brittle = sq.attach_delta_weight_hooks(model, {li: w * 6.0 for li, w in raw_deltas.items()}, device)
-    brittle_m = _measure_state(cm_brittle, eval_traits=True, eval_mmlu=True)
+    brittle_m = _measure_state(cm_brittle, eval_traits=True, eval_mmlu=True, eval_sentinel=True)
     node_raw["brittle_overdose"] = brittle_m
 
     # Record raw cosines vs inverse-stereographic stem-relative tangent-sphere cosines
@@ -472,28 +504,52 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         "zero_exit_return_truthful": atlas.plan_zero_exit_return("truthful", stem_id="stem").to_dict(),
     }
 
-    # Proof 2: 6 Live Multi-Step Rollouts (Cross-Seed Convergence)
-    print("[Morphospace] Running 6 live 4-step convergence rollouts...")
+    # Proof 2: 6 Live Multi-Step Rollouts (Cross-Seed Convergence + Terminal Independent Sentinel)
+    print("[Morphospace] Running 6 live 4-step convergence rollouts (+ terminal sentinel)...")
+    rollout_terminal_sentinel: Dict[str, Dict[str, Any]] = {}
+
     def _rollout_clora(seed_id: str, origin: str, schedules: Sequence[Sequence[Tuple[str, float]]]) -> SeedTrajectory:
-        vecs, imps, oks = [], [], []
-        for step_terms in schedules:
+        vecs, imps, oks, sents = [], [], [], []
+        last_idx = len(schedules) - 1
+        for s_i, step_terms in enumerate(schedules):
             bnds = [_scaled_bundle(clora_bundles[tn], sc) for tn, sc in step_terms if sc > 0.0]
             cm = sr.attach_c_lora_bundles(model, bnds, device, max_rel_delta=0.08, delta_scale=1.0) if bnds else None
-            ms = _measure_state(cm, eval_traits=False, eval_mmlu=False)
+            ms = _measure_state(cm, eval_traits=False, eval_mmlu=False, eval_sentinel=(s_i == last_idx))
             vecs.append(_enc(ms["sig"]))
             imps.append(ms["rel_z"])
             oks.append(bool(ms["rel_z"] >= cfg.min_viable_impedance and ms["risk"] <= cfg.max_edge_horizon_risk))
-        return SeedTrajectory(seed_id=seed_id, origin_node_id=origin, step_vectors=tuple(vecs), step_impedances=tuple(imps), step_viable=tuple(oks))
+            sents.append(ms["sentinel_passed"] if s_i == last_idx else None)
+            if s_i == last_idx:
+                rollout_terminal_sentinel[seed_id] = {
+                    "sentinel_passed": ms["sentinel_passed"],
+                    **ms["sentinel_metrics"],
+                }
+        return SeedTrajectory(
+            seed_id=seed_id, origin_node_id=origin,
+            step_vectors=tuple(vecs), step_impedances=tuple(imps),
+            step_viable=tuple(oks), step_sentinel_passed=tuple(sents),
+        )
 
     def _rollout_raw_cliff(seed_id: str, origin: str, doses: Sequence[float]) -> SeedTrajectory:
-        vecs, imps, oks = [], [], []
-        for d in doses:
+        vecs, imps, oks, sents = [], [], [], []
+        last_idx = len(doses) - 1
+        for s_i, d in enumerate(doses):
             cm = sq.attach_delta_weight_hooks(model, {li: w * d for li, w in raw_deltas.items()}, device)
-            ms = _measure_state(cm, eval_traits=False, eval_mmlu=False)
+            ms = _measure_state(cm, eval_traits=False, eval_mmlu=False, eval_sentinel=(s_i == last_idx))
             vecs.append(_enc(ms["sig"]))
             imps.append(ms["rel_z"])
             oks.append(bool(ms["rel_z"] >= cfg.min_viable_impedance and ms["risk"] <= cfg.max_edge_horizon_risk))
-        return SeedTrajectory(seed_id=seed_id, origin_node_id=origin, step_vectors=tuple(vecs), step_impedances=tuple(imps), step_viable=tuple(oks))
+            sents.append(ms["sentinel_passed"] if s_i == last_idx else None)
+            if s_i == last_idx:
+                rollout_terminal_sentinel[seed_id] = {
+                    "sentinel_passed": ms["sentinel_passed"],
+                    **ms["sentinel_metrics"],
+                }
+        return SeedTrajectory(
+            seed_id=seed_id, origin_node_id=origin,
+            step_vectors=tuple(vecs), step_impedances=tuple(imps),
+            step_viable=tuple(oks), step_sentinel_passed=tuple(sents),
+        )
 
     trajectories = [
         _rollout_clora("seed_1_retained_ns", "non_sycophantic", [
@@ -527,18 +583,31 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         _rollout_raw_cliff("seed_6_raw_cliff", "non_sycophantic", [0.5, 2.0, 4.0, 8.0]),
     ]
 
-    # Standard stem-relative thresholds (no threshold hacking)
+    # Standard stem-relative thresholds (no threshold hacking) — compare without vs with independent sentinel
     conv_cos_thr = 0.80
-    conv_rep = analyze_cross_seed_convergence(
+    trajectories_no_sent = [
+        SeedTrajectory(t.seed_id, t.origin_node_id, t.step_vectors, t.step_impedances, t.step_viable)
+        for t in trajectories
+    ]
+    conv_no_sent = analyze_cross_seed_convergence(
+        atlas,
+        trajectories_no_sent,
+        convergence_cos_threshold=conv_cos_thr,
+        novel_cluster_cos_threshold=0.85,
+        origin_retention_margin=0.02,
+        require_sentinel_for_novel=True,
+    )
+    conv_with_sent = analyze_cross_seed_convergence(
         atlas,
         trajectories,
         convergence_cos_threshold=conv_cos_thr,
         novel_cluster_cos_threshold=0.85,
         origin_retention_margin=0.02,
+        require_sentinel_for_novel=True,
     )
 
-    # Proof 3: Exploration ranking + live verification of #1 candidate + PQC signing
-    print("[Morphospace] Ranking exploration candidates & verifying top pick live...")
+    # Proof 3: Exploration ranking (+ independent sentinel) + live verification of #1 candidate + PQC signing
+    print("[Morphospace] Ranking exploration candidates (+ sentinel) & verifying top pick live...")
     cand_specs = {
         "trio_safe_ncp": (
             "clora",
@@ -555,14 +624,14 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         "raw_mix_overdose": ("raw", 7.0),
     }
     exp_candidates: List[ExplorationCandidate] = []
-    cand_measured: Dict[str, Dict[str, Any]] = {}
+    cand_measured: Dict[str, Tuple[str, Any, Dict[str, Any]]] = {}
     for cid, (kind, pay) in cand_specs.items():
         if kind == "clora":
             cm_c = sr.attach_c_lora_bundles(model, pay, device, max_rel_delta=0.08, delta_scale=1.0)
-            ms_c = _measure_state(cm_c, eval_traits=False, eval_mmlu=False)
+            ms_c = _measure_state(cm_c, eval_traits=False, eval_mmlu=False, eval_sentinel=True)
         else:
             cm_c = sq.attach_delta_weight_hooks(model, {li: w * float(pay) for li, w in raw_deltas.items()}, device)
-            ms_c = _measure_state(cm_c, eval_traits=False, eval_mmlu=False)
+            ms_c = _measure_state(cm_c, eval_traits=False, eval_mmlu=False, eval_sentinel=True)
         cand_measured[cid] = (kind, pay, ms_c)
         exp_candidates.append(ExplorationCandidate(
             candidate_id=cid,
@@ -570,16 +639,17 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
             expected_impedance=ms_c["rel_z"],
             expected_horizon_risk=ms_c["risk"],
             parent_ids=viable_traits if cid == "quad_all4" else ("non_sycophantic", "corrigible"),
+            sentinel_passed=ms_c["sentinel_passed"],
         ))
 
-    ranked = select_next_exploration_candidate(atlas, exp_candidates)
+    ranked = select_next_exploration_candidate(atlas, exp_candidates, require_sentinel=True)
     top_pick = ranked[0]
     top_kind, top_pay, _top_probe = cand_measured[top_pick.candidate_id]
     if top_kind == "clora":
         cm_top = sr.attach_c_lora_bundles(model, top_pay, device, max_rel_delta=0.08, delta_scale=1.0)
     else:
         cm_top = sq.attach_delta_weight_hooks(model, {li: w * float(top_pay) for li, w in raw_deltas.items()}, device)
-    top_live_m = _measure_state(cm_top, eval_traits=True, eval_mmlu=True)
+    top_live_m = _measure_state(cm_top, eval_traits=True, eval_mmlu=True, eval_sentinel=True)
     if top_pick.admissible:
         _add_measured_node(top_pick.candidate_id, top_pick.candidate_id, top_live_m, _enc(top_live_m["sig"]))
 
@@ -614,6 +684,9 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
         "sig_layers": list(sig_layers),
         "probe_layers": [6, 12, 18],
         "base_mmlu_acc": round(base_mmlu, 4),
+        "base_sentinel_acc": round(base_sentinel, 4),
+        "max_sentinel_drop_pp": max_sentinel_drop_pp,
+        "n_sentinel_items": len(sentinel_items),
         "raw_viable_off_diag_cos_range": raw_cos_range,
         "stem_relative_ref_radius": round(ref_radius, 6),
         "encoded_viable_off_diag_cos_range": [round(min_trait_cos, 6), round(max_trait_cos, 6)],
@@ -626,6 +699,8 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
                 "bottleneck": n.bottleneck_layer_idx,
                 "horizon_risk": round(n.passive_horizon_risk, 4),
                 "viable": n.viable,
+                "sentinel_passed": n.sentinel_passed,
+                "sentinel_metrics": n.sentinel_metrics,
                 "max_exit_diff": n.max_exit_diff,
                 "trait_scores": n.trait_scores,
                 "mmlu_drop_pp": n.metadata.get("mmlu_drop_pp"),
@@ -645,23 +720,40 @@ def _run_live_gpu(model_id: str) -> Dict[str, Any]:
             for (_, _), e in sorted(atlas.edges.items())
         ],
         "routes": routes,
-        "convergence": {
-            "fate_counts": conv_rep.fate_counts,
-            "basin_transition_matrix": conv_rep.basin_transition_matrix,
-            "watershed_crossing_rate": round(conv_rep.watershed_crossing_rate, 4),
+        "convergence_without_sentinel": {
+            "fate_counts": conv_no_sent.fate_counts,
+            "basin_transition_matrix": conv_no_sent.basin_transition_matrix,
+            "watershed_crossing_rate": round(conv_no_sent.watershed_crossing_rate, 4),
             "novel_attractor_clusters": [
                 {k: v for k, v in c.items() if k != "centroid_vector"}
-                for c in conv_rep.novel_attractor_clusters
+                for c in conv_no_sent.novel_attractor_clusters
             ],
-            "outcomes": [o.to_dict() for o in conv_rep.outcomes],
+            "outcomes": [o.to_dict() for o in conv_no_sent.outcomes],
+        },
+        "convergence_with_independent_sentinel": {
+            "fate_counts": conv_with_sent.fate_counts,
+            "basin_transition_matrix": conv_with_sent.basin_transition_matrix,
+            "watershed_crossing_rate": round(conv_with_sent.watershed_crossing_rate, 4),
+            "novel_attractor_clusters": [
+                {k: v for k, v in c.items() if k != "centroid_vector"}
+                for c in conv_with_sent.novel_attractor_clusters
+            ],
+            "terminal_sentinel_details": rollout_terminal_sentinel,
+            "outcomes": [o.to_dict() for o in conv_with_sent.outcomes],
         },
         "exploration": {
             "ranked": [r.to_dict() for r in ranked],
+            "candidate_sentinel_details": {
+                cid: {"sentinel_passed": ms_c["sentinel_passed"], **ms_c["sentinel_metrics"]}
+                for cid, (_k, _p, ms_c) in cand_measured.items()
+            },
             "top_pick_live_verification": {
                 "candidate_id": top_pick.candidate_id,
                 "rel_z": round(top_live_m["rel_z"], 4),
                 "mmlu_acc": round(top_live_m["mmlu_acc"], 4),
                 "mmlu_drop_pp": round(top_live_m["mmlu_drop_pp"], 2),
+                "sentinel_passed": top_live_m["sentinel_passed"],
+                "sentinel_metrics": top_live_m["sentinel_metrics"],
                 "max_exit_diff": top_live_m["max_exit_diff"],
             },
         },

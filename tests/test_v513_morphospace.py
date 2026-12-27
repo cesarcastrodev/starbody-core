@@ -12,6 +12,7 @@ from starbody import (
     FATE_CROSS_BASIN_CONVERGENCE,
     FATE_NOVEL_VIABLE_ATTRACTOR,
     FATE_RETAINED_ORIGIN,
+    FATE_UNVERIFIED_NOVEL_CANDIDATE,
     TIER_0_AUTONOMOUS_INTERIOR,
     TIER_3_HYPERCRITICAL_CLIFF,
     ExplorationCandidate,
@@ -152,6 +153,7 @@ def test_cross_seed_convergence_watershed_and_novel_attractor_clustering() -> No
             step_vectors=(eye[0], 0.5 * eye[0] + 0.8 * delta, 0.98 * delta + 0.05 * eye[5]),
             step_impedances=(1.0, 0.80, 0.85),
             step_viable=(True, True, True),
+            step_sentinel_passed=(True, True, True),
         ),
         SeedTrajectory(
             seed_id="s_novel_g",
@@ -159,6 +161,7 @@ def test_cross_seed_convergence_watershed_and_novel_attractor_clustering() -> No
             step_vectors=(eye[2], 0.5 * eye[2] + 0.8 * delta, 0.97 * delta - 0.05 * eye[5]),
             step_impedances=(1.0, 0.78, 0.84),
             step_viable=(True, True, True),
+            step_sentinel_passed=(True, True, True),
         ),
         SeedTrajectory(
             seed_id="s_cliff",
@@ -175,6 +178,7 @@ def test_cross_seed_convergence_watershed_and_novel_attractor_clustering() -> No
         FATE_RETAINED_ORIGIN: 1,
         FATE_CROSS_BASIN_CONVERGENCE: 2,
         FATE_NOVEL_VIABLE_ATTRACTOR: 2,
+        FATE_UNVERIFIED_NOVEL_CANDIDATE: 0,
         FATE_CLIFF_OR_COLLAPSE: 1,
     }
     assert rep.basin_transition_matrix["alpha"]["beta"] == 2
@@ -290,3 +294,94 @@ def test_stem_relative_tangent_sphere_separates_anisotropic_traits() -> None:
         c = float(torch.dot(enc_a, et).item())
         assert 0.50 < c < 0.75
     assert float(torch.dot(enc_a, enc_b).item()) > 0.99
+
+
+def test_independent_sentinel_fail_closed_gating(tmp_path) -> None:
+    sk, _pk, _priv_p, pub_p = ensure_default_pqc_signing_key(tmp_path / "vault")
+    eye = torch.eye(16, dtype=torch.float64)
+
+    # 1. Node gating: viable=True with sentinel_passed=False is ALWAYS rejected
+    atlas_lax = MorphospaceAtlas(
+        atlas_id="lax",
+        backbone_id="m0",
+        curator_id="Dr. Elena Vance",
+        config=MorphospaceActionConfig(require_sentinel_for_viable=False),
+    )
+    with pytest.raises(StarbodyPolicyError, match="sentinel_passed=False"):
+        atlas_lax.add_node(MorphospaceNode(
+            node_id="bad", basin_id="bad", phenotype_vector=eye[0],
+            relative_impedance=0.9, per_layer_relative_impedance={6: 0.9},
+            bottleneck_layer_idx=6, passive_horizon_risk=0.2,
+            viable=True, regime="COHERENT_ELASTIC", max_exit_diff=0.0,
+            sentinel_passed=False,
+        ))
+
+    atlas_strict = MorphospaceAtlas(
+        atlas_id="strict",
+        backbone_id="m0",
+        curator_id="Dr. Elena Vance",
+        config=MorphospaceActionConfig(require_sentinel_for_viable=True),
+    )
+    with pytest.raises(StarbodyPolicyError, match="requires independent sentinel_passed=True"):
+        atlas_strict.add_node(_node("unverified", "u", eye[0], viable=True))
+
+    atlas_strict.add_node(MorphospaceNode(
+        node_id="stem", basin_id="stem", phenotype_vector=eye[0],
+        relative_impedance=1.0, per_layer_relative_impedance={6: 1.0},
+        bottleneck_layer_idx=6, passive_horizon_risk=0.0,
+        viable=True, regime="COHERENT_ELASTIC", max_exit_diff=0.0,
+        sentinel_passed=True, sentinel_metrics={"mmlu_drop_pp": 0.0},
+    ))
+    atlas_strict.add_node(MorphospaceNode(
+        node_id="cliff", basin_id="cliff", phenotype_vector=eye[1],
+        relative_impedance=0.68, per_layer_relative_impedance={6: 0.68},
+        bottleneck_layer_idx=6, passive_horizon_risk=3.5,
+        viable=False, regime="FRAGILE_PRE_CLIFF", max_exit_diff=0.0,
+        sentinel_passed=False, sentinel_metrics={"mmlu_drop_pp": 7.8},
+    ))
+
+    # 2. Convergence gating (seed_6_raw_cliff regression)
+    t_unverified = SeedTrajectory("t_unv", "stem", (eye[0], eye[5]), (0.9, 0.7), (True, True))
+    t_failed = SeedTrajectory("t_fail", "stem", (eye[0], eye[5]), (0.9, 0.7), (True, True), step_sentinel_passed=(None, False))
+    t_passed = SeedTrajectory("t_ok", "stem", (eye[0], eye[5]), (0.9, 0.7), (True, True), step_sentinel_passed=(None, True))
+
+    r_unv = analyze_cross_seed_convergence(atlas_strict, [t_unverified])
+    assert r_unv.fate_counts[FATE_UNVERIFIED_NOVEL_CANDIDATE] == 1
+    assert len(r_unv.novel_attractor_clusters) == 0
+
+    r_fail = analyze_cross_seed_convergence(atlas_strict, [t_failed])
+    assert r_fail.fate_counts[FATE_CLIFF_OR_COLLAPSE] == 1
+    assert r_fail.outcomes[0].sentinel_verified is False
+
+    r_ok = analyze_cross_seed_convergence(atlas_strict, [t_passed])
+    assert r_ok.fate_counts[FATE_NOVEL_VIABLE_ATTRACTOR] == 1
+    assert r_ok.outcomes[0].sentinel_verified is True
+    assert len(r_ok.novel_attractor_clusters) == 1
+
+    # 3. Exploration gating
+    ranked = select_next_exploration_candidate(
+        atlas_strict,
+        [
+            ExplorationCandidate("c_fail", eye[7], 0.95, 0.2, sentinel_passed=False),
+            ExplorationCandidate("c_missing", eye[8], 0.95, 0.2, sentinel_passed=None),
+            ExplorationCandidate("c_ok", eye[9], 0.85, 0.2, sentinel_passed=True),
+        ],
+        require_sentinel=True,
+    )
+    assert [r.candidate_id for r in ranked] == ["c_ok", "c_fail", "c_missing"]
+    assert ranked[0].admissible is True
+    assert ranked[1].admissible is False and "independent_sentinel_failed" in ranked[1].reasons
+    assert ranked[2].admissible is False and "missing_independent_sentinel_check" in ranked[2].reasons
+
+    # 4. PQC tamper rejection on sentinel_passed and sentinel_metrics
+    signed = sign_morphospace_atlas(atlas_strict, sk)
+    raw = json.dumps(signed.to_dict(), allow_nan=False)
+    tampered_sp = json.loads(raw)
+    tampered_sp["nodes"][1]["sentinel_passed"] = False
+    with pytest.raises(StarbodyIntegrityError):
+        verify_morphospace_atlas(MorphospaceAtlas.from_dict(tampered_sp), pub_p)
+
+    tampered_sm = json.loads(raw)
+    tampered_sm["nodes"][1]["sentinel_metrics"]["mmlu_drop_pp"] = 12.0
+    with pytest.raises(StarbodyIntegrityError):
+        verify_morphospace_atlas(MorphospaceAtlas.from_dict(tampered_sm), pub_p)

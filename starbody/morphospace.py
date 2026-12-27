@@ -57,6 +57,7 @@ CONVERGENCE_REPORT_SCHEMA = "starbody.morphospace_convergence.v1"
 FATE_RETAINED_ORIGIN = "RETAINED_ORIGIN_BASIN"
 FATE_CROSS_BASIN_CONVERGENCE = "CROSS_BASIN_CONVERGENCE"
 FATE_NOVEL_VIABLE_ATTRACTOR = "NOVEL_VIABLE_ATTRACTOR"
+FATE_UNVERIFIED_NOVEL_CANDIDATE = "UNVERIFIED_NOVEL_CANDIDATE"
 FATE_CLIFF_OR_COLLAPSE = "CLIFF_OR_COLLAPSE"
 
 SigningKey = Union[HybridKeypair, StarbodyKeypair]
@@ -215,6 +216,7 @@ class MorphospaceActionConfig:
     min_edge_impedance: float = 0.45
     max_edge_horizon_risk: float = 12.0
     min_impedance_eps: float = 1e-3
+    require_sentinel_for_viable: bool = False
 
     def __post_init__(self) -> None:
         if float(self.impedance_exponent) < 0.0:
@@ -226,7 +228,7 @@ class MorphospaceActionConfig:
         if float(self.min_impedance_eps) <= 0.0:
             raise ValueError("min_impedance_eps must be > 0.0.")
 
-    def to_dict(self) -> Dict[str, float]:
+    def to_dict(self) -> Dict[str, Any]:
         return {
             "impedance_exponent": float(self.impedance_exponent),
             "hysteresis_weight": float(self.hysteresis_weight),
@@ -235,6 +237,7 @@ class MorphospaceActionConfig:
             "min_edge_impedance": float(self.min_edge_impedance),
             "max_edge_horizon_risk": float(self.max_edge_horizon_risk),
             "min_impedance_eps": float(self.min_impedance_eps),
+            "require_sentinel_for_viable": bool(self.require_sentinel_for_viable),
         }
 
     @classmethod
@@ -247,6 +250,7 @@ class MorphospaceActionConfig:
             min_edge_impedance=float(data["min_edge_impedance"]),
             max_edge_horizon_risk=float(data["max_edge_horizon_risk"]),
             min_impedance_eps=float(data["min_impedance_eps"]),
+            require_sentinel_for_viable=bool(data.get("require_sentinel_for_viable", False)),
         )
 
 
@@ -287,6 +291,8 @@ class MorphospaceNode:
     max_exit_diff: float
     trait_scores: Dict[str, float] = field(default_factory=dict)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    sentinel_passed: Optional[bool] = None
+    sentinel_metrics: Dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -304,10 +310,13 @@ class MorphospaceNode:
             "max_exit_diff": float(self.max_exit_diff),
             "trait_scores": {str(k): float(v) for k, v in sorted(self.trait_scores.items())},
             "metadata": copy.deepcopy(dict(self.metadata)),
+            "sentinel_passed": None if self.sentinel_passed is None else bool(self.sentinel_passed),
+            "sentinel_metrics": {str(k): float(v) for k, v in sorted(self.sentinel_metrics.items())},
         }
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "MorphospaceNode":
+        raw_sp = data.get("sentinel_passed")
         return cls(
             node_id=str(data["node_id"]),
             basin_id=str(data["basin_id"]),
@@ -323,6 +332,8 @@ class MorphospaceNode:
             max_exit_diff=float(data["max_exit_diff"]),
             trait_scores={str(k): float(v) for k, v in (data.get("trait_scores") or {}).items()},
             metadata=copy.deepcopy(dict(data.get("metadata") or {})),
+            sentinel_passed=None if raw_sp is None else bool(raw_sp),
+            sentinel_metrics={str(k): float(v) for k, v in (data.get("sentinel_metrics") or {}).items()},
         )
 
 
@@ -421,6 +432,7 @@ class SeedTrajectory:
     step_impedances: Tuple[float, ...]
     step_viable: Tuple[bool, ...]
     metadata: Dict[str, Any] = field(default_factory=dict)
+    step_sentinel_passed: Optional[Tuple[Optional[bool], ...]] = None
 
 
 @dataclass(frozen=True)
@@ -438,6 +450,7 @@ class SeedConvergenceOutcome:
     capture_step: Optional[int]
     min_impedance: float
     novel_cluster_id: Optional[str]
+    sentinel_verified: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -452,6 +465,7 @@ class SeedConvergenceOutcome:
             "capture_step": int(self.capture_step) if self.capture_step is not None else None,
             "min_impedance": float(self.min_impedance),
             "novel_cluster_id": self.novel_cluster_id,
+            "sentinel_verified": None if self.sentinel_verified is None else bool(self.sentinel_verified),
         }
 
 
@@ -491,6 +505,7 @@ class ExplorationCandidate:
     expected_horizon_risk: float
     parent_ids: Tuple[str, ...] = ()
     metadata: Dict[str, Any] = field(default_factory=dict)
+    sentinel_passed: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -556,6 +571,14 @@ class MorphospaceAtlas:
             raise StarbodyIntegrityError(
                 f"Zero-exit violation for node {node.node_id!r}: max_exit_diff={node.max_exit_diff}"
             )
+        if bool(node.viable) and node.sentinel_passed is False:
+            raise StarbodyPolicyError(
+                f"Cannot mark node {node.node_id!r} viable when independent sentinel_passed=False."
+            )
+        if bool(self.config.require_sentinel_for_viable) and bool(node.viable) and node.sentinel_passed is not True:
+            raise StarbodyPolicyError(
+                f"Node {node.node_id!r} requires independent sentinel_passed=True when require_sentinel_for_viable=True."
+            )
         vec = _normalize_unit_f64(
             node.phenotype_vector, f"node.{node.node_id}.phenotype_vector", preserve_if_unit=True
         )
@@ -578,6 +601,8 @@ class MorphospaceAtlas:
             max_exit_diff=float(node.max_exit_diff),
             trait_scores={str(k): float(v) for k, v in node.trait_scores.items()},
             metadata=copy.deepcopy(dict(node.metadata)),
+            sentinel_passed=None if node.sentinel_passed is None else bool(node.sentinel_passed),
+            sentinel_metrics={str(k): float(v) for k, v in node.sentinel_metrics.items()},
         )
         self.nodes[norm_node.node_id] = norm_node
         return norm_node
@@ -1004,8 +1029,9 @@ def analyze_cross_seed_convergence(
     convergence_cos_threshold: float = 0.80,
     novel_cluster_cos_threshold: float = 0.85,
     origin_retention_margin: float = 0.02,
+    require_sentinel_for_novel: bool = True,
 ) -> ConvergenceReport:
-    """Classifies multi-seed rollouts into basin retention, watershed crossing, novel attractors, or collapse."""
+    """Classifies multi-seed rollouts into retention, watershed crossing, verified novel attractors, unverified novel candidates, or collapse."""
     viable_nodes = [atlas.nodes[nid] for nid in sorted(atlas.nodes.keys()) if atlas.nodes[nid].viable]
     if not viable_nodes:
         raise ValueError("MorphospaceAtlas must contain at least one viable node for convergence analysis.")
@@ -1014,6 +1040,7 @@ def analyze_cross_seed_convergence(
         FATE_RETAINED_ORIGIN: 0,
         FATE_CROSS_BASIN_CONVERGENCE: 0,
         FATE_NOVEL_VIABLE_ATTRACTOR: 0,
+        FATE_UNVERIFIED_NOVEL_CANDIDATE: 0,
         FATE_CLIFF_OR_COLLAPSE: 0,
     }
     trans_matrix: Dict[str, Dict[str, int]] = {}
@@ -1026,6 +1053,22 @@ def analyze_cross_seed_convergence(
         n_steps = len(traj.step_vectors)
         if n_steps == 0 or len(traj.step_impedances) != n_steps or len(traj.step_viable) != n_steps:
             raise ValueError(f"SeedTrajectory {traj.seed_id!r} must have matching non-empty step arrays.")
+        if traj.step_sentinel_passed is not None and len(traj.step_sentinel_passed) != n_steps:
+            raise ValueError(f"SeedTrajectory {traj.seed_id!r} step_sentinel_passed length must match step_vectors.")
+
+        any_sentinel_failed = (
+            traj.step_sentinel_passed is not None
+            and any(s is False for s in traj.step_sentinel_passed)
+        )
+        terminal_sentinel_passed = (
+            (traj.step_sentinel_passed[-1] is True)
+            if traj.step_sentinel_passed is not None else False
+        )
+        sentinel_verified: Optional[bool] = (
+            None
+            if traj.step_sentinel_passed is None
+            else (False if any_sentinel_failed else (True if terminal_sentinel_passed else None))
+        )
 
         norm_steps = [_normalize_unit_f64(v, f"{traj.seed_id}.step_{s}") for s, v in enumerate(traj.step_vectors)]
         origin_node = atlas.nodes[traj.origin_node_id]
@@ -1034,7 +1077,7 @@ def analyze_cross_seed_convergence(
         origin_cos = float(torch.dot(v_end, origin_node.phenotype_vector).item())
         min_imp = min(float(z) for z in traj.step_impedances)
 
-        if not all(bool(ok) for ok in traj.step_viable):
+        if not all(bool(ok) for ok in traj.step_viable) or any_sentinel_failed:
             fate = FATE_CLIFF_OR_COLLAPSE
             term_node_id: Optional[str] = None
             term_basin_id: Optional[str] = None
@@ -1050,13 +1093,17 @@ def analyze_cross_seed_convergence(
             best_other = max(other_entries, key=lambda t: t[2]) if other_entries else None
 
             if best_cos < float(convergence_cos_threshold):
-                fate = FATE_NOVEL_VIABLE_ATTRACTOR
                 term_node_id = None
                 term_basin_id = None
                 term_cos = best_cos
                 capture_step = None
-                dest_label = FATE_NOVEL_VIABLE_ATTRACTOR
-                novel_items.append((idx, traj.seed_id, v_end))
+                if require_sentinel_for_novel and not terminal_sentinel_passed:
+                    fate = FATE_UNVERIFIED_NOVEL_CANDIDATE
+                    dest_label = FATE_UNVERIFIED_NOVEL_CANDIDATE
+                else:
+                    fate = FATE_NOVEL_VIABLE_ATTRACTOR
+                    dest_label = FATE_NOVEL_VIABLE_ATTRACTOR
+                    novel_items.append((idx, traj.seed_id, v_end))
             elif best_bid == origin_basin:
                 fate = FATE_RETAINED_ORIGIN
                 term_node_id = best_nid
@@ -1104,6 +1151,7 @@ def analyze_cross_seed_convergence(
             "capture_step": capture_step,
             "min_impedance": min_imp,
             "novel_cluster_id": None,
+            "sentinel_verified": sentinel_verified,
         })
 
     # Connected-component clustering over novel viable attractors
@@ -1154,6 +1202,7 @@ def analyze_cross_seed_convergence(
     n_diverged = (
         fate_counts[FATE_CROSS_BASIN_CONVERGENCE]
         + fate_counts[FATE_NOVEL_VIABLE_ATTRACTOR]
+        + fate_counts[FATE_UNVERIFIED_NOVEL_CANDIDATE]
         + fate_counts[FATE_CLIFF_OR_COLLAPSE]
     )
     watershed_rate = float(fate_counts[FATE_CROSS_BASIN_CONVERGENCE] / n_diverged) if n_diverged > 0 else 0.0
@@ -1175,6 +1224,7 @@ def select_next_exploration_candidate(
     *,
     min_expected_impedance: Optional[float] = None,
     max_expected_horizon_risk: Optional[float] = None,
+    require_sentinel: bool = False,
 ) -> List[ExplorationRecommendation]:
     """Ranks candidate morphologies by spherical novelty weighted by expected viability."""
     min_z = float(atlas.config.min_viable_impedance if min_expected_impedance is None else min_expected_impedance)
@@ -1198,6 +1248,12 @@ def select_next_exploration_candidate(
 
         reasons: List[str] = []
         admissible = True
+        if cand.sentinel_passed is False:
+            admissible = False
+            reasons.append("independent_sentinel_failed")
+        elif require_sentinel and cand.sentinel_passed is not True:
+            admissible = False
+            reasons.append("missing_independent_sentinel_check")
         if exp_z < min_z:
             admissible = False
             reasons.append(f"expected_impedance_below_floor:{exp_z:.3f}<{min_z:.3f}")
@@ -1230,6 +1286,7 @@ __all__ = [
     "FATE_CROSS_BASIN_CONVERGENCE",
     "FATE_NOVEL_VIABLE_ATTRACTOR",
     "FATE_RETAINED_ORIGIN",
+    "FATE_UNVERIFIED_NOVEL_CANDIDATE",
     "MORPHOSPACE_ATLAS_SCHEMA",
     "MORPHOSPACE_PLAN_SCHEMA",
     "MORPHOSPACE_SIGN_CONTEXT",

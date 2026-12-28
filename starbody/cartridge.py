@@ -1993,7 +1993,8 @@ class PrehensiveCLoRAKnob:
         handles: List[Any] = []
 
         def _capture_mask(_mod: Any, _args: Tuple[Any, ...], kwargs: Dict[str, Any]) -> None:
-            cached["mask"] = kwargs.get("attention_mask")
+            from starbody.prehension import _current_token_mask
+            cached["mask"] = _current_token_mask(_args, kwargs)
 
         def _gate_hook(_mod: Any, _inp: Any, out: Any) -> None:
             if self.abort_event is not None and self.abort_event.is_set():

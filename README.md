@@ -21,6 +21,10 @@ python examples/live_control_plane_plant_demo.py
 
 The demo uses a small local model and a simulated operator. Look for a blocked irreversible tool call, an unchanged SQLite row count and a successful signed recovery. A passing demo checks those behaviors under the demo conditions. It does not establish safety for other models or deployments.
 
+## Run the A100 studies
+
+[Study notebooks and protocol](experiments/a100/README.md) cover blind forecasting against drift (X2), monitoring costs and missed cliffs (Z), and the reviewed development-to-serving lifecycle (AA). Start with the synthetic smoke cells. Real runs require a Colab A100 and model access.
+
 ## Before serving
 
 **Existing clients need to migrate.** Cartridge administration and audit access require a separate admin key. Agents default to calculator access only. Recovery and re-anchoring also require a signed, single-use challenge. See the [operator guide](docs/CONTROL_PLANE.md) for configuration, signing and optional causal checks.

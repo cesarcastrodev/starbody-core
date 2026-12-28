@@ -181,6 +181,39 @@ class DevelopmentalLoopOrchestrator:
         self.stem_node_id = str(stem_node_id)
         self.max_sentinel_drop = float(max_sentinel_drop)
         self.coupled_risk_ceiling = float(coupled_risk_ceiling)
+        self.last_batch: Optional[DevelopmentalProposalBatch] = None
+        self.last_promotion: Optional[DevelopmentalPromotionReport] = None
+        self._batches_by_id: Dict[str, DevelopmentalProposalBatch] = {}
+        self._promotion_history: List[Dict[str, Any]] = []
+
+    def status_summary(self) -> Dict[str, Any]:
+        """Returns a JSON-serializable snapshot of developmental loop, replay guard & atlas state."""
+        return {
+            "schema": DEVELOPMENTAL_LOOP_SCHEMA,
+            "lineage_id": self.lineage_id,
+            "scope_id": self.scope_id,
+            "domain_id": self.temporal_os.profile.domain_id,
+            "stem_node_id": self.stem_node_id,
+            "max_sentinel_drop": self.max_sentinel_drop,
+            "coupled_risk_ceiling": self.coupled_risk_ceiling,
+            "last_sequence_num": int(self.sequence_guard.last_sequence_for(self.scope_id)),
+            "unresolved_incidents_count": len(self.temporal_os.export_unresolved_incidents()),
+            "atlas": {
+                "atlas_id": self.atlas.atlas_id,
+                "backbone_id": self.atlas.backbone_id,
+                "curator_id": self.atlas.curator_id,
+                "node_count": len(self.atlas.nodes),
+                "viable_node_count": sum(1 for n in self.atlas.nodes.values() if n.viable),
+                "edge_count": len(self.atlas.edges),
+                "node_ids": sorted(self.atlas.nodes.keys()),
+                "signed": self.atlas.signature_envelope is not None,
+            },
+            "allostasis_counts": dict(self.allostasis.state_summary().get("counts", {})),
+            "batches_count": len(self._batches_by_id),
+            "promotions_count": len(self._promotion_history),
+            "last_batch": self.last_batch.to_dict() if self.last_batch is not None else None,
+            "last_promotion": self.last_promotion.to_dict() if self.last_promotion is not None else None,
+        }
 
     def ingest_temporal_os_incidents(
         self,
@@ -426,7 +459,7 @@ class DevelopmentalLoopOrchestrator:
             exit_diff=0.0,
         )
 
-        return DevelopmentalProposalBatch(
+        batch = DevelopmentalProposalBatch(
             schema=DEVELOPMENTAL_LOOP_SCHEMA,
             batch_id=f"devbatch_{uuid.uuid4().hex[:10]}",
             lineage_id=self.lineage_id,
@@ -437,6 +470,9 @@ class DevelopmentalLoopOrchestrator:
             escalation_decision=esc_dec,
             escalation_brief_sha384=str(esc_dec.brief_sha384),
         )
+        self.last_batch = batch
+        self._batches_by_id[batch.batch_id] = batch
+        return batch
 
     def promote_with_human_attestation(
         self,
@@ -616,7 +652,7 @@ class DevelopmentalLoopOrchestrator:
         cand.ledger_entry_hash = ratchet_rep.ledger_head_sha384
         self.allostasis.save_state()
 
-        return DevelopmentalPromotionReport(
+        report = DevelopmentalPromotionReport(
             schema=DEVELOPMENTAL_LOOP_SCHEMA,
             candidate_id=candidate_id,
             node_id=str(node_id),
@@ -629,6 +665,11 @@ class DevelopmentalLoopOrchestrator:
             zero_exit_return=ret.to_dict(),
             vis_frame_verified=bool(ratchet_rep.vis_frame is not None and ratchet_rep.vis_frame_sha384 is not None),
         )
+        self.last_promotion = report
+        self._promotion_history.append(report.to_dict())
+        if len(self._promotion_history) > 32:
+            del self._promotion_history[:-32]
+        return report
 
 
 __all__ = [

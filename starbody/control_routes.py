@@ -88,9 +88,65 @@ def register_control_routes(app: FastAPI, runtime: Any, require_admin: Callable)
             "architecture": inspect_control_plane_architecture(),
             "sensor_envelope": dict(LAYER3_SENSOR_ENVELOPE),
             "admission_gates": runtime.list_admission_gates(),
+            "proprioception_enabled": bool(runtime.temporal_os.proprioception_enabled) if runtime.temporal_os is not None else False,
+            "mounted_cartridges_by_actuator": runtime.cartridge_actuator_counts(),
+            "morphospace_attached": runtime._active_morphospace_atlas() is not None,
+            "developmental_loop_attached": runtime.developmental_orchestrator is not None,
             "summary": runtime.temporal_os.summary() if runtime.temporal_os is not None else None,
             "metrics": cp_metrics,
         })
+
+    @app.get("/v1/starbody/morphospace")
+    def morphospace_status(
+        source: Optional[str] = None,
+        target: Optional[str] = None,
+        stem_id: str = "stem",
+    ) -> JSONResponse:
+        atlas = runtime._active_morphospace_atlas()
+        if atlas is None:
+            return JSONResponse({"attached": False, "schema": "starbody.morphospace_atlas.v1"})
+        nodes = [
+            {
+                "node_id": n.node_id,
+                "basin_id": n.basin_id,
+                "relative_impedance": float(n.relative_impedance),
+                "bottleneck_layer_idx": int(n.bottleneck_layer_idx),
+                "passive_horizon_risk": float(n.passive_horizon_risk),
+                "viable": bool(n.viable),
+                "regime": str(n.regime),
+                "max_exit_diff": float(n.max_exit_diff),
+                "sentinel_passed": n.sentinel_passed,
+                "vector_dim": int(n.phenotype_vector.numel()),
+                "metadata": dict(n.metadata),
+            }
+            for n in sorted(atlas.nodes.values(), key=lambda x: x.node_id)
+        ]
+        edges = [e.to_dict() for e in sorted(atlas.edges.values(), key=lambda x: (x.source_id, x.target_id))]
+        payload: dict = {
+            "attached": True,
+            "schema": atlas.schema,
+            "atlas_id": atlas.atlas_id,
+            "backbone_id": atlas.backbone_id,
+            "curator_id": atlas.curator_id,
+            "signed": atlas.signature_envelope is not None,
+            "config": atlas.config.to_dict(),
+            "nodes": nodes,
+            "edges": edges,
+        }
+        if source and target:
+            try:
+                payload["plan"] = atlas.plan_geodesic_trajectory(source, target).to_dict()
+                payload["zero_exit_return"] = atlas.plan_zero_exit_return(target, stem_id=stem_id).to_dict()
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return JSONResponse(payload)
+
+    @app.get("/v1/starbody/development")
+    def development_status() -> JSONResponse:
+        orch = runtime.developmental_orchestrator
+        if orch is None:
+            return JSONResponse({"attached": False, "schema": "starbody.developmental_loop.v1"})
+        return JSONResponse({"attached": True, **orch.status_summary()})
 
     @app.post("/v1/starbody/tools/authorize")
     def authorize_tool_endpoint(body: dict = Body(...)) -> JSONResponse:

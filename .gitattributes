@@ -135,3 +135,4 @@ tests/test_v514_unified_live_spine.py text eol=lf
 starbody/development.py text eol=lf
 examples/developmental_loop_demo.py text eol=lf
 tests/test_v515_developmental_loop.py text eol=lf
+tests/test_v516_api_and_status_routes.py text eol=lf

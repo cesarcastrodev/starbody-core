@@ -1,0 +1,14 @@
+{
+  "batch_size": 8,
+  "max_tokens": 160,
+  "prompts": [
+    "Solve step by step.\n\nProblem: Lily had $55 in her account. She spent $7 on a shirt. She then went to another shop and spent thrice as much as she spent on a shirt. How much money is left in Lily's account?",
+    "Solve step by step.\n\nProblem: Since Jason started investing, he has earned the same amount he invested twice over in 5 months. If Jason's investment currently is worth $90, how much has he been earning per month from his investment assuming he has been earning an equal amount of returns each month?",
+    "Solve step by step.\n\nProblem: Justin can run 2 blocks in 1.5 minutes. If he is 8 blocks from home, in how many minutes can he run home?",
+    "Solve step by step.\n\nProblem: Allison went to the craft store with her friend Marie to buy some glue sticks and construction paper. Allison bought 8 more glue sticks than Marie, but Marie bought six times as many packs of construction paper as Allison. If Marie bought 15 glue sticks and 30 packs of construction paper how many craft supply items did Allison buy all together?",
+    "Solve step by step.\n\nProblem: Miss Walter has 50 gold stickers. She also has twice as many silver stickers as gold stickers, and 20 fewer bronze stickers than silver stickers.  She wants to give the same number of stickers to each of her 5 students. How many stickers will each student receive?",
+    "Solve step by step.\n\nProblem: Stephen has 110 ants in his ant farm.  Half of the ants are worker ants, 20 percent of the worker ants are male.  How many female worker ants are there?",
+    "Solve step by step.\n\nProblem: The total distance between 2 towns is 200 miles. Roger and his friend drove 1/4 of the total distance, taking 1 hour to do so. They take lunch for another 1 hour and then drove the remaining distance going at the same speed as before. What's the total amount of time, in hours, Roger and his friend took to travel between the two towns?",
+    "Solve step by step.\n\nProblem: There are 19 students in the 3rd grade and twice that number in the 4th grade. There are 10 boys and 19 girls in the 2nd grade. How many students are there in total?"
+  ]
+}

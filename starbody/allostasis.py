@@ -347,6 +347,7 @@ class AllostaticLoopEngine:
         self.escalation_governor = escalation_governor
         self.sequence_guard: Optional[MonotonicSequenceGuard] = sequence_guard
         self.state_path = self.vault_dir / "allostasis" / "state.json"
+        self._state_digest = None
         self.episodes: List[AllostaticStressEpisode] = []
         self.candidates: Dict[str, AllostaticCandidate] = {}
         self.composed_cartridges: Dict[str, AllostaticComposedRecord] = {}
@@ -376,13 +377,22 @@ class AllostaticLoopEngine:
         with _exclusive_file_lock(path.with_name(f".{path.name}.lock")):
             if (path.parent / "promotions" / "pending.json").exists():
                 raise StarbodyPolicyError("Recover the pending developmental promotion before saving state.")
+            current = hashlib.sha384(path.read_bytes()).hexdigest() if path.exists() else None
+            self._check_revision(current)
             _atomic_write_json(path, payload)
+            self._state_digest = hashlib.sha384(path.read_bytes()).hexdigest()
         return self.state_path
+
+    def _check_revision(self, current):
+        """Called under the state file lock, including during promotion."""
+        if current != self._state_digest:
+            raise StarbodyPolicyError("Stale allostasis state. Reload the vault and repeat the operation.")
 
     def load_state(self, *, keep_charter: bool = False) -> None:
         if not self.state_path.exists():
             return
-        data = json.loads(self.state_path.read_text(encoding="utf-8"))
+        snapshot = self.state_path.read_bytes()
+        data = json.loads(snapshot)
         if not isinstance(data, Mapping):
             return
         if not keep_charter and isinstance(data.get("charter"), Mapping):
@@ -406,6 +416,7 @@ class AllostaticLoopEngine:
         self.active_cartridge_path = data.get("active_cartridge_path")
         self.active_cartridge_id = data.get("active_cartridge_id")
         self.active_cartridge_kind = data.get("active_cartridge_kind")
+        self._state_digest = hashlib.sha384(snapshot).hexdigest()
 
     def set_charter(self, charter_or_dict: Union[AllostaticCharter, Mapping[str, Any]]) -> AllostaticCharter:
         if isinstance(charter_or_dict, AllostaticCharter):

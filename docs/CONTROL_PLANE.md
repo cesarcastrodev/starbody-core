@@ -84,3 +84,17 @@ This is a breaking change for callers of `DevelopmentalLoopOrchestrator`. The pr
 5. Call `promote_with_human_attestation(**proposal, attestation_record=record, human_signer_name=name, signer_role=role, signing_key=promotion_key, output_cartridge_path=path)`. The name and role must match the signed record. The receipt retains the approval. Protect access to these receipts because they contain reviewer details.
 
 See the [offline demo](../examples/developmental_loop_demo.py) for the call sequence. It simulates an external reviewer and measurements in one process with disposable keys. A signature authenticates the enrolled key. Operational separation of key custody and the quality of the held-out measurements remain deployment responsibilities.
+
+## Recovering developmental promotion
+
+Use one owner per vault. Configure a persistent `TemporalOSConfig.sequence_state_path`, enable allostasis persistence, use a dedicated ledger and give each promotion a new output path. Keep the vault and signing keys access-controlled. Back up the entire vault together with any external replay, ledger and cartridge paths. Use a local filesystem with advisory locking and atomic replacement. Directory sync is available on POSIX. This is a recovery protocol across files, not a simultaneous atomic snapshot for arbitrary file readers.
+
+Promotion builds the candidate state, ratchet, ledger, replay file and signed Atlas in private staging. It verifies routing, zero-exit and the Atlas round trip before publishing a signed decision in `allostasis/promotions/pending.json`. A failure before that decision leaves the original files unchanged. Retry the original approved operation if its proposal is still available. After a decision, the only recovery direction is forward. The cartridge is published last, and the final signed snapshot retains the Atlas and report.
+
+On startup and after an interrupted promotion, before accepting work, construct the orchestrator with the same scope, Atlas identity, backing paths and trusted configuration. Run the following in the owning process.
+
+```python
+report = orchestrator.recover_promotion(public_key=pinned_promotion_public_key)
+```
+
+Supply the trusted promotion public key from configuration. The method verifies the signed plan and restores the last result, or returns `None` if there has been no promotion. Repeating recovery does not append another ledger entry or consume another sequence. Normal replay of a completed approval is still rejected. The status field `promotion_recovery_pending` indicates an outstanding decision. Stop other writers during recovery. If signatures, staged hashes, existing files or scope disagree, preserve the files for reconciliation. Never reset a sequence or remove a pending decision to force a retry. Interruptions predating this protocol have no signed recovery record and need manual reconciliation.

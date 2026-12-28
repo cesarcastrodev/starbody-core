@@ -10,8 +10,8 @@ Connects existing Starbody subsystems into one auditable developmental cycle:
 
 from __future__ import annotations
 
-from copy import deepcopy
-from dataclasses import asdict, dataclass, field
+from copy import copy, deepcopy
+from dataclasses import asdict, dataclass, replace
 import math
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
@@ -44,6 +44,7 @@ from starbody.morphospace import (
     sign_morphospace_atlas,
     verify_morphospace_atlas,
 )
+from starbody.promotion_transaction import PromotionTransaction
 from starbody.replay import MonotonicSequenceGuard
 from starbody.temporal_os import StarbodyTemporalOS
 
@@ -194,6 +195,7 @@ class DevelopmentalLoopOrchestrator:
         self.last_batch: Optional[DevelopmentalProposalBatch] = None
         self.last_promotion: Optional[DevelopmentalPromotionReport] = None
         self._batches_by_id: Dict[str, DevelopmentalProposalBatch] = {}
+        self._publication = PromotionTransaction(allostasis, self.sequence_guard, self.scope_id)
         self._promotion_history: List[Dict[str, Any]] = []
 
     def status_summary(self) -> Dict[str, Any]:
@@ -220,6 +222,7 @@ class DevelopmentalLoopOrchestrator:
             },
             "allostasis_counts": dict(self.allostasis.state_summary().get("counts", {})),
             "batches_count": len(self._batches_by_id),
+            "promotion_recovery_pending": self._publication.pending.exists(),
             "promotions_count": len(self._promotion_history),
             "last_batch": self.last_batch.to_dict() if self.last_batch is not None else None,
             "last_promotion": self.last_promotion.to_dict() if self.last_promotion is not None else None,
@@ -234,6 +237,8 @@ class DevelopmentalLoopOrchestrator:
         default_external_error: float = 0.75,
     ) -> List[AllostaticStressEpisode]:
         """Feeds unresolved `StarbodyTemporalOS` incidents into `AllostaticLoopEngine.observe_episode`."""
+        if self._publication.pending.exists():
+            raise StarbodyPolicyError("Recover the pending promotion before changing candidates.")
         ingested: List[AllostaticStressEpisode] = []
         if episode_specs is not None:
             for spec in episode_specs:
@@ -278,6 +283,8 @@ class DevelopmentalLoopOrchestrator:
         voi_score: float = 0.8,
     ) -> DevelopmentalProposalBatch:
         """Synthesizes candidates, filters via J-stack + sentinel + zero-exit + atlas novelty, and folds Pareto choices."""
+        if self._publication.pending.exists():
+            raise StarbodyPolicyError("Recover the pending promotion before changing candidates.")
         if not candidate_specs:
             raise ValueError("candidate_specs must be non-empty.")
         kind = str(actuator_kind).strip().lower()
@@ -640,93 +647,147 @@ class DevelopmentalLoopOrchestrator:
         manifest_spec["developmental_batch_id"] = proposal_batch.batch_id
         manifest_spec["escalation_brief_sha384"] = proposal_batch.escalation_brief_sha384
 
-        ratchet_rep = commit_helical_ratchet(
-            domain_id=domain_id,
-            scope_id=self.scope_id,
-            sequence_num=seq_checked,
-            output_cartridge_path=output_cartridge_path,
-            manifest_spec=manifest_spec,
-            tensors=tensors,
-            domain_metadata=expected["domain_metadata"],
-            sequence_guard=self.sequence_guard,
-            pitch=expected["pitch"],
-            e_perp_observed=expected["e_perp_observed"],
-            secular_z=expected["secular_z"],
-            signing_key=signing_key,
-            signing_profile=signing_profile,
-            attestation_record=att_rec,
-            attestation_public_key=self._reviewer_public_key,
-            ledger_path=eff_ledger,
-            emit_vis_frame=emit_vis_frame,
-            prev_vis_frame_sha384=prev_vis_frame_sha384,
-            extra_receipt={
-                "developmental_review": review.to_dict(),
-                "developmental_approval": att_rec,
-                "shadow_receipt": receipt_raw,
-            },
-        )
+        tx = self._publication
+        output = Path(output_cartridge_path).resolve()
+        with tx.prepare(output, eff_ledger, self.atlas, eff_pub) as stage:
+            staged_guard = MonotonicSequenceGuard(self.sequence_guard.initial_sequence, stage / "sequence")
+            ratchet_rep = commit_helical_ratchet(
+                domain_id=domain_id,
+                scope_id=self.scope_id,
+                sequence_num=seq_checked,
+                output_cartridge_path=stage / "cartridge",
+                manifest_spec=manifest_spec,
+                tensors=tensors,
+                domain_metadata=expected["domain_metadata"],
+                sequence_guard=staged_guard,
+                pitch=expected["pitch"],
+                e_perp_observed=expected["e_perp_observed"],
+                secular_z=expected["secular_z"],
+                signing_key=signing_key,
+                signing_profile=signing_profile,
+                attestation_record=att_rec,
+                attestation_public_key=self._reviewer_public_key,
+                ledger_path=stage / "ledger",
+                emit_vis_frame=emit_vis_frame,
+                prev_vis_frame_sha384=prev_vis_frame_sha384,
+                extra_receipt={
+                    "developmental_review": review.to_dict(),
+                    "developmental_approval": att_rec,
+                    "shadow_receipt": receipt_raw,
+                },
+            )
 
-        # Promote verified node + ridge edge into MorphospaceAtlas and re-sign
-        new_node = MorphospaceNode(
-            node_id=str(node_id),
-            basin_id=str(basin_id),
-            phenotype_vector=torch.tensor(review.phenotype_vector_list, dtype=torch.float64),
-            relative_impedance=float(review.relative_impedance),
-            per_layer_relative_impedance=dict(review.per_layer_relative_impedance),
-            bottleneck_layer_idx=int(review.bottleneck_layer_idx),
-            passive_horizon_risk=float(review.horizon_risk),
-            viable=True,
-            regime=str(review.judgment_regime),
-            max_exit_diff=0.0,
-            trait_scores={"stress_reduction": float(review.stress_reduction_pct) / 100.0},
-            metadata={
-                "candidate_id": candidate_id,
-                "cartridge_path": ratchet_rep.cartridge_path,
-                "cartridge_sha384": ratchet_rep.cartridge_sha384,
-                "sequence_num": ratchet_rep.sequence_num,
-                "actuator_kind": review.actuator_kind,
-            },
-            sentinel_passed=True,
-            sentinel_metrics={"sentinel_drop": float(review.sentinel_drop or 0.0)},
-        )
-        self.atlas.add_node(new_node)
-        origin_node = self.atlas.nodes[origin_node_id]
-        self.atlas.add_transition(
-            origin_node_id,
-            str(node_id),
-            min_path_impedance=min(float(origin_node.relative_impedance), float(review.relative_impedance)),
-            max_path_horizon_risk=max(float(origin_node.passive_horizon_risk), float(review.horizon_risk)),
-            bidirectional=True,
-            metadata={"sequence_num": ratchet_rep.sequence_num, "batch_id": proposal_batch.batch_id},
-        )
-        self.atlas = sign_morphospace_atlas(self.atlas, signing_key)
-        strict_pqc = "ml-dsa-87" in ((self.atlas.signature_envelope or {}).get("required_algs") or ())
-        atlas_ver = verify_morphospace_atlas(self.atlas, eff_pub, strict_pqc=strict_pqc)
+            ratchet_rep = replace(ratchet_rep, cartridge_path=str(output))
+            # Never mutate the live atlas or candidate until publication succeeds.
+            atlas = deepcopy(self.atlas)
+            new_node = MorphospaceNode(
+                node_id=str(node_id),
+                basin_id=str(basin_id),
+                phenotype_vector=torch.tensor(review.phenotype_vector_list, dtype=torch.float64),
+                relative_impedance=float(review.relative_impedance),
+                per_layer_relative_impedance=dict(review.per_layer_relative_impedance),
+                bottleneck_layer_idx=int(review.bottleneck_layer_idx),
+                passive_horizon_risk=float(review.horizon_risk),
+                viable=True,
+                regime=str(review.judgment_regime),
+                max_exit_diff=0.0,
+                trait_scores={"stress_reduction": float(review.stress_reduction_pct) / 100.0},
+                metadata={
+                    "candidate_id": candidate_id,
+                    "cartridge_path": ratchet_rep.cartridge_path,
+                    "cartridge_sha384": ratchet_rep.cartridge_sha384,
+                    "sequence_num": ratchet_rep.sequence_num,
+                    "actuator_kind": review.actuator_kind,
+                },
+                sentinel_passed=True,
+                sentinel_metrics={"sentinel_drop": float(review.sentinel_drop or 0.0)},
+            )
+            atlas.add_node(new_node)
+            origin_node = atlas.nodes[origin_node_id]
+            atlas.add_transition(
+                origin_node_id,
+                str(node_id),
+                min_path_impedance=min(float(origin_node.relative_impedance), float(review.relative_impedance)),
+                max_path_horizon_risk=max(float(origin_node.passive_horizon_risk), float(review.horizon_risk)),
+                bidirectional=True,
+                metadata={"sequence_num": ratchet_rep.sequence_num, "batch_id": proposal_batch.batch_id},
+            )
+            atlas = sign_morphospace_atlas(atlas, signing_key)
+            strict_pqc = "ml-dsa-87" in ((atlas.signature_envelope or {}).get("required_algs") or ())
+            atlas_ver = verify_morphospace_atlas(atlas, eff_pub, strict_pqc=strict_pqc)
 
-        route = self.atlas.plan_geodesic_trajectory(origin_node_id, str(node_id))
-        ret = self.atlas.plan_zero_exit_return(str(node_id), stem_id=self.stem_node_id)
+            route = atlas.plan_geodesic_trajectory(origin_node_id, str(node_id))
+            ret = atlas.plan_zero_exit_return(str(node_id), stem_id=self.stem_node_id)
 
-        cand.status = "APPROVED_SIGNED"
-        cand.signed_cartridge_path = ratchet_rep.cartridge_path
-        cand.decision_signer = ratchet_rep.human_signer_name
-        cand.decision_role = signer_role
-        cand.ledger_entry_index = ratchet_rep.ledger_entry_index
-        cand.ledger_entry_hash = ratchet_rep.ledger_head_sha384
-        self.allostasis.save_state()
+            if not route.reachable or not ret.reachable or ret.total_action_cost != 0.0:
+                raise StarbodyPolicyError("Promotion requires a reachable node and exact zero-exit route.")
+            cand = deepcopy(cand)
+            cand.status = "APPROVED_SIGNED"
+            cand.signed_cartridge_path = ratchet_rep.cartridge_path
+            cand.decision_signer = ratchet_rep.human_signer_name
+            cand.decision_role = signer_role
+            cand.ledger_entry_index = ratchet_rep.ledger_entry_index
+            cand.ledger_entry_hash = ratchet_rep.ledger_head_sha384
+            staged_engine = copy(self.allostasis)
+            staged_engine.candidates = {**self.allostasis.candidates, candidate_id: cand}
+            staged_engine.state_path = stage / "state"
+            staged_engine.save_state()
 
-        report = DevelopmentalPromotionReport(
-            schema=DEVELOPMENTAL_LOOP_SCHEMA,
-            candidate_id=candidate_id,
-            node_id=str(node_id),
-            basin_id=str(basin_id),
-            sequence_num=ratchet_rep.sequence_num,
-            scope_id=self.scope_id,
-            ratchet_report=ratchet_rep,
-            atlas_verification=atlas_ver,
-            route_to_node=route.to_dict(),
-            zero_exit_return=ret.to_dict(),
-            vis_frame_verified=bool(ratchet_rep.vis_frame is not None and ratchet_rep.vis_frame_sha384 is not None),
-        )
+            report = DevelopmentalPromotionReport(
+                schema=DEVELOPMENTAL_LOOP_SCHEMA,
+                candidate_id=candidate_id,
+                node_id=str(node_id),
+                basin_id=str(basin_id),
+                sequence_num=ratchet_rep.sequence_num,
+                scope_id=self.scope_id,
+                ratchet_report=ratchet_rep,
+                atlas_verification=atlas_ver,
+                route_to_node=route.to_dict(),
+                zero_exit_return=ret.to_dict(),
+                vis_frame_verified=bool(ratchet_rep.vis_frame is not None and ratchet_rep.vis_frame_sha384 is not None),
+            )
+            # Reject non-round-trippable snapshots before making the decision durable.
+            verify_morphospace_atlas(MorphospaceAtlas.from_dict(atlas.to_dict()), eff_pub)
+            tx.seal(atlas, report, signing_key, eff_pub)
+            return self._finish_publication(tx.read(eff_pub), eff_pub)
+
+    def recover_promotion(self, *, public_key: Any) -> Optional[DevelopmentalPromotionReport]:
+        """Resume sealed writes or restore the latest signed result after restart.
+
+        Supply the independently provisioned promotion public key. No new
+        approval, private key or replay increment is involved.
+        """
+        tx = self._publication
+        with tx.lock():
+            if not tx.pending.exists() and not tx.latest.exists():
+                return None
+            plan = tx.read(public_key)
+            with tx.destinations(plan["targets"]["cartridge"], plan["targets"]["ledger"]):
+                return self._finish_publication(plan, public_key)
+
+    def _finish_publication(self, plan, public_key) -> DevelopmentalPromotionReport:
+        tx = self._publication
+        atlas = MorphospaceAtlas.from_dict(plan["atlas"])
+        verify_morphospace_atlas(atlas, public_key)
+        if atlas.atlas_id != self.atlas.atlas_id or atlas.backbone_id != self.atlas.backbone_id:
+            raise StarbodyPolicyError("Promotion belongs to another Atlas.")
+        data = dict(plan["report"])
+        ratchet = HelicalRatchetCommitReport(**data.pop("ratchet_report"))
+        report = DevelopmentalPromotionReport(**data, ratchet_report=ratchet)
+        if tx.pending.exists():
+            tx.finish(plan)
+        else:
+            tx.verify_committed(plan)
+        self.sequence_guard._load()
+        if self.sequence_guard.last_sequence_for(self.scope_id) != report.sequence_num:
+            raise StarbodyIntegrityError("Recovered promotion does not match replay watermark.")
+        self.allostasis.load_state(keep_charter=True)
+        candidate = self.allostasis.candidates.get(report.candidate_id)
+        if candidate is None or candidate.signed_cartridge_path != ratchet.cartridge_path:
+            raise StarbodyIntegrityError("Recovered candidate does not match the published cartridge.")
+        self.atlas = atlas
+        if self.last_promotion and self.last_promotion.sequence_num == report.sequence_num:
+            return self.last_promotion
         self.last_promotion = report
         self._promotion_history.append(report.to_dict())
         if len(self._promotion_history) > 32:

@@ -10,6 +10,7 @@ Connects existing Starbody subsystems into one auditable developmental cycle:
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
@@ -21,7 +22,7 @@ import torch
 from starbody.allostasis import AllostaticCandidate, AllostaticLoopEngine, AllostaticStressEpisode
 from starbody.attestation import HumanAttestationBuilder, is_valid_human_identity
 from starbody.cartridge import public_key_from_signing_key, verify_cartridge
-from starbody.crypto import StarbodyIntegrityError, StarbodyPolicyError
+from starbody.crypto import StarbodyIntegrityError, StarbodyPolicyError, load_public_key, strict_json_bytes, compute_digests
 from starbody.escalation import (
     EscalationDecision,
     fold_pareto_candidates,
@@ -66,7 +67,9 @@ class DevelopmentalCandidateReview:
     horizon_risk: float
     sentinel_drop: Optional[float]
     sentinel_passed: bool
-    zero_exit_diff: float
+    zero_exit_diff: Optional[float]
+    delta_sha384: str
+    shadow_metadata_sha384: str
     min_angle_to_atlas_rad: float
     acquisition_score: float
     nearest_node_id: str
@@ -159,14 +162,21 @@ class DevelopmentalLoopOrchestrator:
         stem_node_id: str = "stem",
         max_sentinel_drop: float = 0.05,
         coupled_risk_ceiling: float = 3.0,
+        reviewer_public_key: Any = None,
+        candidate_sentinel: Optional[Callable[[AllostaticCandidate], float]] = None,
+        zero_exit_probe: Optional[Callable[[AllostaticCandidate], float]] = None,
     ) -> None:
-        if float(max_sentinel_drop) <= 0.0:
+        if not math.isfinite(float(max_sentinel_drop)) or float(max_sentinel_drop) <= 0.0:
             raise ValueError("max_sentinel_drop must be > 0.0.")
-        if float(coupled_risk_ceiling) <= 0.0:
+        if not math.isfinite(float(coupled_risk_ceiling)) or float(coupled_risk_ceiling) <= 0.0:
             raise ValueError("coupled_risk_ceiling must be > 0.0.")
         if not str(lineage_id or "").strip():
             raise ValueError("lineage_id must be non-empty.")
 
+        # Resolve paths/keysets once at provisioning. A promotion request cannot select its reviewer.
+        self._reviewer_public_key = load_public_key(reviewer_public_key) if reviewer_public_key is not None else None
+        self._candidate_sentinel = candidate_sentinel
+        self._zero_exit_probe = zero_exit_probe
         self.temporal_os = temporal_os
         self.atlas = atlas
         self.allostasis = allostasis
@@ -279,6 +289,8 @@ class DevelopmentalLoopOrchestrator:
         judgments: List[Dict[str, Any]] = []
 
         for idx, spec in enumerate(candidate_specs):
+            if {"sentinel_drop", "sentinel_fn", "override_zero_exit_diff"}.intersection(spec):
+                raise StarbodyPolicyError("Candidate specs cannot supply evaluation evidence or overrides.")
             cand_label = str(spec.get("label") or f"dev_cand_{idx}")
             ep_ids = spec.get("episode_ids")
             tp_override = spec.get("target_pairs_override")
@@ -326,22 +338,18 @@ class DevelopmentalLoopOrchestrator:
             )
             bottleneck_l = int(imp_rep.bottleneck_layer_idx) if imp_rep is not None else int(cand.layers[-1])
 
-            # Disjoint sentinel check (explicit drop, callable, or TemporalOS registered probes)
-            sent_drop: Optional[float] = None
-            if spec.get("sentinel_drop") is not None:
-                sent_drop = float(spec["sentinel_drop"])
-            elif callable(spec.get("sentinel_fn")):
-                sent_drop = float(spec["sentinel_fn"]())
-            elif self.temporal_os._sentinel_probes:
-                sent_drop = float(self.temporal_os.evaluate_sentinel_probes()["max_drop"])
-            if sent_drop is not None and not math.isfinite(sent_drop):
-                raise ValueError(f"Non-finite sentinel_drop for candidate {cand_label!r}: {sent_drop!r}")
-            sent_passed = bool(sent_drop is not None and sent_drop <= self.max_sentinel_drop)
-
-            if spec.get("override_zero_exit_diff") is not None:
-                z_exit = float(spec["override_zero_exit_diff"])
-            else:
-                z_exit = float(cand.interference_certificate.get("zero_exit_diff", 0.0))
+            # Measure the synthesized shadow, never an unrelated active runtime.
+            bundle = self.allostasis._candidate_tensors[cand.candidate_id]
+            delta = compute_tensors_sha384(bundle["tensors"])
+            metadata_digest = self._metadata_digest(bundle["manifest"], bundle["receipt"])
+            sent_drop = self._candidate_sentinel(cand) if self._candidate_sentinel else None
+            z_exit = cand.interference_certificate.get("zero_exit_diff")
+            if z_exit is None and self._zero_exit_probe:
+                z_exit = self._zero_exit_probe(cand)
+            for name, value in (("sentinel_drop", sent_drop), ("zero_exit_diff", z_exit)):
+                if value is not None and (isinstance(value, bool) or not math.isfinite(value) or value < 0):
+                    raise StarbodyPolicyError(f"Invalid measured {name} for {cand_label!r}.")
+            sent_passed = sent_drop is not None and sent_drop <= self.max_sentinel_drop
 
             pvec = spec["phenotype_vector"]
             if not isinstance(pvec, torch.Tensor):
@@ -369,6 +377,8 @@ class DevelopmentalLoopOrchestrator:
                 "h_risk": h_risk,
                 "per_layer_z": per_layer_z,
                 "bottleneck_l": bottleneck_l,
+                "delta_sha384": delta,
+                "shadow_metadata_sha384": metadata_digest,
                 "sent_drop": sent_drop,
                 "sent_passed": sent_passed,
                 "zero_exit_diff": z_exit,
@@ -393,7 +403,9 @@ class DevelopmentalLoopOrchestrator:
                 rej.append("missing_independent_sentinel_drop")
             elif not bool(jinfo["sent_passed"]):
                 rej.append(f"sentinel_drop_exceeded:{jinfo['sent_drop']:.4f}>{self.max_sentinel_drop:.4f}")
-            if float(jinfo["zero_exit_diff"]) != 0.0:
+            if jinfo["zero_exit_diff"] is None:
+                rej.append("missing_zero_exit_measurement")
+            elif float(jinfo["zero_exit_diff"]) != 0.0:
                 rej.append(f"zero_exit_violation:{jinfo['zero_exit_diff']:.2e}")
             c_risk = jinfo["coupled_risk"]
             if c_risk is not None and c_risk >= self.coupled_risk_ceiling:
@@ -416,7 +428,9 @@ class DevelopmentalLoopOrchestrator:
                 horizon_risk=float(jinfo["h_risk"]),
                 sentinel_drop=jinfo["sent_drop"],
                 sentinel_passed=bool(jinfo["sent_passed"]),
-                zero_exit_diff=float(jinfo["zero_exit_diff"]),
+                zero_exit_diff=jinfo["zero_exit_diff"],
+                delta_sha384=jinfo["delta_sha384"],
+                shadow_metadata_sha384=jinfo["shadow_metadata_sha384"],
                 min_angle_to_atlas_rad=float(rec.min_angle_to_atlas_rad),
                 acquisition_score=float(rec.acquisition_score),
                 nearest_node_id=str(rec.nearest_node_id),
@@ -471,8 +485,57 @@ class DevelopmentalLoopOrchestrator:
             escalation_brief_sha384=str(esc_dec.brief_sha384),
         )
         self.last_batch = batch
-        self._batches_by_id[batch.batch_id] = batch
+        self._batches_by_id[batch.batch_id] = deepcopy(batch)
         return batch
+
+    @staticmethod
+    def _metadata_digest(manifest: Mapping[str, Any], receipt: Mapping[str, Any]) -> str:
+        return compute_digests(strict_json_bytes({"manifest": manifest, "receipt": receipt}))["sha384"]
+
+    def approval_builder(self) -> HumanAttestationBuilder:
+        """Return the record format for an external reviewer. No signing key is stored here."""
+        return HumanAttestationBuilder(
+            context=HELICAL_RATCHET_ATTESTATION_CONTEXT,
+            regulation=f"Starbody Helical Ratchet Governance ({self.temporal_os.profile.domain_id})",
+            record_format=HELICAL_RATCHET_RECORD_FORMAT,
+        )
+
+    def build_promotion_payload(
+        self, *, proposal_batch: DevelopmentalProposalBatch, candidate_id: str,
+        node_id: str, basin_id: str, domain_metadata: Mapping[str, Any], sequence_num: int,
+        origin_node_id: str = "stem", pitch: float = 0.12,
+        e_perp_observed: Optional[float] = None, secular_z: float = 1.0,
+    ) -> Dict[str, Any]:
+        """Prepare the exact approval artifact for independent review before promotion."""
+        batch = self._batches_by_id.get(proposal_batch.batch_id)
+        if batch is None or strict_json_bytes(batch.to_dict()) != strict_json_bytes(proposal_batch.to_dict()):
+            raise StarbodyPolicyError("Unknown or modified developmental proposal batch.")
+        if candidate_id not in batch.admissible_ids:
+            raise StarbodyPolicyError("Cannot approve an inadmissible candidate.")
+        review = next(r for r in batch.reviews if r.candidate_id == candidate_id)
+        cand = self.allostasis.candidates[candidate_id]
+        ep = e_perp_observed if e_perp_observed is not None else cand.interference_certificate.get("protected_leak_max", 0.0)
+        payload = build_ratchet_attestation_payload(
+            domain_id=batch.domain_id, scope_id=self.scope_id,
+            sequence_num=self.sequence_guard.check(self.scope_id, sequence_num),
+            pitch=pitch, e_perp_observed=ep, secular_z=secular_z, delta_sha384=review.delta_sha384,
+        )
+        payload.update({
+            "schema": "starbody.developmental_approval.v1",
+            "batch_id": batch.batch_id, "lineage_id": batch.lineage_id,
+            "escalation_brief_sha384": batch.escalation_brief_sha384,
+            "candidate_id": candidate_id, "node_id": node_id, "basin_id": basin_id,
+            "origin_node_id": origin_node_id, "domain_metadata": deepcopy(dict(domain_metadata)),
+            "sentinel_drop": review.sentinel_drop, "zero_exit_diff": review.zero_exit_diff,
+            "shadow_metadata_sha384": review.shadow_metadata_sha384,
+            "review_sha384": compute_digests(strict_json_bytes(review.to_dict()))["sha384"],
+        })
+        return payload
+
+    @staticmethod
+    def _fingerprints(public_key: Any) -> set[str]:
+        keys = load_public_key(public_key)
+        return {key.fingerprint_sha384 for key in (keys.values() if isinstance(keys, dict) else [keys])}
 
     def promote_with_human_attestation(
         self,
@@ -517,7 +580,35 @@ class DevelopmentalLoopOrchestrator:
         if origin_node_id not in self.atlas.nodes:
             raise KeyError(f"origin_node_id '{origin_node_id}' not found in MorphospaceAtlas.")
 
-        seq_checked = self.sequence_guard.check(self.scope_id, sequence_num)
+        expected = self.build_promotion_payload(
+            proposal_batch=proposal_batch, candidate_id=candidate_id, node_id=node_id, basin_id=basin_id,
+            domain_metadata=domain_metadata, sequence_num=sequence_num, origin_node_id=origin_node_id,
+            pitch=pitch, e_perp_observed=e_perp_observed, secular_z=secular_z,
+        )
+        seq_checked = expected["sequence_num"]
+        if not self._reviewer_public_key or attestation_record is None:
+            raise StarbodyPolicyError("A pinned reviewer key and independent signed approval are required.")
+        reviewer_keys = self._fingerprints(self._reviewer_public_key)
+        if attestation_public_key is not None and self._fingerprints(attestation_public_key) != reviewer_keys:
+            raise StarbodyPolicyError("Cannot override the pinned reviewer key.")
+        eff_pub = public_key_from_signing_key(signing_key)
+        if reviewer_keys & (self._fingerprints(eff_pub) | self._fingerprints(self.temporal_os.public_key)):
+            raise StarbodyPolicyError("Reviewer and promotion signing keys must be independent.")
+        if public_key is not None and self._fingerprints(public_key) != self._fingerprints(eff_pub):
+            raise StarbodyPolicyError("Promotion public key does not match signing key.")
+        att_rec = deepcopy(dict(attestation_record))
+        # commit_helical_ratchet verifies this exact signed record before writing anything.
+        manifestation = att_rec.get("manifestation")
+        if not isinstance(manifestation, Mapping) or (
+            manifestation.get("signing_meaning") != "approval"
+            or manifestation.get("human_signer_name") != human_signer_name
+            or manifestation.get("signer_role") != signer_role
+        ):
+            raise StarbodyPolicyError("Expected approval by the specified human signer and role.")
+        if strict_json_bytes(att_rec.get("artifact")) != strict_json_bytes(expected):
+            raise StarbodyPolicyError("Approval does not match the reviewed promotion.")
+        if node_id in self.atlas.nodes:
+            raise StarbodyPolicyError("Promotion requires a new atlas node.")
 
         cand = self.allostasis.candidates[candidate_id]
         if candidate_id in self.allostasis._candidate_tensors:
@@ -533,42 +624,12 @@ class DevelopmentalLoopOrchestrator:
             manifest_raw = dict(ver_sh.manifest)
             receipt_raw = dict(ver_sh.receipt)
 
-        eff_ep = (
-            float(e_perp_observed)
-            if e_perp_observed is not None
-            else float(cand.interference_certificate.get("protected_leak_max", 0.0))
-        )
-        delta_sha384 = compute_tensors_sha384(tensors)
-        eff_pub = public_key if public_key is not None else public_key_from_signing_key(signing_key)
+        if compute_tensors_sha384(tensors) != expected["delta_sha384"]:
+            raise StarbodyIntegrityError("Candidate tensors changed after evaluation.")
+        if self._metadata_digest(manifest_raw, receipt_raw) != review.shadow_metadata_sha384:
+            raise StarbodyIntegrityError("Shadow metadata changed after evaluation.")
         eff_ledger = Path(ledger_path) if ledger_path is not None else self.allostasis.ledger_path
         domain_id = self.temporal_os.profile.domain_id
-
-        if attestation_record is None:
-            builder = HumanAttestationBuilder(
-                context=HELICAL_RATCHET_ATTESTATION_CONTEXT,
-                regulation=f"Starbody Helical Ratchet Governance ({domain_id})",
-                record_format=HELICAL_RATCHET_RECORD_FORMAT,
-            )
-            payload = build_ratchet_attestation_payload(
-                domain_id=domain_id,
-                scope_id=self.scope_id,
-                sequence_num=seq_checked,
-                pitch=float(pitch),
-                e_perp_observed=eff_ep,
-                secular_z=float(secular_z),
-                delta_sha384=delta_sha384,
-            )
-            att_rec = builder.build_and_sign_record(
-                payload,
-                human_signer_name=human_signer_name,
-                signer_role=signer_role,
-                signing_meaning="approval",
-                signing_key=signing_key,
-            )
-            att_pub = eff_pub
-        else:
-            att_rec = attestation_record
-            att_pub = attestation_public_key if attestation_public_key is not None else eff_pub
 
         manifest_spec = {
             k: v
@@ -586,20 +647,21 @@ class DevelopmentalLoopOrchestrator:
             output_cartridge_path=output_cartridge_path,
             manifest_spec=manifest_spec,
             tensors=tensors,
-            domain_metadata=domain_metadata,
+            domain_metadata=expected["domain_metadata"],
             sequence_guard=self.sequence_guard,
-            pitch=float(pitch),
-            e_perp_observed=eff_ep,
-            secular_z=float(secular_z),
+            pitch=expected["pitch"],
+            e_perp_observed=expected["e_perp_observed"],
+            secular_z=expected["secular_z"],
             signing_key=signing_key,
             signing_profile=signing_profile,
             attestation_record=att_rec,
-            attestation_public_key=att_pub,
+            attestation_public_key=self._reviewer_public_key,
             ledger_path=eff_ledger,
             emit_vis_frame=emit_vis_frame,
             prev_vis_frame_sha384=prev_vis_frame_sha384,
             extra_receipt={
                 "developmental_review": review.to_dict(),
+                "developmental_approval": att_rec,
                 "shadow_receipt": receipt_raw,
             },
         )
@@ -616,13 +678,13 @@ class DevelopmentalLoopOrchestrator:
             viable=True,
             regime=str(review.judgment_regime),
             max_exit_diff=0.0,
-            trait_scores={"stress_reduction": float(cand.best_stress_reduction_pct) / 100.0},
+            trait_scores={"stress_reduction": float(review.stress_reduction_pct) / 100.0},
             metadata={
                 "candidate_id": candidate_id,
                 "cartridge_path": ratchet_rep.cartridge_path,
                 "cartridge_sha384": ratchet_rep.cartridge_sha384,
                 "sequence_num": ratchet_rep.sequence_num,
-                "actuator_kind": cand.actuator_kind,
+                "actuator_kind": review.actuator_kind,
             },
             sentinel_passed=True,
             sentinel_metrics={"sentinel_drop": float(review.sentinel_drop or 0.0)},

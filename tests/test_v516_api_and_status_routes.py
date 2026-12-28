@@ -263,7 +263,9 @@ def test_serving_status_routes_morphospace_and_development(tmp_path: Path) -> No
         chaos_anchors=eye[8:12],
         signing_key=sk,
     )
-    j_stack = ApexJudgmentLayers.default_stack(anchors={"v516_lin": anc}, public_keys={"v516_lin": pub_p})
+    j_stack = ApexJudgmentLayers.default_stack(
+        anchors={"v516_lin": anc}, public_keys={"v516_lin": pub_p}, stiff_absorption_floor=0.85,
+    )
     atlas = MorphospaceAtlas(
         atlas_id="v516_atlas",
         backbone_id="ToyLM",
@@ -300,7 +302,11 @@ def test_serving_status_routes_morphospace_and_development(tmp_path: Path) -> No
         ledger_path=ledger_p,
         sequence_guard=tos.sequence_guard,
     )
+    # Synthetic sentinel and separate reviewer vault for this toy fixture only.
+    review_sk, review_pk, _, _ = ensure_default_pqc_signing_key(vault / "reviewer")
     orch = DevelopmentalLoopOrchestrator(
+        reviewer_public_key=review_pk,
+        candidate_sentinel=lambda cand: 0.01,
         temporal_os=tos,
         atlas=atlas,
         allostasis=allo,
@@ -346,18 +352,14 @@ def test_serving_status_routes_morphospace_and_development(tmp_path: Path) -> No
                 "features": eye[0],
                 "impedance_report": imp_ok,
                 "horizon_risk": 1.05,
-                "sentinel_drop": 0.01,
             }
         ],
     )
-    orch.promote_with_human_attestation(
+    proposal = dict(
         proposal_batch=batch,
         candidate_id=batch.reviews[0].candidate_id,
         node_id="safe_v1",
         basin_id="safe",
-        human_signer_name="Dr. Elena Vance",
-        signer_role="Safety Lead",
-        signing_key=sk,
         domain_metadata={
             "robot_kinematics_id": "cobot-6dof",
             "wcet_ms_budget": 10.0,
@@ -365,9 +367,16 @@ def test_serving_status_routes_morphospace_and_development(tmp_path: Path) -> No
             "deployment_mode": "weight_fold_or_cudagraph",
         },
         sequence_num=1,
-        output_cartridge_path=vault / "promoted.starbody",
-        ledger_path=ledger_p,
     )
+    reviewer = dict(human_signer_name="Dr. Elena Vance", signer_role="Safety Lead")
+    payload = orch.build_promotion_payload(**proposal)
+    approval = orch.approval_builder().build_and_sign_record(
+        payload, **reviewer, signing_meaning="approval", signing_key=review_sk,
+    )
+    promotion = dict(
+        **proposal, **reviewer, signing_key=sk, output_cartridge_path=vault / "promoted.starbody", ledger_path=ledger_p,
+    )
+    orch.promote_with_human_attestation(**promotion, attestation_record=approval)
 
     rt = StarbodyServingRuntime(model, model_name="ToyLM", temporal_os=tos)
     rt.register_developmental_orchestrator(orch)

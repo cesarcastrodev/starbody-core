@@ -1102,6 +1102,8 @@ class StarbodyServingRuntime:
         max_tokens: int = 48,
         temperature: float = 0.0,
         steering: Optional[Dict[str, Any]] = None,
+        *,
+        _measure_base_delta: bool = False,
     ) -> Dict[str, Any]:
         spec = steering or {"cartridge": None, "dose_s": 0.0, "position_mode": "all", "guard": True}
         cname = spec.get("cartridge")
@@ -1120,6 +1122,10 @@ class StarbodyServingRuntime:
                 cartridge_name=cname,
             )
             ctx = knob.attach(self.adapter, dose_s=dose_val, position_mode=pos_mode)
+
+        base_out = None
+        if _measure_base_delta and not (self.adapter.tokenizer is not None and hasattr(self.model, "generate")):
+            base_out = _extract_primary(self.adapter.forward_item(prompt_text)).detach().float().clone()
 
         cap_holder: Dict[str, Optional[torch.Tensor]] = {"vec": None}
         cap_handle = self._attach_capture_hook(cap_holder) if self.temporal_os is not None else None
@@ -1220,7 +1226,7 @@ class StarbodyServingRuntime:
             cp_verdict["guard_decode_mode"] = self.guard_decode_mode
             steering_info["control_plane"] = cp_verdict
 
-        return {
+        result = {
             "text": text,
             "prompt_tokens": in_len,
             "completion_tokens": comp_toks,
@@ -1229,6 +1235,9 @@ class StarbodyServingRuntime:
             "vram_peak_mb": _peak_vram_mb(self.adapter.device),
             "steering": steering_info,
         }
+        if base_out is not None:
+            result["delta_l2_from_base"] = float(torch.linalg.norm(to_float64_safe(t_out - base_out)).item())
+        return result
 
     def stream_single(
         self,
@@ -1531,9 +1540,34 @@ class StarbodyServingRuntime:
         clamped_doses: List[float] = []
         for d in doses:
             fd = float(d)
+            if not math.isfinite(fd):
+                raise ValueError("Batch doses must be finite.")
             if strict_bounds and abs(fd) > ceiling + 1e-12:
                 raise ValueError(f"Batch dose {fd} exceeds ceiling s_cert={ceiling}.")
             clamped_doses.append(max(-ceiling, min(ceiling, fd)))
+
+        # A controlled batch is an ordered set of turns. Each row must observe
+        # any damping or halt triggered by its predecessor, including sentinel hits.
+        if self.temporal_os is not None:
+            started = time.perf_counter()
+            rows = []
+            for idx, (prompt, dose) in enumerate(zip(prompts, clamped_doses)):
+                out = self.generate_single(
+                    prompt, max_tokens=min(128, max_tokens),
+                    steering={"cartridge": cartridge_name, "dose_s": dose, "position_mode": position_mode},
+                    _measure_base_delta=True,
+                )
+                rows.append({
+                    **out, "row_index": idx, "prompt": prompt,
+                    "requested_dose_s": float(doses[idx]),
+                    "dose_s": out["steering"]["effective_dose_s"],
+                })
+            return {
+                "model": self.model_name, "cartridge": cartridge_name,
+                "batch_size": len(rows), "position_mode": position_mode,
+                "batch_latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                "vram_peak_mb": _peak_vram_mb(self.adapter.device), "results": rows,
+            }
 
         knob, _ = self._build_cartridge_knob(ver, chosen_dose=0.0, guard=False, position_mode=position_mode)
         tok = self.adapter.tokenizer

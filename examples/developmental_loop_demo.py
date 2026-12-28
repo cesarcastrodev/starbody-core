@@ -145,6 +145,7 @@ def main() -> None:
             min_impedance_floor=0.70,
         )
         j_stack = ApexJudgmentLayers.default_stack(
+            stiff_absorption_floor=0.85,
             anchors={"clinical_demo": anchor},
             public_keys={"clinical_demo": pub_p},
         )
@@ -185,7 +186,11 @@ def main() -> None:
             ledger_path=ledger_p,
             sequence_guard=tos.sequence_guard,
         )
+        # Synthetic sentinel and separate reviewer vault for this toy fixture only.
+        review_sk, review_pk, _, _ = ensure_default_pqc_signing_key(vault / "reviewer")
         orch = DevelopmentalLoopOrchestrator(
+            reviewer_public_key=review_pk,
+            candidate_sentinel=lambda cand: 0.25 if cand.label == "sentinel_cliff_fail" else 0.01,
             temporal_os=tos,
             atlas=atlas,
             allostasis=allostasis,
@@ -208,7 +213,6 @@ def main() -> None:
                     "features": eye[0],
                     "impedance_report": _make_imp(0.96),
                     "horizon_risk": 1.4,
-                    "sentinel_drop": 0.01,
                 },
                 {
                     "label": "viable_balanced",
@@ -216,7 +220,6 @@ def main() -> None:
                     "features": eye[0],
                     "impedance_report": _make_imp(0.92),
                     "horizon_risk": 1.8,
-                    "sentinel_drop": 0.02,
                 },
                 {
                     "label": "sentinel_cliff_fail",
@@ -224,7 +227,6 @@ def main() -> None:
                     "features": eye[0],
                     "impedance_report": _make_imp(0.95),
                     "horizon_risk": 1.2,
-                    "sentinel_drop": 0.25,
                 },
             ],
         )
@@ -257,19 +259,23 @@ def main() -> None:
         assert ai_blocked is True
 
         # 4. Valid human PQC promotion via commit_helical_ratchet
-        promo = orch.promote_with_human_attestation(
+        proposal = dict(
             proposal_batch=batch,
             candidate_id=pick_id,
             node_id="triage_v1",
             basin_id="triage_safe",
-            human_signer_name="Dr. Elena Vance",
-            signer_role="Clinical Safety Officer",
-            signing_key=sk,
             domain_metadata=dom_meta,
             sequence_num=1,
-            output_cartridge_path=promoted_path,
-            ledger_path=ledger_p,
         )
+        reviewer = dict(human_signer_name="Dr. Elena Vance", signer_role="Clinical Safety Officer")
+        payload = orch.build_promotion_payload(**proposal)
+        approval = orch.approval_builder().build_and_sign_record(
+            payload, **reviewer, signing_meaning="approval", signing_key=review_sk,
+        )
+        promotion = dict(
+            **proposal, **reviewer, signing_key=sk, output_cartridge_path=promoted_path, ledger_path=ledger_p,
+        )
+        promo = orch.promote_with_human_attestation(**promotion, attestation_record=approval)
         assert promo.ratchet_report.vis_frame is not None
         verify_vis_frame(promo.ratchet_report.vis_frame)
 

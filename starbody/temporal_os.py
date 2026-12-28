@@ -350,6 +350,9 @@ class StarbodyTemporalOS:
         self._reflex_absorbed: int = 0
         self._reflex_flags: int = 0
         self._reflex_sentinel_triggers: int = 0
+        self._sentinel_audit_eligible = 0
+        self._sentinel_audits = 0
+        self._sentinel_audit_breaches = 0
         self._control_overhead_ms_samples: List[float] = []
         self._tier3_halts_total: int = 0
         self._tool_blocks_total: int = 0
@@ -760,6 +763,7 @@ class StarbodyTemporalOS:
                     "absorbed_by_stiff_impedance": absorbed_by_stiff,
                     "coupled_breach": coupled_breach,
                     "stage3_sentinel_invoked": False,
+                    "sentinel_audit": False,
                 }
             else:
                 reflex_flagged = False
@@ -773,11 +777,26 @@ class StarbodyTemporalOS:
                 and self._sentinel_probes
                 and (reflex_flagged or coupled_breach)
             )
-            if (run_sentinel_probes and self._sentinel_probes) or trigger_sentinel_lazy:
+            # Use one agent's verifiable broker draw so the audit probability
+            # stays constant as agents are added. Also audit the first eligible turn.
+            audit = False
+            if (lazy_sentinel_on_reflex and reflex_arc is not None and self._sentinel_probes
+                    and not run_sentinel_probes and not trigger_sentinel_lazy):
+                self._sentinel_audit_eligible += 1
+                audit = self.config.audit_wake_prob > 0 and (
+                    self._sentinel_audit_eligible == 1
+                    or self.config.agent_ids[0] in clk_entry["audit_wake_agents"]
+                )
+            if (run_sentinel_probes and self._sentinel_probes) or trigger_sentinel_lazy or audit:
                 probe_res = self.evaluate_sentinel_probes()
                 eff_cf_drop = max(eff_cf_drop, float(probe_res["max_drop"]))
                 if reflex_arc is not None:
                     reflex_arc["stage3_sentinel_invoked"] = True
+                    reflex_arc["sentinel_audit"] = audit
+                if audit:
+                    self._sentinel_audits += 1
+                    if probe_res["max_drop"] > self.profile.counterfactual_drop_cap:
+                        self._sentinel_audit_breaches += 1
                 if trigger_sentinel_lazy and not run_sentinel_probes:
                     self._reflex_sentinel_triggers += 1
 
@@ -1169,6 +1188,9 @@ class StarbodyTemporalOS:
                     "absorbed_by_stiff_impedance": int(self._reflex_absorbed),
                     "judgment_flags": int(self._reflex_flags),
                     "lazy_sentinel_triggers": int(self._reflex_sentinel_triggers),
+                    "sentinel_audit_eligible": self._sentinel_audit_eligible,
+                    "sentinel_audits": self._sentinel_audits,
+                    "sentinel_audit_breaches": self._sentinel_audit_breaches,
                 },
             }
 

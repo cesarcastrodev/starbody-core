@@ -11,7 +11,7 @@ These notes describe particular versions and experiments. Historical results ref
 
 ```mermaid
 flowchart TB
-  subgraph Kernel["starbody-core Transversal Kernel (v5.11.0)"]
+  subgraph Kernel["starbody-core Transversal Kernel (v5.16.0)"]
     K1["crypto & trust store<br/>ML-DSA-87/65 + Ed25519 + SHA-384"]
     K2["cartridge v2.0.0 & registry<br/>Zero-pickle safetensors + verify-before-decompress"]
     K3["distill & compose<br/>SO(k) / Matrix-free LoRA + wrap_peft_lora / unwrap_peft_lora"]
@@ -59,6 +59,20 @@ At runtime, `starbody.get_domain_profile()`, `starbody.list_domain_profiles()`, 
 
 - **Immediate Pilot Wedges:** **Edge / Robotics / Space compact OTA** (`296–843 KB` `int8` cartridges, persistent reboot-safe anti-replay, telemetry rollbacks) and **horizontal PEFT CI/CD signing** (`starbody wrap-lora --quantize-int8` / `unwrap-lora`).
 - **Core Long-Term Vertical Goals:** **Healthcare** (clinical AI SaMD FDA PCCP boundary gating, Intended Use drift blocking, isolated ISO 13485 QMS ledger logging) and **Pharmacology** (polypharmacology Lie composition conflict auditing, ALCOA+ `SHA-384` bindings, FDA 21 CFR Part 11 human electronic attestation envelopes, DURC biosecurity gating) are first-class target verticals built on the same kernel. Reaching production clinical/GxP readiness requires KMS/HSM key custody, X.509/OIDC binding through `HumanAttestationBuilder(..., identity_verifier=...)`, external cryptographic audit, multi-seed 7B+ domain benchmarks, and partner regulatory qualification.
+
+---
+
+## What's New in `v5.12.0`–`v5.16.0` — Apex Judgment Layers, `MorphospaceAtlas` (Study Y), Unified Live Spine, Closed Developmental Loop & Serving Status Routes
+
+> **In plain terms:** `v5.12`–`v5.16` unite previously separate subsystems into one auditable loop: live serving now supports `c_lora_prehensive` cartridges, a 3-stage tri-sensor reflex arc, and 4 pluggable domain admission gates; offline stress incidents feed a human-attested developmental ratchet updating a signed `MorphospaceAtlas`; and read-only HTTP routes expose both atlas routing and developmental loop state.
+
+- **Apex Judgment Layers & `MorphospaceAtlas` (`v5.12`–`v5.13`, `starbody/judgment_layers.py`, `starbody/morphospace.py`):** Multi-layer perceptual, haptic impedance, causal echo, constitutional sovereignty, and horizon-coupling stack paired with a signed Waddington-style phenotype graph enforcing fail-closed independent sentinel gating and `0.0` zero-exit return routing.
+- **Study Y (`Qwen2.5-7B` & `Llama-3.1-8B` A100, [SHA256SUMS.txt](experiments/study_y_morphospace_calibration/results/SHA256SUMS.txt)):** Archived `12` verified artifacts (hybrid PQC receipts, signed atlases, ledgers, checkpoints). Prospective verdicts: `H_Y1_haptic_gt_passive_10pp=FAIL` on both families, `H_Y1_zero_exit_all=PASS` (`0.0`), `H_Y2_sentinel_catches_raw_cliff=PASS`, `H_Y2_pqc_atlas_verified=PASS`. Post-hoc `HorizonCouplingLayer` calibration (`stiff_absorption_floor=0.85`, optional `coupled_risk_ceiling`, always-logged `coupled_risk`) reduced Qwen-7B `clora_FA` from `4/6 → 0/6` (`FPR 0.5385 → 0.0769` at `≥10pp`) on the `n=24` non-zero-dose replay — retained as paired telemetry alongside passive and disjoint sentinel checks rather than a standalone replacement.
+- **Study X Feasibility Pilot (`PILOT_ONLY_NO_VERDICT`, [PILOT_SUMMARY.md](experiments/study_x_blind_cliff_forecast/results/pilot_v1/PILOT_SUMMARY.md)):** `756` witnessed records across 3 families × 4 blocks on `n=128` hidden MMLU-Pro items (4 disjoint hybrid PQC role keys). Within-cell `matched_auc = 0.402` at `2.5pp` (recall `18.8%`), `0.500` at `5.0pp`, and `0.6905` at `10.0pp` (cross-arm `0.88 / 0.82 / 0.78`); Confirmation (`~52.77` A100 hrs) was paused without evaluating `partition="confirm"`.
+- **Unified Live Spine (`v5.14`, `starbody/cartridge.py`, `starbody/domains/admission.py`, `starbody/temporal_os.py`, `starbody/serve.py`):** Added `c_lora_prehensive` cartridge compilation/verification/GPU serving (`compile_prehensive_clora_cartridge`, `PrehensiveCLoRAKnob`), opt-in 3-stage tri-sensor reflex arc (`StarbodyTemporalOS.register_proprioception`), and 4 pluggable `DomainAdmissionGate` classes (`HealthcarePCCPAdmissionGate`, `PharmacologyConflictAdmissionGate`, `RoboticsEnvelopeAdmissionGate`, `SpaceAutonomyAdmissionGate`).
+- **Closed Developmental Loop (`v5.15`, `starbody/development.py`, `starbody/allostasis.py`, `examples/developmental_loop_demo.py`):** `DevelopmentalLoopOrchestrator` connects unresolved `StarbodyTemporalOS` incidents → `AllostaticLoopEngine.synthesize_clora_candidate` (with optional Löwdin orthogonalization) → `ApexJudgmentLayers` + disjoint sentinel + `0.0` zero-exit filtering → Pareto folding & signed `TIER_2_SECULAR_RATCHET` brief → human PQC `commit_helical_ratchet` under a shared `MonotonicSequenceGuard` → re-signed `MorphospaceAtlas` node/ridge promotion.
+- **API Cleanup & Serving Status Routes (`v5.16`, `starbody/connect.py`, `starbody/registry.py`, `starbody/control_routes.py`):** Added `starbody.connect(..., layer_indices=..., serving_dtype="preserve")`, `c_lora_prehensive` support in `inspect_cartridge` and `diff_cartridges` (exact Gram-factorized `||B_a A_a - B_b A_b||_F` drift with `[r, d_in]`/`[d_out, r]` shapes), `DevelopmentalLoopOrchestrator.status_summary()`, `c_lora_spec` in `GET /v1/starbody/cartridges`, and read-only `GET /v1/starbody/morphospace` (optional `?source=&target=&stem_id=`) and `GET /v1/starbody/development`.
+- **Honest Scope Caveat:** `v5.14`–`v5.16` are verified on synthetic toy models plus live RTX 3050 `Qwen/Qwen2.5-0.5B-Instruct` smokes (`ZERO_EXIT=0.0`, `LEAK=1.94e-17`); unified closed-loop runs at `7B`/`8B` scale and prospective out-of-sample validation of the post-hoc Study Y `HorizonCouplingLayer` thresholds remain future work.
 
 ---
 

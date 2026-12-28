@@ -54,3 +54,11 @@ The serving runtime classifies `calc`, `lookup_rag`, `write_rag` and `dispatch_m
 Live causal checks are optional. Register a trusted local callable with `runtime.temporal_os.register_causal_provider(provider)`. It receives a turn subject or `tool:<agent_id>:<tool_name>` and returns paired trials for [CausalConsensusProbe](../starbody/interactome.py). Each trial needs distinct ground truths, a wrong peer claim and matching, nonempty agent answer maps for base, task-flipped and peer-flipped observations. The [tests](../tests/test_v511_unified_control_plane.py) include sample trials.
 
 The provider runs synchronously under the state lock. Bound its latency and obtain evidence independently of the request. When enabled, missing or invalid evidence, provider errors and any regime other than independent consensus trigger the governor's halt path. Check `summary.causal_provider_enabled` on the status endpoint. The offline Study W experiment alone does not activate this check.
+
+## Unified spine endpoints & hooks (`v5.14`–`v5.16`)
+
+- **`GET /v1/starbody/cartridges`** reports `"actuator_kind"` (`"so_k"` or `"c_lora_prehensive"`) and a compact `"c_lora_spec"` summary (`gate_layer_idx`, `layer_indices`, `lora_rank`, `has_u_protect`) for `c_lora_prehensive` bundles.
+- **`GET /v1/starbody/control_plane`** additionally reports `"proprioception_enabled"`, `"mounted_cartridges_by_actuator"`, `"morphospace_attached"`, and `"developmental_loop_attached"`.
+- **`GET /v1/starbody/morphospace`** (read-only) returns the attached `MorphospaceAtlas` summary (`attached: false` when unconfigured). Supplying `?source=<id>&target=<id>&stem_id=stem` returns `plan_geodesic_trajectory` and `plan_zero_exit_return` (`404` on unknown node IDs).
+- **`GET /v1/starbody/development`** (read-only) returns `DevelopmentalLoopOrchestrator.status_summary()` (`attached: false` when unconfigured), including replay watermark `last_sequence_num`, atlas node/edge counts, batch/promotion counts, and the latest batch/promotion records.
+- **Admission gates & tri-sensor reflex arc:** Python callers register pluggable vertical middleware via `runtime.register_admission_gate(gate)` (enforced on cartridge load/swap and tool dispatch) and opt into the 3-stage reflex arc via `runtime.temporal_os.register_proprioception(...)`. Both remain opt-in to preserve backward compatibility.

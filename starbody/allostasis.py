@@ -62,7 +62,7 @@ from starbody.gated_so import (
 )
 from starbody.interventions import GeodesicSOKKnob
 from starbody.ledger import StarbodyLedger
-from starbody.replay import MonotonicSequenceGuard
+from starbody.replay import MonotonicSequenceGuard, _exclusive_file_lock
 
 
 VALID_AUTONOMY_LEVELS = ("L0_HUMAN_SIGNED", "L1_SHADOW_REHEARSAL")
@@ -372,7 +372,11 @@ class AllostaticLoopEngine:
             "active_cartridge_id": self.active_cartridge_id,
             "active_cartridge_kind": self.active_cartridge_kind,
         }
-        _atomic_write_json(self.state_path, payload)
+        path = self.state_path.resolve()
+        with _exclusive_file_lock(path.with_name(f".{path.name}.lock")):
+            if (path.parent / "promotions" / "pending.json").exists():
+                raise StarbodyPolicyError("Recover the pending developmental promotion before saving state.")
+            _atomic_write_json(path, payload)
         return self.state_path
 
     def load_state(self, *, keep_charter: bool = False) -> None:

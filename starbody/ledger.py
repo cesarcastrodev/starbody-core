@@ -32,6 +32,8 @@ from starbody.crypto import (
     verify_payload,
 )
 
+from starbody.replay import _exclusive_file_lock
+
 GENESIS_SHA256 = "0" * 64
 GENESIS_SHA384 = "0" * 96
 LEDGER_POLICY_ENFORCED = "prereg-enforced-v1"
@@ -305,35 +307,37 @@ class StarbodyLedger:
         Enforces pre-registration rules on the lowest common write path and appends
         a dual-hashed (v1 SHA-256 compatible + v2 SHA-384) ledger entry atomically.
         """
-        policy_str = str(ledger_policy or LEDGER_POLICY_ENFORCED).strip()
-        if policy_str != LEDGER_POLICY_ENFORCED:
-            raise LedgerPolicyError(
-                f"Cannot append new ledger entry with policy {policy_str!r}; "
-                f"only {LEDGER_POLICY_ENFORCED!r} is permitted for writes."
-            )
-        if not self.ledger_path.exists():
-            _atomic_write_json(self.ledger_path, [])
-        status = self.verify_chain()
-        entries = self.load_entries()
-        refuse_unverdict_if_needed(entries, str(entry_type), str(study_id), payload)
-        payload_bytes = strict_json_bytes(payload)
-        payload_sha384 = compute_digests(payload_bytes)["sha384"]
+        path = self.ledger_path.resolve()
+        with _exclusive_file_lock(path.with_name(f".{path.name}.lock")):
+            policy_str = str(ledger_policy or LEDGER_POLICY_ENFORCED).strip()
+            if policy_str != LEDGER_POLICY_ENFORCED:
+                raise LedgerPolicyError(
+                    f"Cannot append new ledger entry with policy {policy_str!r}; "
+                    f"only {LEDGER_POLICY_ENFORCED!r} is permitted for writes."
+                )
+            if not self.ledger_path.exists():
+                _atomic_write_json(self.ledger_path, [])
+            status = self.verify_chain()
+            entries = self.load_entries()
+            refuse_unverdict_if_needed(entries, str(entry_type), str(study_id), payload)
+            payload_bytes = strict_json_bytes(payload)
+            payload_sha384 = compute_digests(payload_bytes)["sha384"]
 
-        entry_body: Dict[str, Any] = {
-            "index": len(entries) + 1,
-            "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "entry_type": str(entry_type),
-            "study_id": str(study_id),
-            "ledger_policy": LEDGER_POLICY_ENFORCED,
-            "prev_hash": status["head_sha256"],
-            "prev_sha384": status["head_sha384"],
-            "payload_sha384": payload_sha384,
-            "payload": payload,
-        }
-        entry_body["entry_hash"] = _canonical_v1_sha256_for_body(entry_body)
-        entries.append(entry_body)
-        _atomic_write_json(self.ledger_path, entries)
-        return entry_body
+            entry_body: Dict[str, Any] = {
+                "index": len(entries) + 1,
+                "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "entry_type": str(entry_type),
+                "study_id": str(study_id),
+                "ledger_policy": LEDGER_POLICY_ENFORCED,
+                "prev_hash": status["head_sha256"],
+                "prev_sha384": status["head_sha384"],
+                "payload_sha384": payload_sha384,
+                "payload": payload,
+            }
+            entry_body["entry_hash"] = _canonical_v1_sha256_for_body(entry_body)
+            entries.append(entry_body)
+            _atomic_write_json(self.ledger_path, entries)
+            return entry_body
 
 
 def read_head_summary(ledger_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:

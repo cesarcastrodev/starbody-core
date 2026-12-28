@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ import torch
 import torch.nn as nn
 
 import starbody
+import starbody.promotion_transaction as publication
 from starbody import (
     AllostaticCharter,
     AllostaticLoopEngine,
@@ -210,7 +212,8 @@ def test_allostasis_clora_synthesis_lowdin_and_shared_replay(tmp_path: Path) -> 
         )
 
 
-def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("interrupt", [None, "atlas", "record", "sequence", "ledger", "state", "cartridge"])
+def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, monkeypatch, interrupt) -> None:
     model = _DevLM()
     conn = _setup_conn(model)
     vault = tmp_path / "vault"
@@ -463,7 +466,68 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, 
                 orch.promote_with_human_attestation(**promotion, attestation_record=approval, attestation_public_key=review_pk)
         assert not out_cart.exists()
         assert "node_v1" not in orch.atlas.nodes
-        promo = orch.promote_with_human_attestation(**promotion, attestation_record=approval)
+        def promote():
+            return orch.promote_with_human_attestation(**promotion, attestation_record=approval)
+
+        if interrupt == "atlas":
+            before = {p: p.read_bytes() if p.exists() else None for p in (seq_p, ledger_p, allostasis.state_path)}
+
+            def offline(*args):
+                raise OSError("signer offline")
+
+            with monkeypatch.context() as patch:
+                patch.setattr("starbody.development.sign_morphospace_atlas", offline)
+                with pytest.raises(OSError, match="signer offline"):
+                    promote()
+            assert not out_cart.exists()
+            assert "node_v1" not in orch.atlas.nodes
+            assert orch.recover_promotion(public_key=pk) is None
+            for path, data in before.items():
+                assert (path.read_bytes() if path.exists() else None) == data
+
+        if interrupt in (None, "atlas"):
+            promo = promote()
+        else:
+            publish = publication._publish
+
+            def interrupt_after_write(src, target):
+                publish(src, target)
+                if src.name == interrupt:
+                    raise OSError("interrupted publication")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(publication, "_publish", interrupt_after_write)
+                with pytest.raises(OSError, match="interrupted publication"):
+                    promote()
+            assert orch.status_summary()["promotion_recovery_pending"]
+            assert orch.last_promotion is None
+            assert "node_v1" not in orch.atlas.nodes
+            with pytest.raises(StarbodyPolicyError, match="Pending promotion"):
+                promote()
+            # New objects, no cached proposal, shadow tensors or reviewer private key.
+            guard = MonotonicSequenceGuard(state_path=seq_p)
+            engine = AllostaticLoopEngine(conn, vault_dir=vault, ledger_path=ledger_p, sequence_guard=guard)
+            orch = DevelopmentalLoopOrchestrator(
+                temporal_os=tos, atlas=atlas, allostasis=engine, sequence_guard=guard,
+                judgment_stack=j_stack, lineage_id="clinical_v1", reviewer_public_key=review_pk,
+            )
+            with pytest.raises(StarbodyIntegrityError):
+                orch.recover_promotion(public_key=review_pk)
+            if interrupt == "record":
+                staged = orch._publication.stage / "cartridge"
+                saved = staged.read_bytes()
+                staged.write_bytes(b"corrupted")
+                with pytest.raises(StarbodyIntegrityError, match="invalid staged"):
+                    orch.recover_promotion(public_key=pk)
+                assert guard.last_sequence_for(orch.scope_id) == 0
+                staged.write_bytes(saved)
+            promo = orch.recover_promotion(public_key=pk)
+            assert engine.candidates[pick_id].status == "APPROVED_SIGNED"
+            assert not orch.status_summary()["promotion_recovery_pending"]
+        assert orch.recover_promotion(public_key=pk).to_dict() == promo.to_dict()
+        assert orch.status_summary()["promotions_count"] == 1
+        entries = json.loads(ledger_p.read_text())
+        assert sum(e["entry_type"] == "HELICAL_RATCHET_COMMIT" for e in entries) == 1
         assert promo.vis_frame_verified is True
         assert promo.ratchet_report.vis_frame is not None
         verify_vis_frame(promo.ratchet_report.vis_frame)

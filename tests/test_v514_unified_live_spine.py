@@ -214,7 +214,7 @@ def _rewrite_cartridge_tensor_and_resign(src_path, dst_path, tensor_mutator, man
     return compile_cartridge(dst_path, manifest, tensors, ver.receipt, signing_key=sk)
 
 
-def test_clora_prehensive_cartridge_roundtrip_tamper_and_serving(tmp_path) -> None:
+def test_clora_prehensive_cartridge_roundtrip_tamper_and_serving(tmp_path, monkeypatch) -> None:
     torch.manual_seed(20261227)
     sk, pk, _, _ = ensure_default_pqc_signing_key(tmp_path / "vault")
     model = _ToyCausalLM(vocab=64, d_model=32, d_ff=48, n_layers=4)
@@ -359,6 +359,53 @@ def test_clora_prehensive_cartridge_roundtrip_tamper_and_serving(tmp_path) -> No
         assert first["steering"]["control_plane"]["tier"] == TIER_3_HYPERCRITICAL_CLIFF
         assert second["steering"]["control_plane"]["bypassed_due_to_halt"]
         assert second["delta_l2_from_base"] == second["dose_s"] == 0.0
+    finally:
+        rt.close()
+
+
+    # Skip only the diagnostic reference forward. Both sentinels must still run.
+    rt = StarbodyServingRuntime(model, enable_control_plane=True, measure_controlled_batch_delta=False)
+    try:
+        rt.load_cartridge("clora", cart_path, public_key=pk, require_signature=True)
+        forwards, probes = [], []
+        rt.temporal_os.register_sentinel_probe("batch", lambda: probes.append(1) or 0.0)
+        handle = model.register_forward_hook(lambda *args: forwards.append(1))
+        try:
+            rows = rt.batch_generate_multitenant(["a", "b"], [.5, .5], "clora")["results"]
+        finally:
+            handle.remove()
+        assert len(probes) == len(forwards) == 2
+        assert all("delta_l2_from_base" not in row for row in rows)
+    finally:
+        rt.close()
+
+    class BatchTokenizer:
+        is_fast = True
+        pad_token_id = 0
+
+        def __call__(self, texts, **kwargs):
+            assert texts == ["a", "longer"]
+            assert kwargs == dict(padding=False, truncation=True, max_length=128)
+            return {"input_ids": [[1], [2, 3, 4]], "attention_mask": [[1], [1, 1, 1]]}
+
+        def decode(self, tokens, **kwargs):
+            return str(tokens.tolist())
+
+    def generate(input_ids, attention_mask, **kwargs):
+        assert input_ids.shape == attention_mask.shape
+        model(input_ids)
+        return torch.cat([input_ids, input_ids[:, -1:]], dim=1)
+
+    monkeypatch.setattr(model, "generate", generate, raising=False)
+    rt = StarbodyServingRuntime(model, tokenizer=BatchTokenizer(), enable_control_plane=True)
+    try:
+        rt.load_cartridge("clora", cart_path, public_key=pk, require_signature=True)
+        rt.temporal_os.register_sentinel_probe("batch", lambda: 0.5)
+        first, second = rt.batch_generate_multitenant(["a", "longer"], [.5, .5], "clora")["results"]
+        assert [first["text"], second["text"]] == ["[1]", "[4]"]
+        assert [first["prompt_tokens"], second["prompt_tokens"]] == [1, 3]
+        assert first["steering"]["control_plane"]["tier"] == TIER_3_HYPERCRITICAL_CLIFF
+        assert second["dose_s"] == 0.0
     finally:
         rt.close()
 

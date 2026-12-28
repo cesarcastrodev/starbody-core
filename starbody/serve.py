@@ -213,6 +213,7 @@ class StarbodyServingRuntime:
         admission_gates: Optional[Sequence[Any]] = None,
         morphospace_atlas: Optional[Any] = None,
         developmental_orchestrator: Optional[Any] = None,
+        measure_controlled_batch_delta: bool = True,
     ) -> None:
         enforce_precision_and_seed(20261117)
         self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
@@ -295,6 +296,7 @@ class StarbodyServingRuntime:
 
         nn_model.eval()
         nn_model.requires_grad_(False)
+        self.measure_controlled_batch_delta = measure_controlled_batch_delta
         self.model = nn_model
         self.model_name = str(resolved_name)
         self.adapter = HuggingFaceAdapter(nn_model, tokenizer=tokenizer, device=target_dev)
@@ -1104,6 +1106,7 @@ class StarbodyServingRuntime:
         steering: Optional[Dict[str, Any]] = None,
         *,
         _measure_base_delta: bool = False,
+        _encoded: Optional[Dict[str, torch.Tensor]] = None,
     ) -> Dict[str, Any]:
         spec = steering or {"cartridge": None, "dose_s": 0.0, "position_mode": "all", "guard": True}
         cname = spec.get("cartridge")
@@ -1138,7 +1141,7 @@ class StarbodyServingRuntime:
                 ctx.__enter__()
 
             if tok is not None and hasattr(self.model, "generate"):
-                enc = self.adapter._encode_string_prompt(prompt_text)
+                enc = _encoded if _encoded is not None else self.adapter._encode_string_prompt(prompt_text)
                 if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token_id", None) is not None:
                     tok.pad_token_id = tok.eos_token_id
                 in_len = int(enc["input_ids"].shape[1]) if isinstance(enc, dict) else 1
@@ -1530,6 +1533,12 @@ class StarbodyServingRuntime:
         position_mode: str = "all",
         strict_bounds: bool = False,
     ) -> Dict[str, Any]:
+        """Serve controlled rows in order, batching only independent fast tokenization.
+
+        For forward-only models, measure_controlled_batch_delta=False skips
+        the extra reference forward and omits delta_l2_from_base. This runtime
+        setting leaves guard execution and per-turn sentinel policy unchanged.
+        """
         if len(prompts) == 0 or len(prompts) != len(doses):
             raise ValueError("`prompts` and `doses` must be non-empty sequences of equal length.")
         if cartridge_name not in self.cartridges:
@@ -1551,11 +1560,23 @@ class StarbodyServingRuntime:
         if self.temporal_os is not None:
             started = time.perf_counter()
             rows = []
+            # Only tokenization is independent of preceding control decisions.
+            # Keep ragged rows so the model sees the same prompts as generate_single.
+            tok = self.adapter.tokenizer
+            encoded = None
+            if len(prompts) > 1 and getattr(tok, "is_fast", False) and hasattr(self.model, "generate"):
+                encoded = tok(list(prompts), padding=False, truncation=True, max_length=128)
+                if len(encoded["input_ids"]) != len(prompts):
+                    raise ValueError("Tokenizer returned the wrong number of rows.")
             for idx, (prompt, dose) in enumerate(zip(prompts, clamped_doses)):
+                inputs = None if encoded is None else {
+                    key: torch.as_tensor(values[idx], device=self.adapter.device).unsqueeze(0)
+                    for key, values in encoded.items()
+                }
                 out = self.generate_single(
                     prompt, max_tokens=min(128, max_tokens),
                     steering={"cartridge": cartridge_name, "dose_s": dose, "position_mode": position_mode},
-                    _measure_base_delta=True,
+                    _measure_base_delta=self.measure_controlled_batch_delta, _encoded=inputs,
                 )
                 rows.append({
                     **out, "row_index": idx, "prompt": prompt,

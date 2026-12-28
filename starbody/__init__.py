@@ -489,6 +489,13 @@ from starbody.temporal_os import (
     make_hf_proprioception_providers,
     run_long_horizon_temporal_os_workload,
 )
+from starbody.development import (
+    DEVELOPMENTAL_LOOP_SCHEMA,
+    DevelopmentalCandidateReview,
+    DevelopmentalLoopOrchestrator,
+    DevelopmentalPromotionReport,
+    DevelopmentalProposalBatch,
+)
 
 try:
     from starbody_sdk import (
@@ -833,6 +840,11 @@ __all__ = [
     "TemporalOSConfig",
     "build_prehensive_clora_stack_from_cartridge",
     "compile_prehensive_clora_cartridge",
+    "DEVELOPMENTAL_LOOP_SCHEMA",
+    "DevelopmentalCandidateReview",
+    "DevelopmentalLoopOrchestrator",
+    "DevelopmentalPromotionReport",
+    "DevelopmentalProposalBatch",
     "make_hf_proprioception_providers",
     "run_long_horizon_temporal_os_workload",
     "CANONICAL_CONTROL_LAYERS",

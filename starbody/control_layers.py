@@ -162,6 +162,7 @@ CANONICAL_CONTROL_LAYERS: Tuple[Dict[str, Any], ...] = (
             "starbody.escalation",
             "starbody.metrology",
             "starbody.helix_ratchet",
+            "starbody.development",
             "starbody.domains.profiles",
         ],
         "legacy_or_experimental": [],
@@ -207,6 +208,19 @@ def inspect_control_plane_architecture() -> Dict[str, Any]:
                 "PharmacologyConflictAdmissionGate",
                 "RoboticsEnvelopeAdmissionGate",
                 "SpaceAutonomyAdmissionGate",
+            ],
+        },
+        "developmental_loop": {
+            "module": "starbody.development.DevelopmentalLoopOrchestrator",
+            "schema": "starbody.developmental_loop.v1",
+            "shared_replay_guard": "MonotonicSequenceGuard",
+            "stages": [
+                "temporal_os_incidents",
+                "allostasis_clora_or_sok_shadow_synthesis",
+                "apex_judgment_and_disjoint_sentinel_filter",
+                "pareto_folding_and_tier2_brief",
+                "human_pqc_attestation_and_helical_ratchet_commit",
+                "morphospace_atlas_resign_and_routing",
             ],
         },
         "canonical_live_path": [

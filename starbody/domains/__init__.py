@@ -12,6 +12,15 @@ import torch
 
 from starbody.cartridge import ensure_default_pqc_signing_key, public_key_from_signing_key
 from starbody.crypto import StarbodyPolicyError, probe_pqc_backend
+from starbody.domains.admission import (
+    ADMISSION_DECISION_SCHEMA,
+    AdmissionDecision,
+    DomainAdmissionGate,
+    HealthcarePCCPAdmissionGate,
+    PharmacologyConflictAdmissionGate,
+    RoboticsEnvelopeAdmissionGate,
+    SpaceAutonomyAdmissionGate,
+)
 from starbody.domains.healthcare import (
     HealthcarePCCPGate,
     PCCPDecision,
@@ -428,21 +437,28 @@ def run_domain_simulation(
 
 
 __all__ = [
+    "ADMISSION_DECISION_SCHEMA",
+    "AdmissionDecision",
     "DISPATCH_SIGN_CONTEXT",
     "DOMAIN_PROFILES",
+    "DomainAdmissionGate",
     "DomainComplianceReport",
     "DomainProfile",
     "FleetQuorumDecision",
+    "HealthcarePCCPAdmissionGate",
     "HealthcarePCCPGate",
     "LogisticsQuorumFleetGuard",
     "PART11_SIGN_CONTEXT",
     "PCCPDecision",
     "PCCPModificationProtocol",
     "Part11AuditRecordBuilder",
+    "PharmacologyConflictAdmissionGate",
     "PolypharmacologyConflictAuditor",
     "RoboticsActionDecision",
     "RoboticsActionEnvelopeGuard",
+    "RoboticsEnvelopeAdmissionGate",
     "RoboticsSafetyEnvelope",
+    "SpaceAutonomyAdmissionGate",
     "SpaceAutonomyWatchdog",
     "SpaceUplinkAudit",
     "SpaceUplinkVerifier",

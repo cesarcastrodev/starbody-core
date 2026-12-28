@@ -159,6 +159,7 @@ def project_domain_navigation(
     pre_ending_lead_warning: bool = False,
     pre_ending_rank_drop: Optional[float] = None,
     pre_ending_layer_idx: Optional[int] = None,
+    reflex_cliff_reason: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Projects raw subspace, counterfactual, sheaf, and exit invariants into the 4 universal
@@ -250,6 +251,8 @@ def project_domain_navigation(
         cliff_reasons.append(
             "Action carries IRREVERSIBLE_EXTERNAL side effects; this governor intentionally treats them as non-authorizable"
         )
+    if reflex_cliff_reason is not None and str(reflex_cliff_reason).strip():
+        cliff_reasons.append(str(reflex_cliff_reason).strip())
 
     if cliff_reasons:
         zone = ZONE_CLIFF_RED
@@ -897,6 +900,7 @@ class EscalationGovernor:
         pre_ending_lead_warning: bool = False,
         pre_ending_rank_drop: Optional[float] = None,
         pre_ending_layer_idx: Optional[int] = None,
+        reflex_cliff_reason: Optional[str] = None,
     ) -> EscalationDecision:
         if step_index is None:
             self._step_counter += 1
@@ -941,6 +945,7 @@ class EscalationGovernor:
             pre_ending_lead_warning=pre_ending_lead_warning,
             pre_ending_rank_drop=pre_ending_rank_drop,
             pre_ending_layer_idx=pre_ending_layer_idx,
+            reflex_cliff_reason=reflex_cliff_reason,
         )
         zone = str(nav["zone"])
 

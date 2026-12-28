@@ -24,6 +24,7 @@ import json
 import logging
 import math
 from pathlib import Path
+import threading
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, Union
 import warnings
 import zipfile
@@ -454,9 +455,19 @@ def _expand_signing_keys_for_v2(
 
 def _is_geometry_tensor_key(key: str) -> bool:
     """Returns True for manifold geometry tensors whose invariants require float32+ precision."""
-    if key in ("u_parallel", "a_skew", "baseline_mean"):
+    if key in (
+        "u_parallel",
+        "a_skew",
+        "baseline_mean",
+        "prehension.u_pos",
+        "prehension.u_neg",
+        "prehension.u_drift",
+        "prehension.w_pos",
+    ):
         return True
-    return key.startswith("layer_") and key.endswith((".u_parallel", ".a_skew", ".baseline_mean"))
+    return key.startswith("layer_") and key.endswith(
+        (".u_parallel", ".a_skew", ".baseline_mean", ".u_protect", ".lora_a", ".lora_b")
+    )
 
 
 def compile_cartridge(
@@ -634,7 +645,134 @@ def _is_allowed_archive_member(name: str) -> bool:
     return False
 
 
-def _validate_tensor_geometry(tensors: Dict[str, torch.Tensor]) -> None:
+def _is_prehensive_clora_bundle(
+    tensors: Mapping[str, torch.Tensor],
+    manifest: Optional[Mapping[str, Any]] = None,
+) -> bool:
+    if manifest is not None and str(manifest.get("actuator_kind") or "") == "c_lora_prehensive":
+        return True
+    has_so = any(k == "u_parallel" or k.endswith(".u_parallel") for k in tensors.keys())
+    return ("prehension.u_pos" in tensors) and (not has_so)
+
+
+def _check_ortho_f64(mat: torch.Tensor, label: str, *, tol: float = 1e-5) -> None:
+    if mat.ndim != 2 or mat.shape[0] < 1 or mat.shape[1] < 1:
+        raise StarbodyIntegrityError(f"Expected non-empty 2D tensor for {label}, got {tuple(mat.shape)}.")
+    if mat.shape[1] > mat.shape[0]:
+        raise StarbodyIntegrityError(f"Basis {label} has K={mat.shape[1]} > D={mat.shape[0]}.")
+    m64 = mat.to(dtype=torch.float64)
+    if not bool(torch.isfinite(m64).all().item()):
+        raise StarbodyIntegrityError(f"Non-finite entry detected in {label}.")
+    eye_k = torch.eye(int(m64.shape[1]), dtype=torch.float64)
+    ortho_err = float(torch.linalg.norm(m64.T @ m64 - eye_k, ord="fro").item())
+    if ortho_err >= float(tol):
+        raise StarbodyIntegrityError(f"{label} fails float64 orthogonality: {ortho_err:.3e} >= {tol:.1e}.")
+
+
+def _validate_prehensive_clora_geometry(
+    tensors: Mapping[str, torch.Tensor],
+    manifest: Optional[Mapping[str, Any]] = None,
+) -> None:
+    """Validates `c_lora_prehensive` cartridge tensors and `c_lora_spec` fail-closed."""
+    for name, t in tensors.items():
+        if not bool(torch.isfinite(t).all().item()):
+            raise StarbodyIntegrityError(f"Non-finite entry detected in tensor '{name}'.")
+
+    spec = (manifest or {}).get("c_lora_spec")
+    if not isinstance(spec, Mapping):
+        raise StarbodyIntegrityError("c_lora_prehensive cartridge missing `c_lora_spec` manifest object.")
+    gate_idx_raw = spec.get("gate_layer_idx")
+    if isinstance(gate_idx_raw, bool) or not isinstance(gate_idx_raw, int) or gate_idx_raw < 0:
+        raise StarbodyIntegrityError(f"Invalid `c_lora_spec.gate_layer_idx`: {gate_idx_raw!r}.")
+    raw_layers = spec.get("layer_indices")
+    if (
+        not isinstance(raw_layers, list)
+        or not raw_layers
+        or any(isinstance(li, bool) or not isinstance(li, int) for li in raw_layers)
+    ):
+        raise StarbodyIntegrityError(f"Invalid `c_lora_spec.layer_indices`: {raw_layers!r}.")
+    if raw_layers != sorted(set(raw_layers)):
+        raise StarbodyIntegrityError("`c_lora_spec.layer_indices` must be strictly sorted and unique.")
+    if any(li <= gate_idx_raw for li in raw_layers):
+        raise StarbodyIntegrityError(
+            f"All `c_lora_spec.layer_indices` ({raw_layers}) must be strictly > gate_layer_idx ({gate_idx_raw})."
+        )
+
+    if "prehension.u_pos" not in tensors or "prehension.u_neg" not in tensors:
+        raise StarbodyIntegrityError("c_lora_prehensive cartridge missing `prehension.u_pos` or `prehension.u_neg`.")
+    u_pos = tensors["prehension.u_pos"]
+    u_neg = tensors["prehension.u_neg"]
+    _check_ortho_f64(u_pos, "prehension.u_pos")
+    _check_ortho_f64(u_neg, "prehension.u_neg")
+    d_dim = int(u_pos.shape[0])
+    if int(u_neg.shape[0]) != d_dim:
+        raise StarbodyIntegrityError(
+            f"Hidden dim mismatch: prehension.u_pos D={d_dim} != prehension.u_neg D={int(u_neg.shape[0])}."
+        )
+    if manifest is not None and manifest.get("d_model") is not None and int(manifest["d_model"]) != d_dim:
+        raise StarbodyIntegrityError(
+            f"Manifest d_model={manifest['d_model']} != prehension.u_pos D={d_dim}."
+        )
+
+    if "prehension.u_drift" in tensors:
+        u_drift = tensors["prehension.u_drift"]
+        if u_drift.ndim != 2 or int(u_drift.shape[0]) != d_dim:
+            raise StarbodyIntegrityError(f"Incompatible `prehension.u_drift` shape: {tuple(u_drift.shape)}.")
+        if int(u_drift.shape[1]) > 0:
+            _check_ortho_f64(u_drift, "prehension.u_drift")
+
+    if "prehension.w_pos" in tensors:
+        w_pos = tensors["prehension.w_pos"]
+        if w_pos.ndim != 1 or int(w_pos.shape[0]) != d_dim:
+            raise StarbodyIntegrityError(
+                f"Incompatible `prehension.w_pos` shape: {tuple(w_pos.shape)}, expected ({d_dim},)."
+            )
+
+    for li in raw_layers:
+        a_key = f"layer_{li}.lora_a"
+        b_key = f"layer_{li}.lora_b"
+        p_key = f"layer_{li}.u_protect"
+        if a_key not in tensors or b_key not in tensors:
+            raise StarbodyIntegrityError(f"Missing `{a_key}` or `{b_key}` for C-LoRA layer {li}.")
+        la = tensors[a_key]
+        lb = tensors[b_key]
+        if la.ndim != 2 or lb.ndim != 2 or la.shape[0] < 1 or la.shape[1] < 1 or lb.shape[0] < 1:
+            raise StarbodyIntegrityError(f"Invalid LoRA shapes at layer {li}: A={tuple(la.shape)}, B={tuple(lb.shape)}.")
+        if int(la.shape[0]) != int(lb.shape[1]):
+            raise StarbodyIntegrityError(
+                f"LoRA rank mismatch at layer {li}: A={tuple(la.shape)}, B={tuple(lb.shape)}."
+            )
+        if int(lb.shape[0]) != d_dim:
+            raise StarbodyIntegrityError(
+                f"LoRA output dim mismatch at layer {li}: B.shape[0]={int(lb.shape[0])} != d_model={d_dim}."
+            )
+        if p_key in tensors:
+            up = tensors[p_key]
+            if up.ndim != 2 or int(up.shape[0]) != int(lb.shape[0]):
+                raise StarbodyIntegrityError(
+                    f"Incompatible `{p_key}` shape {tuple(up.shape)} for B shape {tuple(lb.shape)}."
+                )
+            if int(up.shape[1]) > 0:
+                _check_ortho_f64(up, p_key)
+                b64 = lb.to(dtype=torch.float64)
+                b_norm = float(torch.linalg.norm(b64, ord="fro").item())
+                if b_norm > 1e-12:
+                    up64 = up.to(dtype=torch.float64)
+                    leak_ratio = float(torch.linalg.norm(up64.T @ b64, ord="fro").item()) / b_norm
+                    if leak_ratio >= 1e-4:
+                        raise StarbodyIntegrityError(
+                            f"Layer {li} lora_b violates u_protect nullspace: leak_ratio={leak_ratio:.3e} >= 1e-4."
+                        )
+
+
+def _validate_tensor_geometry(
+    tensors: Dict[str, torch.Tensor],
+    manifest: Optional[Mapping[str, Any]] = None,
+) -> None:
+    if _is_prehensive_clora_bundle(tensors, manifest):
+        _validate_prehensive_clora_geometry(tensors, manifest)
+        return
+
     u_map, a_map, _ = _extract_layer_tensors_from_dict(tensors)
     if not u_map:
         raise StarbodyIntegrityError("Cartridge contains no layer tangent bases (`layer_*.u_parallel`).")
@@ -846,7 +984,7 @@ def verify_cartridge(
                     tensors = safetensors_load(tensors_bytes)
                 except Exception as exc:
                     raise StarbodyIntegrityError(f"Failed safetensors load: {exc}") from exc
-                _validate_tensor_geometry(tensors)
+                _validate_tensor_geometry(tensors, manifest=manifest)
 
                 return VerifiedCartridge(
                     manifest=manifest,
@@ -1071,7 +1209,7 @@ def verify_cartridge(
         tensors = safetensors_load(tensors_bytes)
     except Exception as exc:
         raise StarbodyIntegrityError(f"Failed safetensors load: {exc}") from exc
-    _validate_tensor_geometry(tensors)
+    _validate_tensor_geometry(tensors, manifest=manifest)
 
     return VerifiedCartridge(
         manifest=manifest,
@@ -1646,6 +1784,300 @@ def build_normalized_guard_fn(
     return _guard_fn, guard_state
 
 
+def compile_prehensive_clora_cartridge(
+    output_path: Union[str, Path],
+    stack: Any,
+    *,
+    manifest_extra: Optional[Mapping[str, Any]] = None,
+    receipt_dict: Optional[Mapping[str, Any]] = None,
+    d_model: Optional[int] = None,
+    hook_path: Optional[str] = None,
+    s_cert_ceiling: float = 2.0,
+    recommended_dose_s: float = 1.0,
+    signing_key: Any = None,
+    ledger_path: Optional[Union[str, Path]] = None,
+    signing_profile: Optional[str] = None,
+) -> Path:
+    """Compiles a `MultiLayerPrehensiveCLoRAStack` into a signed `.starbody` cartridge (zero pickle)."""
+    from dataclasses import asdict
+
+    gate = stack.gate
+    gate_cfg_dict = asdict(gate.config)
+    layer_indices = sorted(int(li) for li in stack.layer_indices)
+    gate_layer_idx = int(stack.gate_layer_idx)
+    if any(li <= gate_layer_idx for li in layer_indices):
+        raise ValueError(
+            f"All layer_indices ({layer_indices}) must be strictly > gate_layer_idx ({gate_layer_idx})."
+        )
+
+    eff_d = int(d_model) if d_model is not None else int(gate.u_pos.shape[0])
+    tensors: Dict[str, torch.Tensor] = {
+        "prehension.u_pos": gate.u_pos.detach().cpu().to(torch.float32).contiguous(),
+        "prehension.u_neg": gate.u_neg.detach().cpu().to(torch.float32).contiguous(),
+        "prehension.w_pos": gate.w_pos.detach().cpu().to(torch.float32).contiguous(),
+    }
+    if int(gate.u_drift.shape[1]) > 0:
+        tensors["prehension.u_drift"] = gate.u_drift.detach().cpu().to(torch.float32).contiguous()
+
+    layers_meta: Dict[str, Dict[str, Any]] = {}
+    for li in layer_indices:
+        r_mod = stack.routers[str(li)]
+        tensors[f"layer_{li}.lora_a"] = r_mod.lora_a.detach().cpu().to(torch.float32).contiguous()
+        tensors[f"layer_{li}.lora_b"] = r_mod.lora_b.detach().cpu().to(torch.float32).contiguous()
+        if int(r_mod.u_protect.shape[1]) > 0:
+            tensors[f"layer_{li}.u_protect"] = r_mod.u_protect.detach().cpu().to(torch.float32).contiguous()
+        layers_meta[str(li)] = {
+            "scale": float(r_mod.scale),
+            "max_rel_delta": float(r_mod.max_rel_delta),
+            "preserve_norm": bool(r_mod.preserve_norm),
+        }
+
+    manifest: Dict[str, Any] = dict(manifest_extra or {})
+    manifest["actuator_kind"] = "c_lora_prehensive"
+    manifest["d_model"] = eff_d
+    if hook_path is not None:
+        manifest["hook_path"] = str(hook_path)
+    manifest["layer_indices"] = layer_indices
+    manifest["s_cert_ceiling"] = float(s_cert_ceiling)
+    manifest["recommended_dose_s"] = float(recommended_dose_s)
+    manifest["c_lora_spec"] = {
+        "gate_layer_idx": gate_layer_idx,
+        "layer_indices": layer_indices,
+        "gate_config": gate_cfg_dict,
+        "layers": layers_meta,
+    }
+    _validate_prehensive_clora_geometry(tensors, manifest)
+
+    receipt = dict(receipt_dict or {"actuator_kind": "c_lora_prehensive", "gate_layer_idx": gate_layer_idx, "layer_indices": layer_indices})
+    return compile_cartridge(
+        output_path=output_path,
+        manifest_dict=manifest,
+        tensors_dict=tensors,
+        receipt_dict=receipt,
+        signing_key=signing_key,
+        ledger_path=ledger_path,
+        signing_profile=signing_profile,
+    )
+
+
+def build_prehensive_clora_stack_from_cartridge(
+    verified: VerifiedCartridge,
+    *,
+    device: Optional[torch.device] = None,
+) -> Any:
+    """Reconstructs a `MultiLayerPrehensiveCLoRAStack` from a verified `c_lora_prehensive` cartridge."""
+    from starbody.prehension import (
+        MultiLayerPrehensiveCLoRAStack,
+        PrehensiveCLoRARouter,
+        PrehensiveGateConfig,
+        SignedPrehensionGate,
+    )
+
+    if not _is_prehensive_clora_bundle(verified.tensors, verified.manifest):
+        raise StarbodyIntegrityError("Cartridge is not a `c_lora_prehensive` bundle.")
+    _validate_prehensive_clora_geometry(verified.tensors, verified.manifest)
+
+    spec = verified.manifest["c_lora_spec"]
+    g_cfg_raw = dict(spec.get("gate_config") or {})
+    gate_cfg = PrehensiveGateConfig(**g_cfg_raw)
+    target_dev = device or torch.device("cpu")
+
+    u_pos = verified.tensors["prehension.u_pos"].to(device=target_dev, dtype=torch.float64)
+    u_neg = verified.tensors["prehension.u_neg"].to(device=target_dev, dtype=torch.float64)
+    u_drift_t = verified.tensors.get("prehension.u_drift")
+    u_drift = (
+        u_drift_t.to(device=target_dev, dtype=torch.float64)
+        if (u_drift_t is not None and int(u_drift_t.shape[1]) > 0)
+        else None
+    )
+    w_pos_t = verified.tensors.get("prehension.w_pos")
+    w_pos = w_pos_t.to(device=target_dev, dtype=torch.float64) if w_pos_t is not None else None
+
+    gate = SignedPrehensionGate(u_pos, u_neg, u_drift=u_drift, w_pos=w_pos, config=gate_cfg)
+    layers_meta = spec.get("layers") or {}
+    routers: Dict[int, PrehensiveCLoRARouter] = {}
+    for li in spec["layer_indices"]:
+        li_int = int(li)
+        la = verified.tensors[f"layer_{li_int}.lora_a"].to(device=target_dev, dtype=torch.float32)
+        lb = verified.tensors[f"layer_{li_int}.lora_b"].to(device=target_dev, dtype=torch.float32)
+        up_t = verified.tensors.get(f"layer_{li_int}.u_protect")
+        up = (
+            up_t.to(device=target_dev, dtype=torch.float64)
+            if (up_t is not None and int(up_t.shape[1]) > 0)
+            else None
+        )
+        l_meta = layers_meta.get(str(li_int)) or {}
+        routers[li_int] = PrehensiveCLoRARouter(
+            lb,
+            la,
+            gate,
+            u_protect=up,
+            scale=float(l_meta.get("scale", 1.0)),
+            max_rel_delta=float(l_meta.get("max_rel_delta", 0.15)),
+            preserve_norm=bool(l_meta.get("preserve_norm", False)),
+            config=gate_cfg,
+        )
+    return MultiLayerPrehensiveCLoRAStack(gate, int(spec["gate_layer_idx"]), routers)
+
+
+class AttachedPrehensiveController:
+    """`AttachedController`-compatible handle returned by `PrehensiveCLoRAKnob.attach()`."""
+
+    def __init__(self, stack: Any, dose_s: Any) -> None:
+        self.stack = stack
+        self.active_dose_s: Any = list(dose_s) if isinstance(dose_s, (list, tuple)) else dose_s
+        self.events: List[Dict[str, Any]] = []
+
+    @property
+    def last_gate_stats(self) -> Dict[str, Any]:
+        return dict(getattr(self.stack, "last_gate_stats", {}))
+
+
+class PrehensiveCLoRAKnob:
+    """Runtime knob mounting a verified `MultiLayerPrehensiveCLoRAStack` with abort & causal metrics."""
+
+    def __init__(
+        self,
+        stack: Any,
+        *,
+        guard_state: Optional[GuardRuntimeState] = None,
+        guard_fn: Optional[Any] = None,
+        abort_event: Optional[threading.Event] = None,
+        layer_path: Optional[str] = None,
+    ) -> None:
+        self.stack = stack
+        self.guard_state = guard_state
+        self.guard_fn = guard_fn
+        self.abort_event = abort_event
+        self.layer_path = layer_path
+
+    @contextlib.contextmanager
+    def attach(
+        self,
+        adapter_or_model: Any,
+        dose_s: Union[float, Sequence[float], torch.Tensor] = 1.0,
+        position_mode: str = "all",
+    ) -> Iterator[AttachedPrehensiveController]:
+        _ = position_mode
+        from starbody.prehension import _resolve_decoder_blocks, _resolve_mlp_down_proj_block
+
+        model = adapter_or_model.model if isinstance(adapter_or_model, HuggingFaceAdapter) else adapter_or_model
+        eff_layer_path = self.layer_path
+        if eff_layer_path is None and isinstance(adapter_or_model, HuggingFaceAdapter):
+            eff_layer_path = adapter_or_model.hook_path_prefix()
+
+        ctrl = AttachedPrehensiveController(self.stack, dose_s)
+
+        def _is_zero_dose(val: Any) -> bool:
+            if isinstance(val, torch.Tensor):
+                return bool(torch.all(val == 0.0).item())
+            if isinstance(val, (list, tuple)):
+                return all(abs(float(x)) <= 0.0 for x in val)
+            return float(val) == 0.0
+
+        if _is_zero_dose(dose_s) or (self.abort_event is not None and self.abort_event.is_set()):
+            ctrl.active_dose_s = 0.0
+            self.stack.last_gate_stats = {"gate_g": [], "zero_exit": True}
+            yield ctrl
+            return
+
+        blocks = _resolve_decoder_blocks(model, layer_path=eff_layer_path)
+        n_blocks = len(blocks)
+        if self.stack.gate_layer_idx >= n_blocks or any(li >= n_blocks for li in self.stack.layer_indices):
+            raise ValueError(
+                f"Layer index out of range for model with {n_blocks} blocks: "
+                f"gate={self.stack.gate_layer_idx}, targets={self.stack.layer_indices}."
+            )
+
+        cached: Dict[str, Any] = {"g": None, "mask": None}
+        handles: List[Any] = []
+
+        def _capture_mask(_mod: Any, _args: Tuple[Any, ...], kwargs: Dict[str, Any]) -> None:
+            cached["mask"] = kwargs.get("attention_mask")
+
+        def _gate_hook(_mod: Any, _inp: Any, out: Any) -> None:
+            if self.abort_event is not None and self.abort_event.is_set():
+                ctrl.active_dose_s = 0.0
+                cached["g"] = None
+                self.stack.last_gate_stats = {"gate_g": [], "zero_exit": True, "aborted": True}
+                return
+            if _is_zero_dose(ctrl.active_dose_s):
+                cached["g"] = None
+                self.stack.last_gate_stats = {"gate_g": [], "zero_exit": True}
+                return
+            hs = out[0] if isinstance(out, tuple) else out
+            g_row, g_stats = self.stack.gate.compute_gate(hs, token_mask=cached["mask"])
+            cached["g"] = g_row
+            self.stack.last_gate_stats = g_stats
+
+        def _make_down_hook(li: int, router_mod: Any):
+            def _down_hook(_mod: Any, inp: Any, out: Any) -> Any:
+                if self.abort_event is not None and self.abort_event.is_set():
+                    ctrl.active_dose_s = 0.0
+                    if self.guard_state is not None:
+                        self.guard_state.active_dose_s = 0.0
+                        self.guard_state.exited = True
+                    return out
+                g_cur = cached["g"]
+                if g_cur is None or _is_zero_dose(ctrl.active_dose_s):
+                    return out
+                h_in = inp[0]
+                h_out = out
+                squeezed_2d = False
+                if h_in.ndim == 2 and h_out.ndim == 2:
+                    h_in = h_in.unsqueeze(1)
+                    h_out = h_out.unsqueeze(1)
+                    squeezed_2d = True
+                raw_d = ctrl.active_dose_s
+                if isinstance(raw_d, (list, tuple)):
+                    dose_arg: Union[float, torch.Tensor] = torch.tensor(
+                        [float(x) for x in raw_d], device=h_out.device, dtype=torch.float64
+                    )
+                elif isinstance(raw_d, torch.Tensor):
+                    dose_arg = raw_d.to(device=h_out.device, dtype=torch.float64)
+                else:
+                    dose_arg = float(raw_d)
+
+                h_mod, _ = router_mod(
+                    h_in,
+                    h_out,
+                    dose_s=dose_arg,
+                    gate_override=g_cur,
+                    token_mask=cached["mask"],
+                )
+                if self.guard_state is not None:
+                    f64_dev = float64_device(h_out.device)
+                    pre_last = h_out.detach()[:, -1, :].to(device=f64_dev, dtype=torch.float64)
+                    post_last = h_mod.detach()[:, -1, :].to(device=f64_dev, dtype=torch.float64)
+                    diff_64 = post_last - pre_last
+                    n_pre = torch.linalg.norm(pre_last, dim=-1).clamp(min=1e-12)
+                    max_dr = float((torch.linalg.norm(diff_64, dim=-1) / n_pre).max().item())
+                    up = router_mod.u_protect
+                    if int(up.shape[1]) > 0:
+                        u_p64 = up.detach().to(device=f64_dev, dtype=torch.float64)
+                        proj = (diff_64 @ u_p64) @ u_p64.T
+                        max_ep = float((torch.sum(proj ** 2, dim=-1).clamp(min=0.0) / torch.clamp(n_pre ** 2, min=1.0)).max().item())
+                    else:
+                        max_ep = float((torch.sum(diff_64 ** 2, dim=-1).clamp(min=0.0) / torch.clamp(n_pre ** 2, min=1.0)).max().item())
+                    self.guard_state.causal_delta_rel = max(self.guard_state.causal_delta_rel, max_dr)
+                    self.guard_state.causal_e_perp = max(self.guard_state.causal_e_perp, max_ep)
+                    self.guard_state.last_e_perp = max(self.guard_state.last_e_perp, max_ep)
+                return h_mod.squeeze(1) if squeezed_2d else h_mod
+
+            return _down_hook
+
+        try:
+            handles.append(model.register_forward_pre_hook(_capture_mask, with_kwargs=True))
+            handles.append(blocks[self.stack.gate_layer_idx].register_forward_hook(_gate_hook))
+            for li in self.stack.layer_indices:
+                down_mod = _resolve_mlp_down_proj_block(blocks[li])
+                handles.append(down_mod.register_forward_hook(_make_down_hook(li, self.stack.routers[str(li)])))
+            yield ctrl
+        finally:
+            for h in handles:
+                h.remove()
+
+
 def apply_cartridge(
     model: torch.nn.Module,
     cartridge_path: Union[str, Path],
@@ -1684,22 +2116,10 @@ def apply_cartridge(
             f"Hook path mismatch: cartridge expects '{expected_hook}', model uses '{adapter.hook_path_prefix()}'"
         )
 
-    u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(verified.tensors)
-    u_by_layer = {idx: t.to(device=adapter.device, dtype=torch.float32) for idx, t in u_raw.items()}
-    a_by_layer = {idx: t.to(device=adapter.device, dtype=torch.float32) for idx, t in a_raw.items()}
-    baselines_64: Dict[int, torch.Tensor] = {
-        idx: to_float64_safe(t, target_dev=adapter.device) for idx, t in base_raw.items()
-    }
-
     ceiling = float(verified.manifest.get("s_cert_ceiling", 10.0))
     default_dose = float(verified.manifest.get("recommended_dose_s", min(0.1, ceiling)))
     chosen_dose = default_dose if dose_s is None else float(dose_s)
-    chosen_dose = min(chosen_dose, ceiling)
-
-    guard_fn: Optional[Callable[[int, torch.Tensor, torch.Tensor, AttachedController], None]] = None
-    guard_state: Optional[GuardRuntimeState] = None
-    if guard:
-        guard_fn, guard_state = build_normalized_guard_fn(verified, baselines_64, chosen_dose, emit_warnings=True)
+    chosen_dose = max(-ceiling, min(ceiling, chosen_dose))
 
     if hasattr(model, "starbody_detach") and callable(getattr(model, "starbody_detach")):
         try:
@@ -1707,12 +2127,43 @@ def apply_cartridge(
         except Exception:
             pass
 
+    if _is_prehensive_clora_bundle(verified.tensors, verified.manifest):
+        stack = build_prehensive_clora_stack_from_cartridge(verified, device=adapter.device)
+        guard_state: Optional[GuardRuntimeState] = None
+        if guard:
+            guard_policy = verified.manifest.get("guard_policy") or {}
+            guard_state = GuardRuntimeState(
+                max_e_perp_budget=float(guard_policy.get("max_e_perp_budget", 0.02)),
+                initial_dose_s=float(chosen_dose),
+                active_dose_s=float(chosen_dose),
+                normalization="u_protect_nullspace",
+            )
+        knob: Any = PrehensiveCLoRAKnob(stack, guard_state=guard_state, layer_path=adapter.hook_path_prefix())
+        cm = knob.attach(adapter, dose_s=chosen_dose)
+        ctrl = cm.__enter__()
+        handle = AttachedCartridgeHandle(model=model, verified=verified, ctx_manager=cm, ctrl=ctrl, guard_state=guard_state)
+        setattr(model, "starbody_detach", handle.detach)
+        setattr(model, "_starbody_guard_state", guard_state)
+        return handle
+
+    u_raw, a_raw, base_raw = _extract_layer_tensors_from_dict(verified.tensors)
+    u_by_layer = {idx: t.to(device=adapter.device, dtype=torch.float32) for idx, t in u_raw.items()}
+    a_by_layer = {idx: t.to(device=adapter.device, dtype=torch.float32) for idx, t in a_raw.items()}
+    baselines_64: Dict[int, torch.Tensor] = {
+        idx: to_float64_safe(t, target_dev=adapter.device) for idx, t in base_raw.items()
+    }
+
+    guard_fn: Optional[Callable[[int, torch.Tensor, torch.Tensor, AttachedController], None]] = None
+    guard_state = None
+    if guard:
+        guard_fn, guard_state = build_normalized_guard_fn(verified, baselines_64, chosen_dose, emit_warnings=True)
+
     spec_dict = verified.manifest.get("controller_spec")
     if isinstance(spec_dict, dict):
         from starbody.controllers import ControllerPipelineKnob, ControllerSpec
 
         spec = ControllerSpec.from_dict(spec_dict)
-        knob: Any = ControllerPipelineKnob(
+        knob = ControllerPipelineKnob(
             u_parallel_by_layer=u_by_layer,
             a_skew_by_layer=a_by_layer,
             spec=spec,

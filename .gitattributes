@@ -118,12 +118,17 @@ experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/*.pem -text
 experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/SHA256SUMS.txt text eol=lf
 experiments/study_w_closed_loop_plant/results/SHA256SUMS.txt text eol=lf
 experiments/study_w_closed_loop_plant/archive/sealed_runner/* text eol=lf
-experiments/study_x_blind_cliff_forecast/*.py text eol=lf
-experiments/study_x_blind_cliff_forecast/*.md text eol=lf
-experiments/study_x_blind_cliff_forecast/*.ipynb text eol=lf
-tests/test_study_x_blind_cliff_forecast.py text eol=lf
-experiments/study_x_blind_cliff_forecast/results/pilot_v1/**/*.json -text
-experiments/study_x_blind_cliff_forecast/results/pilot_v1/**/*.jsonl -text
-experiments/study_x_blind_cliff_forecast/results/pilot_v1/*.json -text
-experiments/study_x_blind_cliff_forecast/results/pilot_v1/SHA256SUMS.txt text eol=lf
-experiments/study_x_blind_cliff_forecast/results/pilot_v1/PILOT_SUMMARY.md text eol=lf
+starbody/judgment_layers.py text eol=lf
+tests/test_v512_apex_judgment.py text eol=lf
+examples/apex_judgment_demo.py text eol=lf
+starbody/morphospace.py text eol=lf
+tests/test_v513_morphospace.py text eol=lf
+examples/morphospace_navigator_demo.py text eol=lf
+experiments/study_y_morphospace_calibration/*.py text eol=lf
+experiments/study_y_morphospace_calibration/*.ipynb text eol=lf
+experiments/study_y_morphospace_calibration/results/qwen7b/*.json -text
+experiments/study_y_morphospace_calibration/results/llama8b/*.json -text
+experiments/study_y_morphospace_calibration/results/SHA256SUMS.txt text eol=lf
+tests/test_study_y_probe.py text eol=lf
+starbody/domains/admission.py text eol=lf
+tests/test_v514_unified_live_spine.py text eol=lf

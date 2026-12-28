@@ -33,6 +33,17 @@ def runtime(real):
     return torch.device("cpu"), "float32"
 
 
+def runtime_spec(real):
+    """Hardware-class spec locked across multi-session Colab A100 resumes."""
+    _, dtype = runtime(real)
+    return {
+        "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "dtype": dtype,
+        "accelerator": "NVIDIA_A100" if real else "cpu",
+        "mode": "exploratory" if real else "synthetic_smoke",
+    }
+
+
 def provenance(real):
     device, dtype = runtime(real)
     return {

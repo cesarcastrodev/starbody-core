@@ -161,7 +161,7 @@ class PromotionTransaction:
         }
         for name in _FILES:
             path = self.stage / name
-            with path.open("rb") as stream:
+            with path.open("r+b" if os.name == "nt" else "rb") as stream:
                 os.fsync(stream.fileno())
             plan["after"][name] = _digest(path)
         doc = self.stage / "record"

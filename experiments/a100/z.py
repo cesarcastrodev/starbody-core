@@ -18,12 +18,20 @@ from .common import (
     models,
     provenance,
     runtime,
+    runtime_spec,
     save,
     timed,
 )
 from .x2 import verified
 
 POLICIES = ("no_sentinel", "always", "lazy", "audited")
+REAL_SENTINEL_ITEMS = 64
+SMOKE_SENTINEL_ITEMS = 4
+
+
+def haptic_layer_indices(real):
+    """Use default [25%, 50%, 75%] depths on real 7B/8B models, early layers on 4-layer smoke."""
+    return None if real else (1, 3)
 
 
 def replay(policy, key, model, device, adapter, scale, providers, stack, sentinel):
@@ -159,14 +167,18 @@ def measure(root, fam, spec, cfg, device, dtype, panel):
     prompt = c.read_json(root / "public_inputs/probe_panel_primary.json")["prompts"][0]
     ids = torch.tensor([tok.encode(prompt, add_special_tokens=False)], device=device)
     providers = make_hf_proprioception_providers(
-        model, ids, attention_mask=torch.ones_like(ids), layer_path="model.layers", layer_indices=(1, 3)
+        model,
+        ids,
+        attention_mask=torch.ones_like(ids),
+        layer_path="model.layers",
+        layer_indices=haptic_layer_indices(cfg["real"]),
     )
     cache = c.prepare_mmlu_pro_panel_exact(tok, panel)
 
     def score():
-        return c.evaluate_mmlu_pro_panel_exact(model, cache, device, batch_size=4)["correct_count"] / len(
-            panel
-        )
+        return c.evaluate_mmlu_pro_panel_exact(
+            model, cache, device, batch_size=16 if cfg["real"] else 4
+        )["correct_count"] / len(panel)
 
     base = score()
     sk, pk, _, _ = sb.ensure_default_pqc_signing_key(root / "z" / "vault")
@@ -237,12 +249,12 @@ def run(root, real=False, digest=None):
     specs = models(root, cfg["families"], real)
     if specs != cfg["models"]:
         raise ValueError("Model cache changed")
-    panel = arc(real, 32 if real else 4, 802)
+    panel = arc(real, REAL_SENTINEL_ITEMS if real else SMOKE_SENTINEL_ITEMS, 802)
     dest = root / "z"
     dest.mkdir(exist_ok=True)
     config = {
         "id": "Z_REPLAY_V1",
-        "runtime": provenance(real),
+        "runtime": runtime_spec(real),
         "lock": actual,
         "panel": c.sha256_json(panel),
         "source_receipt": c.sha256_file(root / "outcomes/evaluator_receipt.json"),
@@ -258,7 +270,12 @@ def run(root, real=False, digest=None):
             torch.cuda.empty_cache()
         save(
             dest / "z_report.json",
-            {"config": config, "results": results, "complete": len(results) == len(specs)},
+            {
+                "config": config,
+                "runtime_observed": provenance(real),
+                "results": results,
+                "complete": len(results) == len(specs),
+            },
         )
     return results
 

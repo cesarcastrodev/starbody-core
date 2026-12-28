@@ -16,7 +16,7 @@ from experiments.study_x_blind_cliff_forecast import (
 from experiments.study_x_blind_cliff_forecast import run_study_x as x
 from experiments.study_x_blind_cliff_forecast import study_x_common as c
 
-from .common import freeze, models, provenance, runtime, save
+from .common import freeze, models, provenance, runtime, runtime_spec, save
 
 CONTEXT = b"starbody.x2.forecasts.v1"
 PANEL = "evaluator_only/hidden_mmlu_pro_panel.json"
@@ -24,6 +24,7 @@ PRED = "witness/locked_predictions.jsonl"
 COMP = "witness/locked_comparators.jsonl"
 LOCK = "witness/global_lock_receipt.json"
 OFFSET = 200000
+FIT_THRESHOLD_PP = 10.0
 FEATURES = {"drift_only": ["geom_drift"], "augmented": ["geom_drift", "risk", "final"]}
 
 
@@ -47,7 +48,7 @@ def fit():
         return c.read_jsonl(PILOT / p)
 
     _, _, p, o = analyst._pack_arrays(checked(PRED), checked(COMP), checked("outcomes/outcomes.jsonl"))
-    pos, neg = analyst._events_threshold(o["correct"][:, :, :-1], 128, 2.5)
+    pos, neg = analyst._events_threshold(o["correct"][:, :, :-1], 128, FIT_THRESHOLD_PP)
     valid = pos | neg
     y = pos[valid].astype(float)
     result = {}
@@ -69,6 +70,7 @@ def fit():
             raise ValueError("Pilot fit did not converge")
         result[name] = {
             "features": features,
+            "fit_threshold_pp": FIT_THRESHOLD_PP,
             "mean": mu.tolist(),
             "sd": sd.tolist(),
             "beta": beta.tolist(),
@@ -362,10 +364,11 @@ def summarize(cfg, p, counts, scores):
     return result
 
 
-def run(root, real=False, stage="all", digest=None):
+def run(root, real=False, stage="all", digest=None, eval_batch_size=None):
     root = root.resolve()
     root.mkdir(exist_ok=True, parents=True)
     families = list(c.FAMILIES if real else c.FAMILIES[:1])
+    batch_size = eval_batch_size if eval_batch_size is not None else (16 if real else 4)
     cfg = {
         "id": "X2_DEVELOPMENT_V1",
         "families": families,
@@ -375,7 +378,7 @@ def run(root, real=False, stage="all", digest=None):
         "offset": OFFSET,
         # Evaluation always consumes the witness-bound fit. Avoid even a numerical refit.
         "fit": c.read_json(root / "x2.json")["fit"] if stage == "evaluate" else fit(),
-        "runtime": provenance(real),
+        "runtime": runtime_spec(real),
     }
     cfg["code"] = {
         p.name: c.sha256_file(p)
@@ -419,11 +422,12 @@ def run(root, real=False, stage="all", digest=None):
             n_blocks=cfg["blocks"],
             n_hidden=cfg["items"],
             stage="evaluate",
-            eval_batch_size=4,
+            eval_batch_size=batch_size,
         )
     report = {
         "study": cfg["id"],
-        "runtime": cfg["runtime"],
+        "runtime": provenance(real),
+        "runtime_spec": cfg["runtime"],
         "lock_sha256": digest,
         "results": summarize(*verified(root)),
     }
@@ -437,4 +441,5 @@ if __name__ == "__main__":
     parser.add_argument("--real", action="store_true")
     parser.add_argument("--stage", choices=["all", "lock", "evaluate"], default="all")
     parser.add_argument("--digest")
+    parser.add_argument("--eval-batch-size", type=int, default=None)
     run(**vars(parser.parse_args()))

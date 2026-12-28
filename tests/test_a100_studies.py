@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -7,7 +9,8 @@ import numpy as np
 import pytest
 import torch
 
-from experiments.a100 import aa, x2, z
+from experiments.a100 import aa, common, x2, z
+from starbody import get_domain_profile
 from starbody.prehension import _current_token_mask, pool_last_valid_token
 
 
@@ -96,3 +99,47 @@ def test_matched_event_results_and_fixed_thresholds():
     assert primary["status"] == "inconclusive"
     assert primary["augmented"] == {"next_step_recall": 1.0, "stable_interrupted": 0.0}
     assert report["pooled"][1]["events"] == 0
+
+
+def test_x2_pilot_fit_uses_10pp_with_positive_weights():
+    assert x2.FIT_THRESHOLD_PP == 10.0
+    fitted = x2.fit()
+    assert set(fitted) == {"drift_only", "augmented"}
+    for params in fitted.values():
+        assert params["fit_threshold_pp"] == 10.0
+        assert all(w > 0.0 for w in params["beta"][1:])
+
+
+def test_runtime_spec_allows_a100_variant_resume(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda: "NVIDIA A100-SXM4-40GB")
+    spec_40 = common.runtime_spec(True)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda: "NVIDIA A100-SXM4-80GB")
+    spec_80 = common.runtime_spec(True)
+    assert spec_40 == spec_80
+    assert spec_40["accelerator"] == "NVIDIA_A100"
+    assert spec_40["dtype"] == "bfloat16"
+
+
+def test_z_sentinel_discretization_and_haptic_depths():
+    cap = get_domain_profile("robotics").counterfactual_drop_cap
+    assert z.REAL_SENTINEL_ITEMS == 64
+    assert 1.0 / z.REAL_SENTINEL_ITEMS <= cap < 2.0 / z.REAL_SENTINEL_ITEMS
+    assert z.haptic_layer_indices(True) is None
+    assert z.haptic_layer_indices(False) == (1, 3)
+
+
+def test_a100_notebooks_valid_json_and_matching_pin():
+    nb_dir = Path(__file__).resolve().parents[1] / "experiments" / "a100"
+    pins = set()
+    for name in (
+        "Study_X2_Colab_A100.ipynb",
+        "Study_Z_Colab_A100.ipynb",
+        "Study_AA_Colab_A100.ipynb",
+    ):
+        nb = json.loads((nb_dir / name).read_text(encoding="utf-8"))
+        src = "\n".join("".join(cell.get("source", [])) for cell in nb["cells"])
+        match = re.search(r'^PIN = "([0-9a-f]{40})"$', src, flags=re.MULTILINE)
+        assert match is not None, f"Missing 40-hex PIN in {name}"
+        pins.add(match.group(1))
+    assert len(pins) == 1, f"Mismatched notebook PINs: {pins}"

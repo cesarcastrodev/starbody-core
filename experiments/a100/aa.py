@@ -163,7 +163,7 @@ def run(root, real=False, family="qwen7b", seed=701, reviewer_key=None, reviewer
 
     def evaluate():
         return [
-            c.evaluate_mmlu_pro_panel_exact(model, cache, device, batch_size=4)["correct_count"] / n
+            c.evaluate_mmlu_pro_panel_exact(model, cache, device, batch_size=16 if real else 4)["correct_count"] / n
             for cache in caches
         ]
 

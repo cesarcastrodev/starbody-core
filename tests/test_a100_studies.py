@@ -141,5 +141,7 @@ def test_a100_notebooks_valid_json_and_matching_pin():
         src = "\n".join("".join(cell.get("source", [])) for cell in nb["cells"])
         match = re.search(r'^PIN = "([0-9a-f]{40})"$', src, flags=re.MULTILINE)
         assert match is not None, f"Missing 40-hex PIN in {name}"
+        assert "--without-pip" in src, f"Missing --without-pip venv setup in {name}"
+        assert '"--python",py,"install"' in src, f"Missing pip --python install in {name}"
         pins.add(match.group(1))
     assert len(pins) == 1, f"Mismatched notebook PINs: {pins}"

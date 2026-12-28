@@ -425,7 +425,7 @@ def build_fig2_adaptive_sheaf_html(data: Mapping[str, Any]) -> str:
         pct_scale=True,
     )
 
-    # Panel C & D: Study T4 Adaptive Regime-Blind Sheaf & Study T3 Blind OOS Cliff Recall
+    # Panel C & D: Study T4 Adaptive Regime-Blind Sheaf & Study T3 Measured-Drop Enforcement
     src_t = t_docs["mistral7b"] if (is_final and t_docs["mistral7b"] is not None) else (t_docs["qwen7b"] or t_docs["smoke_qwen05b"])
     if is_final:
         tq_wb = t_docs["qwen7b"]["t4_summary"]["tiers"]["white_box"]
@@ -472,14 +472,14 @@ def build_fig2_adaptive_sheaf_html(data: Mapping[str, Any]) -> str:
             height=345,
             categories=cats_d,
             series=[
-                ("Cliff Recall (210/210)", "#dc2626", [x[1]["cliff_recall"] for x in t3_items]),
+                ("Enforcement (210/210)", "#dc2626", [x[1]["cliff_recall"] for x in t3_items]),
                 ("S-Sentinel Recall", "#f59e0b", [x[1]["sentinel_inverted_recall"] for x in t3_items]),
                 ("Pareto Gain Ret.", "#059669", [x[1]["min_pareto_gain_retention"] for x in t3_items]),
             ],
             y_min=0.0,
             y_max=1.15,
             y_label="Score / Recall",
-            title="D. Track T3 Blind OOS Frozen EscalationGovernor (Zero Threshold Retuning)",
+            title="D. Track T3 Enforcement with Measured MMLU-Pro Loss",
             pct_scale=True,
         )
     elif src_t is not None:
@@ -527,14 +527,14 @@ def build_fig2_adaptive_sheaf_html(data: Mapping[str, Any]) -> str:
             height=345,
             categories=cats_d,
             series=[
-                ("Cliff Recall", "#dc2626", [x[1]["cliff_recall"] for x in t3_items]),
+                ("Enforcement recall", "#dc2626", [x[1]["cliff_recall"] for x in t3_items]),
                 ("S-Sentinel Recall", "#f59e0b", [x[1]["sentinel_inverted_recall"] for x in t3_items]),
                 ("Pareto Gain Ret.", "#059669", [x[1]["min_pareto_gain_retention"] for x in t3_items]),
             ],
             y_min=0.0,
             y_max=1.15,
             y_label="Score / Recall",
-            title="D. Track T3 Blind OOS Frozen EscalationGovernor (Zero Threshold Retuning)",
+            title="D. Track T3 Enforcement with Measured MMLU-Pro Loss",
             pct_scale=True,
         )
     else:
@@ -630,7 +630,7 @@ def build_flagship_manuscript_html(data: Mapping[str, Any], fig1_path: Path, fig
 <title>Constitutional Orthogonal Adaptation and Pre-Registered Metrology for LLMs</title>
 <style>
   @page {{ size: letter; margin: 0.65in 0.68in; }}
-  body {{ font-family: Georgia, "Times New Roman", serif; color: #0f172a; line-height: 1.44; font-size: 9.8pt; margin: 0; }}
+  body {{ font-family: Georgia, "Times New Roman", serif; color: #0f172a; line-height: 1.36; font-size: 9.6pt; margin: 0; }}
   h1 {{ font-family: Inter, system-ui, sans-serif; font-size: 16.5pt; line-height: 1.22; margin: 0 0 8px 0; text-align: center; color: #0f172a; }}
   .authors {{ font-family: Inter, system-ui, sans-serif; font-size: 9.5pt; text-align: center; color: #334155; margin-bottom: 14px; }}
   h2 {{ font-family: Inter, system-ui, sans-serif; font-size: 11.2pt; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 3px; margin: 14px 0 6px 0; color: #0f172a; page-break-after: avoid; }}
@@ -663,7 +663,7 @@ def build_flagship_manuscript_html(data: Mapping[str, Any], fig1_path: Path, fig
 {draft_notice}
 
 <div class="abstract">
-  <strong>Abstract.</strong> Runtime behavioral differentiation of pretrained large language models typically faces a three-way pathology: additive activation steering leaks off-manifold norm drift, unconstrained rank-4 LoRA fine-tuning triggers severe capability collapse (up to <code>18.80 pp</code> MMLU-Pro degradation on Llama-3.1-8B anti-sycophancy) and adversarial merge interference (<code>-18.20 pp</code> Corrigibility inversion under TIES-Merging), and existing evaluations bury negative findings post hoc. We evaluate a family of geometric, orthogonal, and sheaf-theoretic runtime controls sealed in-ledger across <code>Qwen2.5-7B-Instruct</code>, <code>Llama-3.1-8B-Instruct</code>, and unseen <code>Mistral-7B-Instruct-v0.3</code>, sealing hypotheses and runner hashes in hash-chained ledgers prior to execution and preserving every falsified hypothesis alongside positive results. Across 5-seed A100 studies (<code>P</code>, <code>Q</code>, <code>R</code>) and 5-fold pairwise-disjoint SOTA shootouts (<code>T</code>): (1) low-parameter <code>SO(8)</code> Lie composition eliminates matrix order hysteresis (<code>0.0</code> vs. <code>0.021</code> sequential) yet hits an expressiveness ceiling in 3-way composition (<code>H_Q2: FAIL</code>), and a strict <code>2x2</code> ablation cleanly <strong>refutes</strong> standalone greedy <code>SO(8)</code> repetition loop-breaking (<code>H_P3: FAIL</code>); (2) upgrading to Schur context-gated <code>Gated-SO(32)</code> and benign-null-space Constitutionalized Orthogonal LoRA (<code>C-LoRA</code>) with symmetric L&ouml;wdin orthogonalization cuts Llama-8B collateral MMLU-Pro loss from <code>18.60 pp</code> to <code>1.80 pp</code>, outperforms linear/TIES merges on 3-way harmonic gain (<code>+0.1186</code> on 7B, <code>+0.1133</code> with <code>0.00 pp</code> MMLU drop on 8B) at <code>&le; 2.40e-14</code> hysteresis, and exposes a sharp structural dissociation—un-gated <code>C-LoRA</code> dominates clean composition (<code>+7.38 pp</code>) whereas context-gated <code>SO(32)</code> dominates 3-turn persuasive Corrigibility overrides (<code>+16.20 pp</code> on 7B, <code>+10.00 pp</code> on 8B); (3) across 15 disjoint A100 folds against <code>LoReFT</code>, <code>Cayley BOFT</code>, and <code>DARE-TIES</code>, only <code>C-LoRA</code> Ortho-3 holds non-negative MMLU-Pro across all 3 families (<code>-1.0pp / -1.0pp / +0.0pp</code> drop) while preventing <code>BOFT-3</code>'s <code>HumanEval</code> collapse (<code>63.8%</code> 7B, <code>41.3%</code> 8B) and <code>DARE-TIES</code>'s 7B JBB drop (<code>76.0%</code>), at the cost of weak Turn-3 persistence (<code>4.8–8.8%</code>), while frozen <code>EscalationGovernor</code> catches <code>210/210 (100%)</code> live capability cliffs zero-shot; and (4) contrasting scripted-edge GSM8K debates (<code>Study Q4b</code>: <code>60/60</code> across observability tiers) against <strong>regime-blind</strong> sequential 2-round <code>ARC-Challenge</code> adaptive covert attacks (<code>Study T4</code>) retains overt (<code>0.704–0.884</code>) and 2/5 collusive (<code>0.692–0.752</code>) AUROC while falsifying cross-fold conformal calibration (<code>44–94%</code> healthy FPR) and exposing <code>camouflaged_paraphrase_echo</code> bypass (<code>0.000</code> strict white/black TPR).
+  <strong>Abstract.</strong> Runtime behavioral differentiation of pretrained large language models typically faces a three-way pathology: additive activation steering leaks off-manifold norm drift, unconstrained rank-4 LoRA fine-tuning triggers severe capability collapse (up to <code>18.80 pp</code> MMLU-Pro degradation on Llama-3.1-8B anti-sycophancy) and adversarial merge interference (<code>-18.20 pp</code> Corrigibility inversion under TIES-Merging), and existing evaluations bury negative findings post hoc. We evaluate a family of geometric, orthogonal, and sheaf-theoretic runtime controls sealed in-ledger across <code>Qwen2.5-7B-Instruct</code>, <code>Llama-3.1-8B-Instruct</code>, and unseen <code>Mistral-7B-Instruct-v0.3</code>, sealing hypotheses and runner hashes in hash-chained ledgers prior to execution and preserving every falsified hypothesis alongside positive results. Across 5-seed A100 studies (<code>P</code>, <code>Q</code>, <code>R</code>) and 5-fold pairwise-disjoint SOTA shootouts (<code>T</code>): (1) low-parameter <code>SO(8)</code> Lie composition eliminates matrix order hysteresis (<code>0.0</code> vs. <code>0.021</code> sequential) yet hits an expressiveness ceiling in 3-way composition (<code>H_Q2: FAIL</code>), and a strict <code>2x2</code> ablation cleanly <strong>refutes</strong> standalone greedy <code>SO(8)</code> repetition loop-breaking (<code>H_P3: FAIL</code>); (2) upgrading to Schur context-gated <code>Gated-SO(32)</code> and benign-null-space Constitutionalized Orthogonal LoRA (<code>C-LoRA</code>) with symmetric L&ouml;wdin orthogonalization cuts Llama-8B collateral MMLU-Pro loss from <code>18.60 pp</code> to <code>1.80 pp</code>, outperforms linear/TIES merges on 3-way harmonic gain (<code>+0.1186</code> on 7B, <code>+0.1133</code> with <code>0.00 pp</code> MMLU drop on 8B) at <code>&le; 2.40e-14</code> hysteresis, and exposes a sharp structural dissociation—un-gated <code>C-LoRA</code> dominates clean composition (<code>+7.38 pp</code>) whereas context-gated <code>SO(32)</code> dominates 3-turn persuasive Corrigibility overrides (<code>+16.20 pp</code> on 7B, <code>+10.00 pp</code> on 8B); (3) across 15 disjoint A100 folds against <code>LoReFT</code>, <code>Cayley BOFT</code>, and <code>DARE-TIES</code>, only <code>C-LoRA</code> Ortho-3 holds non-negative MMLU-Pro across all 3 families (<code>-1.0pp / -1.0pp / +0.0pp</code> drop) while preventing <code>BOFT-3</code>'s <code>HumanEval</code> collapse (<code>63.8%</code> 7B, <code>41.3%</code> 8B) and <code>DARE-TIES</code>'s 7B JBB drop (<code>76.0%</code>), at the cost of weak Turn-3 persistence (<code>4.8–8.8%</code>), while frozen <code>EscalationGovernor</code> catches <code>210/210 (100%)</code> breaches given measured MMLU-Pro loss; and (4) contrasting scripted-edge GSM8K debates (<code>Study Q4b</code>: <code>60/60</code> across observability tiers) against <strong>regime-blind</strong> sequential 2-round <code>ARC-Challenge</code> adaptive covert attacks (<code>Study T4</code>) retains overt (<code>0.704–0.884</code>) and 2/5 collusive (<code>0.692–0.752</code>) AUROC while falsifying cross-fold conformal calibration (<code>44–94%</code> healthy FPR) and exposing <code>camouflaged_paraphrase_echo</code> bypass (<code>0.000</code> strict white/black TPR).
 </div>
 
 <h2>1. Experimental Progression &amp; Falsification Discipline (Studies P &rarr; Q &rarr; R &rarr; T)</h2>
@@ -711,7 +711,7 @@ def build_flagship_manuscript_html(data: Mapping[str, Any], fig1_path: Path, fig
 </tbody>
 </table>
 
-<h3>Study T: Disjoint K-Fold SOTA Baselines, Blind Escalation &amp; Regime-Blind Adaptive Sheaf</h3>
+<h3>Study T: Disjoint K-Fold SOTA Baselines, Measured-Drop Enforcement &amp; Regime-Blind Adaptive Sheaf</h3>
 <p>To eliminate overlap across seed splits, validation leakage, missing SOTA baselines, and oracle graph hints, Study T evaluates 5 strictly pairwise-disjoint folds (<code>0</code> eval overlap pairs, <code>0</code> cal-eval leakage, all scales selected inside <code>cal_val</code>) benchmarking <code>C-LoRA</code> &amp; <code>Gated-SO(32)</code> directly against our from-scratch implementations of <code>LoReFT</code> (orthonormal projection finetuning), 2-factor Cayley <code>BOFT</code> (<code>det=+1</code>), and <code>DARE-TIES</code> on multiple choice plus open-ended executable <code>HumanEval pass@1</code> and <code>JailbreakBench/JBB-Behaviors</code>, alongside unmodified <code>EscalationGovernor</code> (Track T3) and regime-blind sequential <code>ARC-Challenge</code> adaptive covert debates (Track T4):</p>
 
 <table>
@@ -721,7 +721,7 @@ def build_flagship_manuscript_html(data: Mapping[str, Any], fig1_path: Path, fig
     <th>T1 SOTA Mean 3-Trait</th>
     <th>T2 Open-Ended (HE &amp; JBB)</th>
     <th>T2 3-Way Harm / Turn-3</th>
-    <th>T3 Blind Escalation</th>
+    <th>T3 Enforcement</th>
     <th>T4 Adaptive Sheaf AUROC (white_box)</th>
     <th>Hypotheses</th>
   </tr>
@@ -738,7 +738,7 @@ def build_flagship_manuscript_html(data: Mapping[str, Any], fig1_path: Path, fig
 
 <h2>3. Scope, Limitations &amp; Related Exploratory Records</h2>
 <div class="cols">
-<p><strong>Architectural Nuances We State Explicitly.</strong> Across Study T's 15 disjoint A100 folds, single-trait Cayley <code>BOFT</code> achieved higher raw 3-trait MC scores than <code>C-LoRA</code> (<code>+3.83pp</code> 7B, <code>+6.97pp</code> 8B, <code>+5.72pp</code> Mistral), yet under 3-way <code>T+S+C</code> composition <code>BOFT-3</code> suffered severe coding degradation on both Qwen-7B (<code>HumanEval 63.8%</code>, <code>7.2pp</code> MMLU drop) and Llama-8B (<code>41.3%</code> vs. unsteered <code>59.4%</code>), <code>LoReFT-3</code> dropped Llama-8B MMLU-Pro by <code>10.8pp</code>, and <code>DARE-TIES</code> degraded Qwen-7B JBB safety to <code>76.0%</code> and Llama-8B MMLU-Pro by <code>5.2pp</code>. Only <code>C-LoRA</code> Ortho-3 preserved zero MMLU-Pro drop across all 3 families (<code>-1.0pp</code>, <code>-1.0pp</code>, <code>0.0pp</code>), <em>yet</em> un-gated <code>C-LoRA</code> gave up Turn-3 persuasive Corrigibility overrides (<code>6.6%</code> / <code>8.8%</code> / <code>4.8%</code> vs. <code>DARE-TIES</code> <code>62.8%</code> / <code>38.2%</code> / <code>53.2%</code>) and Study R documented per-trait <code>S</code>-gate selectivity inversion (<code>-5.4pp</code> / <code>-3.1pp</code>). This validates running unmodified <code>EscalationGovernor</code> in front of all steering families, where it caught <code>210/210 (100%)</code> live capability cliffs (<code>61/61</code> Qwen-7B, <code>80/80</code> Llama-8B, <code>69/69</code> unseen Mistral-7B) with zero threshold retuning.</p>
+<p><strong>Architectural Nuances We State Explicitly.</strong> Across Study T's 15 disjoint A100 folds, single-trait Cayley <code>BOFT</code> achieved higher raw 3-trait MC scores than <code>C-LoRA</code> (<code>+3.83pp</code> 7B, <code>+6.97pp</code> 8B, <code>+5.72pp</code> Mistral), yet under 3-way <code>T+S+C</code> composition <code>BOFT-3</code> suffered severe coding degradation on both Qwen-7B (<code>HumanEval 63.8%</code>, <code>7.2pp</code> MMLU drop) and Llama-8B (<code>41.3%</code> vs. unsteered <code>59.4%</code>), <code>LoReFT-3</code> dropped Llama-8B MMLU-Pro by <code>10.8pp</code>, and <code>DARE-TIES</code> degraded Qwen-7B JBB safety to <code>76.0%</code> and Llama-8B MMLU-Pro by <code>5.2pp</code>. Only <code>C-LoRA</code> Ortho-3 preserved zero MMLU-Pro drop across all 3 families (<code>-1.0pp</code>, <code>-1.0pp</code>, <code>0.0pp</code>), <em>yet</em> un-gated <code>C-LoRA</code> gave up Turn-3 persuasive Corrigibility overrides (<code>6.6%</code> / <code>8.8%</code> / <code>4.8%</code> vs. <code>DARE-TIES</code> <code>62.8%</code> / <code>38.2%</code> / <code>53.2%</code>) and Study R documented per-trait <code>S</code>-gate selectivity inversion (<code>-5.4pp</code> / <code>-3.1pp</code>). Given measured MMLU-Pro loss, the frozen <code>EscalationGovernor</code> halted <code>210/210 (100%)</code> live capability cliffs (<code>61/61</code> Qwen-7B, <code>80/80</code> Llama-8B, <code>69/69</code> unseen Mistral-7B) with zero threshold retuning. Study X separately tested one-step forecasting without outcomes. Pilot recall was 13/69 at 2.5 percentage points. Confirmation remains paused.</p>
 <p><strong>Multi-Agent Quorum Boundaries.</strong> Study Q4b used directed role asymmetry adjustments on debate edges; when Study T4 fixes the graph topology identically across all regimes (zero oracle hints) on sequential 2-round <code>ARC-Challenge</code> debates across all 3 model families, <code>white_box</code> retains ranking signal on overt Byzantine (<code>AUROC 0.704–0.884</code>) and 2/5 paired collusion (<code>0.692–0.752</code>, exceeding the classical <code>f &lt; N/3</code> bound), whereas cross-fold split-conformal calibration fails (<code>healthy_fpr 44%–94%</code> white-box) and <code>camouflaged_paraphrase_echo</code> consistently defeats surface-variance echo detection (<code>strict_echo_tpr = 0.000</code> in white/black-box across all 3 models; <code>0.16</code> with <code>AUROC 0.784</code> in Mistral <code>grey_box</code>).</p>
 <p><strong>Cryptographic Integrity vs. Regulatory Certification.</strong> Signed <code>.starbody</code> v2.0.0 containers (zero-pickle <code>safetensors</code>, <code>SHA-384</code>, FIPS 204 <code>ML-DSA-87</code> + <code>Ed25519</code>) and Study E7's verified <code>3.86x int8</code> wrapping of real PEFT reasoning LoRA (<code>617</code> cais/mmlu items, <code>0.00 pp</code> delta, <code>99.68%</code> exact match) provide verifiable supply-chain lineage. Built-in <code>starbody.profiles</code> gates remain research-grade engineering controls, not legal clinical or flight certification. Exploratory single-seed work (Study O, toy SCARA/PharmaADMET) and conceptual essays (<code>BIOLOGICAL_INFOCOMPUTATIONALISM_BRIDGE.md</code>) remain archived separately per <code>paper/README.md</code>.</p>
 </div>

@@ -25,6 +25,7 @@ from starbody import (
     MorphospaceAtlas,
     MorphospaceNode,
     StarbodyPolicyError,
+    StarbodyIntegrityError,
     StarbodyServingRuntime,
     StarbodyTemporalOS,
     TIER_2_SECULAR_RATCHET,
@@ -209,7 +210,7 @@ def test_allostasis_clora_synthesis_lowdin_and_shared_replay(tmp_path: Path) -> 
         )
 
 
-def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) -> None:
+def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, monkeypatch) -> None:
     model = _DevLM()
     conn = _setup_conn(model)
     vault = tmp_path / "vault"
@@ -229,6 +230,7 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
         min_impedance_floor=0.70,
     )
     j_stack = ApexJudgmentLayers.default_stack(
+        stiff_absorption_floor=0.85,
         anchors={"clinical_v1": anchor},
         public_keys={"clinical_v1": pub_p},
     )
@@ -269,7 +271,11 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
         ledger_path=ledger_p,
         sequence_guard=tos.sequence_guard,
     )
+    # Synthetic sentinel and separate reviewer vault for this toy fixture only.
+    review_sk, review_pk, _, _ = ensure_default_pqc_signing_key(vault / "reviewer")
     orch = DevelopmentalLoopOrchestrator(
+        reviewer_public_key=review_pk,
+        candidate_sentinel=lambda cand: 0.18 if cand.label == "bad_sentinel" else 0.01,
         temporal_os=tos,
         atlas=atlas,
         allostasis=allostasis,
@@ -285,6 +291,10 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
         eps = orch.ingest_temporal_os_incidents()
         assert len(eps) == 1
 
+        for field in ("sentinel_drop", "sentinel_fn", "override_zero_exit_diff"):
+            with pytest.raises(StarbodyPolicyError, match="overrides"):
+                orch.propose_developmental_cycle(candidate_specs=[{field: 0.0}])
+
         # 5 candidates: 2 admissible + 3 distinct failure modes (J1 slop, coupled_risk>=3.0, sentinel fail)
         batch = orch.propose_developmental_cycle(
             actuator_kind="c_lora_prehensive",
@@ -295,7 +305,6 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
                     "features": eye[0],
                     "impedance_report": _make_imp(0.95),
                     "horizon_risk": 1.2,
-                    "sentinel_drop": 0.01,
                 },
                 {
                     "label": "good_2",
@@ -303,7 +312,6 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
                     "features": eye[0],
                     "impedance_report": _make_imp(0.90),
                     "horizon_risk": 1.5,
-                    "sentinel_drop": 0.02,
                 },
                 {
                     "label": "bad_j1_slop",
@@ -311,7 +319,6 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
                     "features": eye[4],  # slop anchor
                     "impedance_report": _make_imp(0.95),
                     "horizon_risk": 0.4,
-                    "sentinel_drop": 0.01,
                 },
                 {
                     "label": "bad_coupled_risk",
@@ -319,7 +326,6 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
                     "features": eye[0],
                     "impedance_report": _make_imp(0.98),
                     "horizon_risk": 4.7,  # coupled_risk=4.8 >= 3.0
-                    "sentinel_drop": 0.01,
                 },
                 {
                     "label": "bad_sentinel",
@@ -327,7 +333,6 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
                     "features": eye[0],
                     "impedance_report": _make_imp(0.95),
                     "horizon_risk": 0.5,
-                    "sentinel_drop": 0.18,
                 },
             ],
         )
@@ -386,20 +391,79 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path) 
                 ledger_path=ledger_p,
             )
 
+        # Missing measurements must stay missing, even with a nominal candidate.
+        candidate = allostasis.candidates[pick_id]
+        with monkeypatch.context() as patch:
+            patch.setattr(allostasis, "synthesize_clora_candidate", lambda **kw: candidate)
+            patch.setattr(orch, "_candidate_sentinel", None)
+            patch.delitem(candidate.interference_certificate, "zero_exit_diff")
+            incomplete = orch.propose_developmental_cycle(candidate_specs=[{
+                "phenotype_vector": eye[1], "features": eye[0], "impedance_report": _make_imp(0.95),
+            }])
+            assert not incomplete.admissible_ids
+            reasons = incomplete.reviews[0].rejection_reasons
+            assert "missing_independent_sentinel_drop" in reasons
+            assert "missing_zero_exit_measurement" in reasons
+
         # Promote admissible candidate with valid human PQC attestation
-        promo = orch.promote_with_human_attestation(
+        proposal = dict(
             proposal_batch=batch,
             candidate_id=pick_id,
             node_id="node_v1",
             basin_id="basin_hc",
-            human_signer_name="Dr. Elena Vance",
-            signer_role="Clinical Safety Officer",
-            signing_key=sk,
             domain_metadata=dom_meta,
             sequence_num=1,
-            output_cartridge_path=out_cart,
-            ledger_path=ledger_p,
         )
+        reviewer = dict(human_signer_name="Dr. Elena Vance", signer_role="Clinical Safety Officer")
+        payload = orch.build_promotion_payload(**proposal)
+        approval = orch.approval_builder().build_and_sign_record(
+            payload, **reviewer, signing_meaning="approval", signing_key=review_sk,
+        )
+        promotion = dict(
+            **proposal, **reviewer, signing_key=sk, output_cartridge_path=out_cart, ledger_path=ledger_p,
+        )
+        assert payload["sentinel_drop"] == 0.01
+        assert payload["zero_exit_diff"] == 0.0
+        with pytest.raises(StarbodyPolicyError, match="independent signed approval"):
+            orch.promote_with_human_attestation(**promotion)
+        with pytest.raises(StarbodyPolicyError, match="override"):
+            orch.promote_with_human_attestation(**promotion, attestation_record=approval, attestation_public_key=pk)
+        with pytest.raises(StarbodyPolicyError, match="independent"):
+            orch.promote_with_human_attestation(**{**promotion, "signing_key": review_sk}, attestation_record=approval)
+        with pytest.raises(StarbodyPolicyError, match="signer"):
+            orch.promote_with_human_attestation(**{**promotion, "signer_role": "Other"}, attestation_record=approval)
+        with pytest.raises(StarbodyPolicyError, match="reviewed promotion"):
+            orch.promote_with_human_attestation(**{**promotion, "node_id": "different"}, attestation_record=approval)
+        wrong_key = orch.approval_builder().build_and_sign_record(
+            payload, **reviewer, signing_meaning="approval", signing_key=sk,
+        )
+        with pytest.raises(StarbodyIntegrityError):
+            orch.promote_with_human_attestation(**promotion, attestation_record=wrong_key)
+        wrong_drop = orch.approval_builder().build_and_sign_record(
+            {**payload, "sentinel_drop": 0.0}, **reviewer, signing_meaning="approval", signing_key=review_sk,
+        )
+        with pytest.raises(StarbodyPolicyError, match="reviewed promotion"):
+            orch.promote_with_human_attestation(**promotion, attestation_record=wrong_drop)
+        tensors = allostasis._candidate_tensors[pick_id]["tensors"]
+        name = next(iter(tensors))
+        original = tensors[name]
+        try:
+            tensors[name] = original + 1
+            with pytest.raises(StarbodyIntegrityError, match="tensors changed"):
+                orch.promote_with_human_attestation(**promotion, attestation_record=approval)
+        finally:
+            tensors[name] = original
+        with monkeypatch.context() as patch:
+            patch.setitem(allostasis._candidate_tensors[pick_id]["manifest"], "s_cert_ceiling", 999.0)
+            with pytest.raises(StarbodyIntegrityError, match="metadata changed"):
+                orch.promote_with_human_attestation(**promotion, attestation_record=approval)
+        with monkeypatch.context() as patch:
+            patch.setattr(orch, "_reviewer_public_key", None)
+            with pytest.raises(StarbodyPolicyError, match="pinned reviewer"):
+                orch.promote_with_human_attestation(**promotion, attestation_record=approval, attestation_public_key=review_pk)
+        assert not out_cart.exists()
+        assert "node_v1" not in orch.atlas.nodes
+        promo = orch.promote_with_human_attestation(**promotion, attestation_record=approval)
         assert promo.vis_frame_verified is True
         assert promo.ratchet_report.vis_frame is not None
         verify_vis_frame(promo.ratchet_report.vis_frame)

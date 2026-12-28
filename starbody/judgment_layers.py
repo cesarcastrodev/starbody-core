@@ -1102,12 +1102,9 @@ class CausalEchoLayer:
 class HorizonCouplingLayer:
     """Pairs passive `LogitSubspaceHorizonProbe` risk with active J2 relative impedance.
 
-    Note (post-hoc calibration from Study Y, 7B/8B A100): `stiff_absorption_floor`
-    was lowered from 1.0 to 0.85 so safe Qwen2.5-7B `clora` doses (`rel_Z` 0.90-1.03,
-    MMLU-Pro drop <= 1.87pp) are absorbed, and continuous `coupled_risk = h_risk /
-    max(rel_Z, 1e-6)` is always emitted in layer metrics. `coupled_risk_ceiling`
-    remains optional (`None` by default) to avoid baking an unvalidated cutoff into
-    default policy.
+    The default absorption floor is 1.0. Study Y's post-hoc 0.85 setting
+    requires explicit opt-in pending evaluation on independent data.
+    Coupled risk is always reported, with no default ceiling.
     """
 
     name = "horizon_coupling"
@@ -1116,7 +1113,7 @@ class HorizonCouplingLayer:
         self,
         *,
         severe_horizon_ceiling: float = 10.0,
-        stiff_absorption_floor: float = 0.85,
+        stiff_absorption_floor: float = 1.0,
         coupled_risk_ceiling: Optional[float] = None,
     ) -> None:
         if float(severe_horizon_ceiling) <= 1.0:
@@ -1277,7 +1274,7 @@ class ApexJudgmentLayers:
         public_keys: Optional[Mapping[str, Any]] = None,
         impedance_backend: Optional[PerturbationProbeBackend] = None,
         severe_horizon_ceiling: float = 10.0,
-        stiff_absorption_floor: float = 0.85,
+        stiff_absorption_floor: float = 1.0,
         coupled_risk_ceiling: Optional[float] = None,
         require_signed_anchors: bool = True,
         strict_pqc: bool = False,

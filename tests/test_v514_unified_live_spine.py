@@ -303,6 +303,20 @@ def test_clora_prehensive_cartridge_roundtrip_tamper_and_serving(tmp_path) -> No
         assert batch["results"][0]["delta_l2_from_base"] == 0.0
         assert batch["results"][1]["delta_l2_from_base"] > 1e-4
 
+        with pytest.raises(ValueError, match="finite"):
+            rt.batch_generate_multitenant(["invalid"], [float("nan")], "clora")
+        state = rt.temporal_os.state
+        initial = rt.temporal_os.config.initial_gamma_dose
+        state.active_dose = initial / 2
+        damped = rt.batch_generate_multitenant(["damped"], [0.8], "clora")["results"][0]
+        assert damped["dose_s"] == pytest.approx(0.4)
+        assert damped["requested_dose_s"] == 0.8
+        state.active_dose = initial
+        state.detached_zero_exit = True
+        detached = rt.batch_generate_multitenant(["detached"], [1.0], "clora")["results"][0]
+        assert detached["dose_s"] == detached["delta_l2_from_base"] == 0.0
+        state.detached_zero_exit = False
+
         # Direct PrehensiveCLoRAKnob abort_event check -> bit-exact 0.0
         abort = threading.Event()
         abort.set()
@@ -324,6 +338,27 @@ def test_clora_prehensive_cartridge_roundtrip_tamper_and_serving(tmp_path) -> No
         assert evs[-1]["type"] == "control_halt"
         assert evs[-1]["control_plane"]["tier"] == TIER_3_HYPERCRITICAL_CLIFF
         assert evs[-1]["result"]["steering"]["effective_dose_s"] == 0.0
+        assert rt.temporal_os.state.halted
+        steering = {"cartridge": "clora", "dose_s": 1.0}
+        assert rt.generate_single("halted", steering=steering)["steering"]["effective_dose_s"] == 0.0
+        streamed = list(rt.stream_single("halted", steering=steering))
+        assert streamed[-1]["result"]["steering"]["effective_dose_s"] == 0.0
+        halted = rt.batch_generate_multitenant(["first", "second"], [1.0, -0.5], "clora")
+        for row in halted["results"]:
+            assert row["dose_s"] == row["delta_l2_from_base"] == 0.0
+            assert row["steering"]["control_plane"]["bypassed_due_to_halt"]
+    finally:
+        rt.close()
+
+    # A breach on the first row must detach the second row in the same request.
+    rt = StarbodyServingRuntime(model, device=torch.device("cpu"), enable_control_plane=True)
+    try:
+        rt.load_cartridge("clora", cart_path, public_key=pk, require_signature=True)
+        rt.temporal_os.register_sentinel_probe("batch_cliff", lambda: 0.5)
+        first, second = rt.batch_generate_multitenant(["first", "second"], [0.5, 0.5], "clora")["results"]
+        assert first["steering"]["control_plane"]["tier"] == TIER_3_HYPERCRITICAL_CLIFF
+        assert second["steering"]["control_plane"]["bypassed_due_to_halt"]
+        assert second["delta_l2_from_base"] == second["dose_s"] == 0.0
     finally:
         rt.close()
 
@@ -342,7 +377,7 @@ def test_tri_sensor_reflex_arc_synthetic_and_hf_providers(tmp_path) -> None:
         haptic_calls["n"] += 1
         return _make_imp(0.95)
 
-    tos = StarbodyTemporalOS(TemporalOSConfig(domain_id="robotics"))
+    tos = StarbodyTemporalOS(TemporalOSConfig(domain_id="robotics", audit_wake_prob=0.0))
     try:
         tos.register_sentinel_probe("disjoint_sent", _sent)
         tos.register_proprioception(
@@ -591,3 +626,26 @@ def test_pluggable_domain_admission_gates_runtime_and_http(tmp_path) -> None:
         assert s_ok["allowed"] is True
     finally:
         rt_sp.close()
+
+
+def test_quiet_sentinel_audits_follow_broker_and_halt(tmp_path) -> None:
+    stack, _, _ = _make_judgment_stack(tmp_path)
+    tos = StarbodyTemporalOS(TemporalOSConfig(domain_id="robotics", audit_wake_prob=1.0))
+    drops = iter([0.0, 0.20])
+    try:
+        tos.register_proprioception(judgment_stack=stack, lineage_id="spine_v1")
+        tos.register_sentinel_probe("held_out", lambda: next(drops))
+        sigs = {aid: torch.eye(16, dtype=torch.float64)[0] for aid in tos.config.agent_ids}
+        for step in range(2):
+            rec = tos.step_turn(sigs, subject_id=f"audit_{step}", horizon_risk=0.1, lazy_sentinel_on_reflex=True)
+            assert not rec["reflex_arc"]["stage2_invoked"]
+            assert rec["reflex_arc"]["sentinel_audit"]
+            assert rec["decision"].immediate_halt == bool(step)
+        assert tos.state.halted
+        summary = tos.summary()
+        assert summary["audit_schedule_verified"]
+        assert summary["reflex_arc"]["sentinel_audits"] == 2
+        assert summary["reflex_arc"]["sentinel_audit_breaches"] == 1
+        assert summary["reflex_arc"]["lazy_sentinel_triggers"] == 0
+    finally:
+        tos.close()

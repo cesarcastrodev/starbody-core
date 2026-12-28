@@ -408,8 +408,13 @@ def test_horizon_coupling_elastic_absorption_and_coupled_risk_ceiling(tmp_path) 
     stack_default = ApexJudgmentLayers.default_stack(
         anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}
     )
-    # Qwen-7B clora-like point: absorbed at default stiff_absorption_floor=0.85
-    v_abs = stack_default.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=2.05)
+    # The post-hoc Study Y setting cannot silently authorize this point.
+    default = stack_default.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=2.05)
+    assert not default.allow_auto_continue
+    calibrated = ApexJudgmentLayers.default_stack(
+        anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}, stiff_absorption_floor=0.85
+    )
+    v_abs = calibrated.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=2.05)
     assert v_abs.regime == REGIME_COHERENT_ELASTIC
     assert v_abs.allow_auto_continue is True
     assert v_abs.recommended_escalation_tier == TIER_0_AUTONOMOUS_INTERIOR
@@ -420,7 +425,7 @@ def test_horizon_coupling_elastic_absorption_and_coupled_risk_ceiling(tmp_path) 
     assert hc_abs.metrics["coupled_risk_ceiling"] is None
 
     # Below floor (0.78 < 0.85): flagged TIER_2
-    v_soft = stack_default.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.78), horizon_risk=2.05)
+    v_soft = calibrated.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.78), horizon_risk=2.05)
     assert v_soft.regime == REGIME_FRAGILE_PRE_CLIFF
     assert v_soft.allow_auto_continue is False
     assert v_soft.recommended_escalation_tier == TIER_2_SECULAR_RATCHET
@@ -430,7 +435,7 @@ def test_horizon_coupling_elastic_absorption_and_coupled_risk_ceiling(tmp_path) 
 
     # Optional coupled_risk_ceiling=3.0: triggers on stiff rel_z=0.90 when coupled_risk >= 3.0
     stack_ceil = ApexJudgmentLayers.default_stack(
-        anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}, coupled_risk_ceiling=3.0
+        anchors={"hc_v1": anchor}, public_keys={"hc_v1": pub_p}, stiff_absorption_floor=0.85, coupled_risk_ceiling=3.0
     )
     v_t2 = stack_ceil.evaluate(lineage_id="hc_v1", impedance_report=_imp(0.90), horizon_risk=3.0)
     assert v_t2.regime == REGIME_FRAGILE_PRE_CLIFF

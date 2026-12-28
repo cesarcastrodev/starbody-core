@@ -211,6 +211,8 @@ class StarbodyServingRuntime:
         operator_public_key: Any = None,
         agent_tool_permissions: Optional[Mapping[str, Sequence[str]]] = None,
         admission_gates: Optional[Sequence[Any]] = None,
+        morphospace_atlas: Optional[Any] = None,
+        developmental_orchestrator: Optional[Any] = None,
     ) -> None:
         enforce_precision_and_seed(20261117)
         self.api_key = api_key if api_key is not None else (os.environ.get("STARBODY_API_KEY") or None)
@@ -334,6 +336,8 @@ class StarbodyServingRuntime:
 
         self._owns_temporal_os = False
         self._admission_gates: List[Any] = list(admission_gates or ())
+        self.morphospace_atlas: Optional[Any] = morphospace_atlas
+        self.developmental_orchestrator: Optional[Any] = developmental_orchestrator
         self.temporal_os: Optional[StarbodyTemporalOS] = None
         self.rag_store: Optional[SQLiteRAGHyperedgeStore] = None
         self.tool_router: Optional[ToolCallRouter] = None
@@ -383,6 +387,33 @@ class StarbodyServingRuntime:
 
     def list_admission_gates(self) -> List[Dict[str, str]]:
         return [{"name": str(g.name), "domain_id": str(g.domain_id)} for g in self._admission_gates]
+
+    def register_morphospace_atlas(self, atlas: Any) -> "StarbodyServingRuntime":
+        """Attaches a `MorphospaceAtlas` exposed read-only via `/v1/starbody/morphospace`."""
+        self.morphospace_atlas = atlas
+        return self
+
+    def register_developmental_orchestrator(self, orchestrator: Any) -> "StarbodyServingRuntime":
+        """Attaches a `DevelopmentalLoopOrchestrator` exposed read-only via `/v1/starbody/development`."""
+        self.developmental_orchestrator = orchestrator
+        return self
+
+    def _active_morphospace_atlas(self) -> Optional[Any]:
+        if self.morphospace_atlas is not None:
+            return self.morphospace_atlas
+        if self.developmental_orchestrator is not None:
+            return getattr(self.developmental_orchestrator, "atlas", None)
+        return None
+
+    def cartridge_actuator_counts(self) -> Dict[str, int]:
+        counts = {"c_lora_prehensive": 0, "so_k": 0}
+        for ver in self.cartridges.values():
+            kind = str(ver.manifest.get("actuator_kind") or "so_k")
+            if kind == "c_lora_prehensive" or _is_prehensive_clora_bundle(ver.tensors, ver.manifest):
+                counts["c_lora_prehensive"] += 1
+            else:
+                counts["so_k"] += 1
+        return counts
 
     def _run_cartridge_admission_gates(
         self,
@@ -1667,10 +1698,31 @@ def create_serving_app(
     def list_cartridges() -> JSONResponse:
         items = []
         for cname, ver in sorted(runtime.cartridges.items()):
+            kind = str(ver.manifest.get("actuator_kind") or ("c_lora_prehensive" if _is_prehensive_clora_bundle(ver.tensors, ver.manifest) else "so_k"))
+            clora_summary: Optional[Dict[str, Any]] = None
+            if kind == "c_lora_prehensive":
+                spec = ver.manifest.get("c_lora_spec") or {}
+                layers = [int(li) for li in (spec.get("layer_indices") or ver.manifest.get("layer_indices") or [])]
+                lora_rank: Optional[int] = None
+                has_u_protect = False
+                for li in layers:
+                    la = ver.tensors.get(f"layer_{li}.lora_a")
+                    if la is not None and la.ndim == 2 and lora_rank is None:
+                        lora_rank = int(la.shape[0])
+                    up = ver.tensors.get(f"layer_{li}.u_protect")
+                    if up is not None and up.ndim == 2 and int(up.shape[1]) > 0:
+                        has_u_protect = True
+                clora_summary = {
+                    "gate_layer_idx": int(spec.get("gate_layer_idx", -1)),
+                    "layer_indices": sorted(layers),
+                    "lora_rank": lora_rank,
+                    "has_u_protect": has_u_protect,
+                }
             items.append({
                 "name": cname,
                 "path": runtime.cartridge_paths.get(cname),
-                "actuator_kind": ver.manifest.get("actuator_kind", "so_k"),
+                "actuator_kind": kind,
+                "c_lora_spec": clora_summary,
                 "manifest_sha384": ver.manifest_sha384,
                 "manifest_sha256": ver.manifest_sha256,
                 "d_model": ver.manifest.get("d_model"),

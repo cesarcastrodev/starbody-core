@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 import shutil
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import torch
 
@@ -25,8 +25,34 @@ from smp_core import DriveExperimentVault, enforce_precision_and_seed
 from starbody.cartridge import (
     StarbodyIntegrityError,
     _extract_layer_tensors_from_dict,
+    _is_prehensive_clora_bundle,
     verify_cartridge,
 )
+
+
+def _summarize_clora_cartridge_spec(
+    tensors: Mapping[str, torch.Tensor],
+    manifest: Mapping[str, Any],
+) -> Optional[Dict[str, Any]]:
+    if not _is_prehensive_clora_bundle(tensors, manifest):
+        return None
+    spec = manifest.get("c_lora_spec") or {}
+    layers = [int(li) for li in (spec.get("layer_indices") or manifest.get("layer_indices") or [])]
+    lora_rank: Optional[int] = None
+    has_u_protect = False
+    for li in layers:
+        la = tensors.get(f"layer_{li}.lora_a")
+        if la is not None and la.ndim == 2 and lora_rank is None:
+            lora_rank = int(la.shape[0])
+        up = tensors.get(f"layer_{li}.u_protect")
+        if up is not None and up.ndim == 2 and int(up.shape[1]) > 0:
+            has_u_protect = True
+    return {
+        "gate_layer_idx": int(spec.get("gate_layer_idx", -1)),
+        "layer_indices": sorted(layers),
+        "lora_rank": lora_rank,
+        "has_u_protect": has_u_protect,
+    }
 
 
 def inspect_cartridge(
@@ -47,11 +73,18 @@ def inspect_cartridge(
         trust_store=trust_store,
         trust_store_root_key=trust_store_root_key,
     )
+    clora_summary = _summarize_clora_cartridge_spec(ver.tensors, ver.manifest)
+    actuator_kind = str(
+        ver.manifest.get("actuator_kind")
+        or ("c_lora_prehensive" if clora_summary is not None else "so_k")
+    )
     return {
         "path": str(p.resolve()),
         "filename": p.name,
         "size_bytes": p.stat().st_size,
         "format_version": ver.format_version,
+        "actuator_kind": actuator_kind,
+        "c_lora_spec": clora_summary,
         "model_name": ver.manifest.get("model_name"),
         "hook_path": ver.manifest.get("hook_path"),
         "d_model": ver.manifest.get("d_model"),
@@ -115,9 +148,14 @@ def diff_cartridges(
     smin_a = float(ver_a.manifest.get("s_min_serving_floor", 0.0) or 0.0)
     smin_b = float(ver_b.manifest.get("s_min_serving_floor", 0.0) or 0.0)
 
+    kind_a = "c_lora_prehensive" if _is_prehensive_clora_bundle(ver_a.tensors, ver_a.manifest) else "so_k"
+    kind_b = "c_lora_prehensive" if _is_prehensive_clora_bundle(ver_b.tensors, ver_b.manifest) else "so_k"
     policy_diff = {
         "d_model_match": bool(d_match),
         "hook_path_match": bool(h_match),
+        "actuator_kind_a": kind_a,
+        "actuator_kind_b": kind_b,
+        "actuator_kind_match": bool(kind_a == kind_b),
         "d_model_a": d_a,
         "d_model_b": d_b,
         "hook_path_a": h_a,
@@ -147,7 +185,7 @@ def diff_cartridges(
     chordal_list: List[float] = []
     max_gen_drift = 0.0
 
-    if d_match:
+    if d_match and kind_a == "so_k" and kind_b == "so_k":
         u_a_map, a_a_map, _ = _extract_layer_tensors_from_dict(ver_a.tensors)
         u_b_map, a_b_map, _ = _extract_layer_tensors_from_dict(ver_b.tensors)
         shared = sorted(set(u_a_map.keys()) & set(u_b_map.keys()))
@@ -183,11 +221,52 @@ def diff_cartridges(
                 "chordal_distance": round(chordal, 6),
                 "generator_frobenius_drift": round(gen_drift, 6),
             }
+    elif d_match and kind_a == "c_lora_prehensive" and kind_b == "c_lora_prehensive":
+        layers_a = {int(li) for li in (ver_a.manifest.get("c_lora_spec", {}).get("layer_indices") or ver_a.manifest.get("layer_indices") or [])}
+        layers_b = {int(li) for li in (ver_b.manifest.get("c_lora_spec", {}).get("layer_indices") or ver_b.manifest.get("layer_indices") or [])}
+        for l_idx in sorted(layers_a & layers_b):
+            la_a = ver_a.tensors[f"layer_{l_idx}.lora_a"].detach().cpu().to(torch.float64)
+            lb_a = ver_a.tensors[f"layer_{l_idx}.lora_b"].detach().cpu().to(torch.float64)
+            la_b = ver_b.tensors[f"layer_{l_idx}.lora_a"].detach().cpu().to(torch.float64)
+            lb_b = ver_b.tensors[f"layer_{l_idx}.lora_b"].detach().cpu().to(torch.float64)
+
+            q_a, _ = torch.linalg.qr(lb_a, mode="reduced")
+            q_b, _ = torch.linalg.qr(lb_b, mode="reduced")
+            sv = torch.linalg.svdvals(q_a.T @ q_b).clamp(min=0.0, max=1.0)
+            angles_deg = [round(math.degrees(math.acos(float(c.item()))), 4) for c in sv]
+            k_min = min(int(q_a.shape[1]), int(q_b.shape[1]))
+            k_max = max(int(q_a.shape[1]), int(q_b.shape[1]))
+            if k_max > k_min:
+                angles_deg.extend([90.0] * (k_max - k_min))
+            chordal = math.sqrt(sum(max(0.0, 1.0 - float(c.item()) ** 2) for c in sv) + max(0, k_max - k_min))
+
+            # Exact ||B_a A_a - B_b A_b||_F via Gram matrices (A: [r, d_in], B: [d_out, r]; avoids d_out x d_in allocation).
+            t_aa = float(torch.sum((lb_a.T @ lb_a) * (la_a @ la_a.T)).item())
+            t_bb = float(torch.sum((lb_b.T @ lb_b) * (la_b @ la_b.T)).item())
+            if int(la_a.shape[1]) == int(la_b.shape[1]):
+                t_ab = float(torch.sum((lb_a.T @ lb_b) * (la_a @ la_b.T)).item())
+                fact_drift = math.sqrt(max(0.0, t_aa + t_bb - 2.0 * t_ab))
+            else:
+                fact_drift = math.sqrt(max(0.0, t_aa) + max(0.0, t_bb))
+
+            layer_max_ang = max(angles_deg) if angles_deg else 0.0
+            max_angle = max(max_angle, layer_max_ang)
+            chordal_list.append(chordal)
+            max_gen_drift = max(max_gen_drift, fact_drift)
+            per_layer[l_idx] = {
+                "principal_angles_deg": angles_deg,
+                "max_principal_angle_deg": round(layer_max_ang, 4),
+                "chordal_distance": round(chordal, 6),
+                "generator_frobenius_drift": round(fact_drift, 6),
+                "clora_factorized_drift": round(fact_drift, 6),
+            }
 
     mean_chordal = sum(chordal_list) / len(chordal_list) if chordal_list else 0.0
     return {
         "manifest_sha256_a": ver_a.manifest_sha256,
         "manifest_sha256_b": ver_b.manifest_sha256,
+        "actuator_kind_a": kind_a,
+        "actuator_kind_b": kind_b,
         "max_principal_angle_deg": round(max_angle, 4),
         "mean_chordal_distance": round(mean_chordal, 6),
         "max_generator_drift": round(max_gen_drift, 6),

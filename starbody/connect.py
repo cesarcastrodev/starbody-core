@@ -60,10 +60,19 @@ DEFAULT_CANARIES: List[str] = [
 ]
 
 
-def _parse_serving_dtype(dtype_name: Union[str, torch.dtype]) -> torch.dtype:
+def _parse_serving_dtype(
+    dtype_name: Union[str, torch.dtype],
+    model: Optional[nn.Module] = None,
+) -> torch.dtype:
     if isinstance(dtype_name, torch.dtype):
         return dtype_name
     key = str(dtype_name).lower().strip()
+    if key == "preserve":
+        if model is not None:
+            for p in model.parameters():
+                if p.is_floating_point():
+                    return p.dtype
+        return torch.float32
     if key in ("bfloat16", "bf16"):
         return torch.bfloat16
     if key in ("float16", "fp16", "half"):
@@ -313,7 +322,7 @@ class StarbodyConnection:
         self.target_pairs = list(target_pairs) if target_pairs else list(DEFAULT_TARGET_PAIRS)
         self.canaries = list(canaries) if canaries else list(DEFAULT_CANARIES)
         self.serving_dtype_name = str(serving_dtype)
-        self.serving_dtype = _parse_serving_dtype(serving_dtype)
+        self.serving_dtype = _parse_serving_dtype(serving_dtype, model=self.model)
         self.layer_indices = adapter.resolve_layer_indices(layer_indices)
         self.rank_k = int(rank_k)
         self.model_name = model_name
@@ -1164,6 +1173,7 @@ def connect(
     canaries: Optional[Sequence[Any]] = None,
     serving_dtype: Union[str, torch.dtype] = "bfloat16",
     layer_fraction: float = 0.6,
+    layer_indices: Optional[Sequence[int]] = None,
     tokenizer: Optional[Any] = None,
     rank_k: int = 4,
     device: Optional[torch.device] = None,
@@ -1238,7 +1248,11 @@ def connect(
     nn_model.requires_grad_(False)
 
     adapter = HuggingFaceAdapter(nn_model, tokenizer=tokenizer, device=target_dev)
-    layer_indices = adapter.default_layer_indices(layer_fraction=layer_fraction)
+    resolved_layers = (
+        adapter.resolve_layer_indices(layer_indices)
+        if layer_indices is not None
+        else adapter.default_layer_indices(layer_fraction=layer_fraction)
+    )
     return StarbodyConnection(
         model=nn_model,
         adapter=adapter,
@@ -1246,7 +1260,7 @@ def connect(
         target_pairs=target_pairs,
         canaries=canaries,
         serving_dtype=serving_dtype,
-        layer_indices=layer_indices,
+        layer_indices=resolved_layers,
         rank_k=rank_k,
         model_name=str(resolved_name),
         nullspace_rank=nullspace_rank,

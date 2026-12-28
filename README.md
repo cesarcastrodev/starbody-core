@@ -1,4 +1,4 @@
-# starbody-core v5.11.0
+# starbody-core v5.16.0
 
 [![SMP CI Gate](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml/badge.svg)](https://github.com/cesarcastrodev/starbody-core/actions/workflows/ci_gate.yml)
 [![Release](https://img.shields.io/github/v/release/cesarcastrodev/starbody-core)](https://github.com/cesarcastrodev/starbody-core/releases)
@@ -55,7 +55,7 @@ The first command verifies recorded file hashes. The second runs the test suite.
 ## Security & Citation
 
 - **Security Model:** See [SECURITY.md](SECURITY.md) for FIPS 204 `ML-DSA-87`/`65` + `SHA-384`, pinned-key signature enforcement, 32-byte seed-only secrets, domain separation, Bearer auth, and PII-safe hashed audit logging.
-- **Ledger Head (`#89`) & Isolated Studies:** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`), plus isolated preregistered ledgers for Study O (`14`), Study P (`6`), Study Q (`5`), Study R (`4`; [SHA256SUMS.txt](experiments/study_r_expressiveness/results/SHA256SUMS.txt)), Study S (`2`; [SHA256SUMS.txt](experiments/study_s_escalation_navigation/results/SHA256SUMS.txt)), Study T Stage T-0 (`2`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/smoke_qwen05b/SHA256SUMS.txt)), Study T 3-family A100 (`7` entries across `qwen7b`/`llama8b`/`mistral7b`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/SHA256SUMS.txt)), Study U2 (`4` A100 entries across `txgemma9b`/`medgemma4b`; [SHA256SUMS.txt](experiments/study_u2_verticals/results/SHA256SUMS.txt)), Study U v1 (`6` A100 entries across `qwen7b`/`llama8b`/`mistral7b` + `2` smoke entries; [SHA256SUMS.txt](experiments/study_u_prehension/results/SHA256SUMS.txt)), and Study U-v2 (`6` A100 entries across `qwen7b`/`llama8b`/`mistral7b` + `2` smoke entries; [results_v2/SHA256SUMS.txt](experiments/study_u_prehension/results_v2/SHA256SUMS.txt)), all signed with `starbody.measurement.v1` receipts (`ML-DSA-87` + `Ed25519`).
+- **Ledger Head (`#89`) & Isolated Studies:** `c1e82fa76c29d88fec2ba40b24bff74b51634facc9cb7661853411e7a84b12e7` (`89` verified entries in [ledger_smp_v1.json](ledger_smp_v1.json): `78` legacy, `11` `"prereg-enforced-v1"`), plus isolated preregistered ledgers for Study O (`14`), Study P (`6`), Study Q (`5`), Study R (`4`; [SHA256SUMS.txt](experiments/study_r_expressiveness/results/SHA256SUMS.txt)), Study S (`2`; [SHA256SUMS.txt](experiments/study_s_escalation_navigation/results/SHA256SUMS.txt)), Study T Stage T-0 (`2`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/smoke_qwen05b/SHA256SUMS.txt)), Study T 3-family A100 (`7` entries across `qwen7b`/`llama8b`/`mistral7b`; [SHA256SUMS.txt](experiments/study_t_sota_shootout/results/SHA256SUMS.txt)), Study U2 (`4` A100 entries across `txgemma9b`/`medgemma4b`; [SHA256SUMS.txt](experiments/study_u2_verticals/results/SHA256SUMS.txt)), Study U v1 (`6` A100 entries across `qwen7b`/`llama8b`/`mistral7b` + `2` smoke entries; [SHA256SUMS.txt](experiments/study_u_prehension/results/SHA256SUMS.txt)), Study U-v2 (`6` A100 entries across `qwen7b`/`llama8b`/`mistral7b` + `2` smoke entries; [results_v2/SHA256SUMS.txt](experiments/study_u_prehension/results_v2/SHA256SUMS.txt)), Study V (`9` A100 folds across `qwen7b`/`llama8b`/`mistral7b` + smoke; [SHA256SUMS.txt](experiments/study_v_temporal_os/results/SHA256SUMS.txt)), Study W live RTX 3050 plant (`4` entries; [SHA256SUMS.txt](experiments/study_w_closed_loop_plant/results/rtx3050_qwen05b/SHA256SUMS.txt)), Study X pilot (`PILOT_ONLY_NO_VERDICT`, `756` witnessed records; [SHA256SUMS.txt](experiments/study_x_blind_cliff_forecast/results/pilot_v1/SHA256SUMS.txt)), and Study Y (`4` A100 entries across `qwen7b`/`llama8b` + signed atlases; [SHA256SUMS.txt](experiments/study_y_morphospace_calibration/results/SHA256SUMS.txt)), all signed with `ML-DSA-87` + `Ed25519` receipts.
 - **Cite `starbody-core`:** GitHub **Cite this repository** ([CITATION.cff](CITATION.cff)):
 
 ```bibtex
@@ -63,7 +63,7 @@ The first command verifies recorded file hashes. The second runs the test suite.
   author = {Castro, C{\'e}sar},
   title = {starbody-core: Norm-Preserving SO(k) Activation Steering, Pre-Bifurcation Metrology, and Post-Quantum Signed Cartridges},
   year = {2026},
-  version = {5.11.0},
+  version = {5.16.0},
   url = {https://github.com/cesarcastrodev/starbody-core}
 }
 ```

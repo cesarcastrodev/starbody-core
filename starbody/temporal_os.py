@@ -70,6 +70,7 @@ from starbody.prehension import (
     verify_audit_wake_schedule,
     verify_prehensive_telemetry_chain,
 )
+from starbody.replay import MonotonicSequenceGuard
 
 TEMPORAL_OS_SCHEMA = "starbody.temporal_os.v1"
 FAIL_CLOSED_GATE_SCHEMA = "starbody.fail_closed_gates.v1"
@@ -108,6 +109,7 @@ class TemporalOSConfig:
     damping_factor: float = 0.65
     max_e_perp_cap: Optional[float] = None
     signing_profile: str = "auto"
+    sequence_state_path: Optional[str] = None
 
 
 @dataclass
@@ -266,12 +268,18 @@ class StarbodyTemporalOS:
         simulate_failure_on_actions: Optional[Sequence[str]] = None,
         operator_name: Optional[str] = None,
         operator_public_key: Any = None,
+        sequence_guard: Optional[MonotonicSequenceGuard] = None,
     ) -> None:
         self._approvals = ControlApprovals(operator_name, operator_public_key)
         self.config = config
         self.profile: DomainProfile = get_domain_profile(config.domain_id)
         self.prehension_adapter = prehension_adapter
         self.model = model
+        self.sequence_guard: MonotonicSequenceGuard = (
+            sequence_guard
+            if sequence_guard is not None
+            else MonotonicSequenceGuard(state_path=config.sequence_state_path)
+        )
         self._simulate_failure_on_actions: Set[str] = set(simulate_failure_on_actions or ())
         self._key_tmpdir: Optional[tempfile.TemporaryDirectory[str]] = None
 
@@ -505,6 +513,75 @@ class StarbodyTemporalOS:
             self._passive_trigger_threshold = float(passive_trigger_threshold)
             self._coupled_sentinel_threshold = (
                 float(coupled_sentinel_threshold) if coupled_sentinel_threshold is not None else None
+            )
+
+    def export_unresolved_incidents(
+        self,
+        *,
+        include_amber: bool = True,
+        include_red: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """Returns copies of turn records that raised broker alerts, reflex flags, or amber/red zones."""
+        with self._lock:
+            out: List[Dict[str, Any]] = []
+            for rec in self._turn_records:
+                dec = rec["decision"]
+                zone = str(getattr(dec, "zone", ""))
+                has_broker = bool(rec.get("broker_alerts"))
+                reflex = rec.get("reflex_arc") or {}
+                has_reflex = bool(reflex.get("stage2_invoked")) and not bool(reflex.get("judgment_allow_auto_continue", True))
+                zone_hit = (include_amber and zone == "YIELD_AMBER") or (include_red and zone == "CLIFF_RED")
+                if has_broker or has_reflex or zone_hit:
+                    out.append({
+                        "turn_index": int(rec["turn_index"]),
+                        "subject_id": str(rec["subject_id"]),
+                        "zone": zone,
+                        "tier": str(getattr(dec, "tier", "")),
+                        "broker_alerts": list(rec.get("broker_alerts") or ()),
+                        "trigger_reasons": list(getattr(dec, "trigger_reasons", ()) or ()),
+                        "brief_sha384": str(getattr(dec, "brief_sha384", "")),
+                        "reflex_arc": copy.deepcopy(reflex) if reflex else None,
+                    })
+            return out
+
+    def commit_developmental_ratchet(
+        self,
+        *,
+        scope_id: str,
+        sequence_num: int,
+        output_cartridge_path: Union[str, Path],
+        manifest_spec: Mapping[str, Any],
+        tensors: Mapping[str, torch.Tensor],
+        domain_metadata: Mapping[str, Any],
+        pitch: float,
+        e_perp_observed: float,
+        secular_z: float,
+        **kwargs: Any,
+    ) -> Any:
+        """Commits a quantized developmental ratchet sharing this runtime's `MonotonicSequenceGuard`."""
+        from starbody.helix_ratchet import commit_helical_ratchet
+
+        with self._lock:
+            signing_key = kwargs.pop("signing_key", self.signing_key)
+            signing_profile = kwargs.pop("signing_profile", self.signing_profile)
+            default_ledger = self.ledger.ledger_path if self.ledger is not None else None
+            ledger_path = kwargs.pop("ledger_path", default_ledger)
+            return commit_helical_ratchet(
+                domain_id=self.profile.domain_id,
+                scope_id=scope_id,
+                sequence_num=sequence_num,
+                output_cartridge_path=output_cartridge_path,
+                manifest_spec=manifest_spec,
+                tensors=tensors,
+                domain_metadata=domain_metadata,
+                sequence_guard=self.sequence_guard,
+                pitch=pitch,
+                e_perp_observed=e_perp_observed,
+                secular_z=secular_z,
+                signing_key=signing_key,
+                signing_profile=signing_profile,
+                ledger_path=ledger_path,
+                **kwargs,
             )
 
     def register_sentinel_probe(self, name: str, probe_fn: Callable[[], float]) -> None:
@@ -1079,6 +1156,9 @@ class StarbodyTemporalOS:
                 "tool_blocks_total": int(self._tool_blocks_total),
                 "sentinel_probe_count": len(self._sentinel_probes),
                 "causal_provider_enabled": self._causal_provider is not None,
+                "sequence_guard_last_ratchet_seq": self.sequence_guard.last_sequence_for(
+                    f"tos:{self.profile.domain_id}:ratchet"
+                ),
                 "reflex_arc": {
                     "enabled": self._judgment_stack is not None,
                     "lineage_id": self._judgment_lineage_id,

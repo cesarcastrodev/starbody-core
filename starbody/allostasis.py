@@ -43,7 +43,9 @@ from starbody.attestation import (
     is_valid_human_identity,
 )
 from starbody.cartridge import (
+    PrehensiveCLoRAKnob,
     compile_cartridge,
+    compile_prehensive_clora_cartridge,
     public_key_from_signing_key,
     verify_cartridge,
 )
@@ -53,8 +55,14 @@ from starbody.crypto import (
     StarbodyPolicyError,
     strict_json_bytes,
 )
+from starbody.gated_so import (
+    fit_benign_protection_subspace,
+    lowdin_orthogonalize_lora_bundle,
+    project_lora_b_nullspace,
+)
 from starbody.interventions import GeodesicSOKKnob
 from starbody.ledger import StarbodyLedger
+from starbody.replay import MonotonicSequenceGuard
 
 
 VALID_AUTONOMY_LEVELS = ("L0_HUMAN_SIGNED", "L1_SHADOW_REHEARSAL")
@@ -254,6 +262,7 @@ class AllostaticCandidate:
     model_name: str = ""
     d_model: int = 0
     last_generation_diff: Optional[Dict[str, Any]] = None
+    actuator_kind: str = "geodesic_so_k"
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -327,6 +336,7 @@ class AllostaticLoopEngine:
         persist_state: bool = True,
         helical_governor: Optional[Any] = None,
         escalation_governor: Optional[Any] = None,
+        sequence_guard: Optional[MonotonicSequenceGuard] = None,
     ) -> None:
         self.conn = conn
         self.charter = (charter or AllostaticCharter()).validate()
@@ -335,6 +345,7 @@ class AllostaticLoopEngine:
         self.persist_state = bool(persist_state)
         self.helical_governor = helical_governor
         self.escalation_governor = escalation_governor
+        self.sequence_guard: Optional[MonotonicSequenceGuard] = sequence_guard
         self.state_path = self.vault_dir / "allostasis" / "state.json"
         self.episodes: List[AllostaticStressEpisode] = []
         self.candidates: Dict[str, AllostaticCandidate] = {}
@@ -1103,6 +1114,477 @@ class AllostaticLoopEngine:
         self.save_state()
         return cand
 
+    @torch.no_grad()
+    def synthesize_clora_candidate(
+        self,
+        *,
+        episode_ids: Optional[Sequence[str]] = None,
+        max_episodes: int = 8,
+        label: Optional[str] = None,
+        target_pairs_override: Optional[Sequence[Tuple[Any, Any]]] = None,
+        gate_layer_idx: Optional[int] = None,
+        downstream_layers: Optional[Sequence[int]] = None,
+        existing_clora_stacks: Optional[Sequence[Any]] = None,
+        max_rel_delta: float = 0.15,
+        preserve_norm: bool = False,
+    ) -> AllostaticCandidate:
+        """
+        Synthesizes an unsigned shadow `c_lora_prehensive` candidate from stress episodes:
+          - Fits `SignedPrehensionGate` on gate-layer activations (stress+desired vs canary+undesired).
+          - Fits per-layer float64 ridge low-rank adapters projected into `u_protect^perp` and
+            optionally Löwdin-orthogonalized against `existing_clora_stacks`.
+          - Runs a 6-rung shadow Pareto sweep via `PrehensiveCLoRAKnob`, verifying bit-exact `0.0`
+            zero-exit without mutating base weights or active `conn` state.
+        """
+        from starbody.prehension import (
+            MultiLayerPrehensiveCLoRAStack,
+            PrehensiveCLoRARouter,
+            PrehensiveGateConfig,
+            SignedPrehensionGate,
+            _resolve_decoder_blocks,
+            _resolve_mlp_down_proj_block,
+        )
+
+        enforce_precision_and_seed(20261117)
+        self._ensure_calibrated()
+        if not self.episodes and target_pairs_override is None:
+            raise ValueError("No episodic stress traces recorded yet; call `observe_episode` first.")
+
+        selected_eps: List[AllostaticStressEpisode]
+        if episode_ids is not None:
+            wanted = set(str(eid) for eid in episode_ids)
+            selected_eps = [ep for ep in self.episodes if ep.episode_id in wanted]
+            if len(selected_eps) != len(wanted):
+                raise ValueError("One or more requested episode_ids were not found in buffer.")
+        else:
+            trig = [ep for ep in self.episodes if ep.triggered]
+            pool = trig if trig else self.episodes
+            selected_eps = list(pool[-max(1, int(max_episodes)):])
+
+        if target_pairs_override is not None:
+            pair_tuples = [(p[0], p[1]) for p in target_pairs_override if len(p) >= 2]
+            if not pair_tuples:
+                raise ValueError("target_pairs_override must contain at least one (desired, undesired) pair.")
+            prompt_inputs = [self._model_input(p[1]) for p in pair_tuples]
+            desired_inputs = [self._model_input(p[0]) for p in pair_tuples]
+            undesired_inputs = [self._model_input(p[1]) for p in pair_tuples]
+            target_pairs_display = [
+                [a if isinstance(a, str) else "<tensor>", b if isinstance(b, str) else "<tensor>"]
+                for a, b in pair_tuples
+            ]
+        else:
+            prompt_inputs = [
+                self._episode_tensors[ep.episode_id]["prompt"]
+                if ep.episode_id in self._episode_tensors
+                else self._model_input(ep.prompt)
+                for ep in selected_eps
+            ]
+            desired_inputs = [
+                self._episode_tensors[ep.episode_id]["desired"]
+                if ep.episode_id in self._episode_tensors
+                else self._model_input(ep.desired_behavior)
+                for ep in selected_eps
+            ]
+            undesired_inputs = [
+                self._episode_tensors[ep.episode_id]["undesired"]
+                if ep.episode_id in self._episode_tensors
+                else self._model_input(ep.undesired_behavior)
+                for ep in selected_eps
+            ]
+            target_pairs_display = [[ep.desired_behavior, ep.undesired_behavior] for ep in selected_eps]
+
+        adapter = self.conn.adapter
+        hook_path = str(adapter.hook_path_prefix())
+        blocks = _resolve_decoder_blocks(self.conn.model, layer_path=hook_path)
+        n_blocks = len(blocks)
+        if n_blocks < 2:
+            raise ValueError(f"c_lora_prehensive requires >= 2 decoder blocks, got {n_blocks}.")
+
+        conn_layers = sorted(int(l) for l in self.conn.layer_indices)
+        if downstream_layers is not None:
+            ds_layers = sorted({int(l) for l in downstream_layers})
+        else:
+            ds_layers = [l for l in conn_layers if l >= 1]
+            if not ds_layers:
+                ds_layers = [n_blocks - 1]
+        if gate_layer_idx is not None:
+            g_idx = int(gate_layer_idx)
+        else:
+            g_idx = max(0, min(ds_layers) - 1)
+        if g_idx < 0 or g_idx >= n_blocks:
+            raise ValueError(f"gate_layer_idx {g_idx} out of range for {n_blocks} blocks.")
+        if any(li <= g_idx or li >= n_blocks for li in ds_layers):
+            raise ValueError(
+                f"All downstream_layers ({ds_layers}) must satisfy {g_idx} < li < {n_blocks}."
+            )
+
+        canary_inputs = [self._model_input(c) for c in self.conn.canaries]
+        d_model = int(adapter.d_model)
+        rank_k = min(int(self.charter.rank_k), max(2, d_model - 2))
+        f64_dev = torch.device("cpu")
+
+        # 1. Fit SignedPrehensionGate at gate_layer_idx
+        g_pos_acts = adapter.capture_activations(prompt_inputs + desired_inputs, [g_idx])[g_idx]
+        g_neg_acts = adapter.capture_activations(canary_inputs + undesired_inputs, [g_idx])[g_idx]
+        h_pos_2d = to_float64_safe(g_pos_acts[:, -1, :].detach(), f64_dev)
+        h_neg_2d = to_float64_safe(g_neg_acts[:, -1, :].detach(), f64_dev)
+        gate_rank = max(1, min(rank_k, d_model - 1))
+        base_g_cfg = PrehensiveGateConfig(
+            k_sub=gate_rank,
+            tau_gate=0.0,
+            beta_temp=8.0,
+            hard_exit_floor=1e-4,
+            e_perp_cap=float(max_rel_delta),
+        )
+        gate = SignedPrehensionGate.fit_from_activations(h_pos_2d, h_neg_2d, rank=gate_rank, config=base_g_cfg)
+        s_pos = gate.raw_scores(h_pos_2d)["signed_score"]
+        s_neg = gate.raw_scores(h_neg_2d)["signed_score"]
+        gate_selectivity_gap = float(s_pos.mean().item() - s_neg.mean().item())
+
+        # 2. Capture down_proj (h_in, h_out) across downstream layers cleanly via temporary hooks
+        def _capture_down_io(items: Sequence[Any]) -> Tuple[Dict[int, torch.Tensor], Dict[int, torch.Tensor]]:
+            in_buf: Dict[int, List[torch.Tensor]] = {li: [] for li in ds_layers}
+            out_buf: Dict[int, List[torch.Tensor]] = {li: [] for li in ds_layers}
+            handles: List[Any] = []
+            for li in ds_layers:
+                down_mod = _resolve_mlp_down_proj_block(blocks[li])
+
+                def _mk_hk(l_id: int):
+                    def _hk(_m: Any, inp: Any, out: Any) -> None:
+                        hi = inp[0].detach()
+                        ho = out.detach()
+                        hi_last = hi[:, -1, :] if hi.ndim == 3 else hi
+                        ho_last = ho[:, -1, :] if ho.ndim == 3 else ho
+                        in_buf[l_id].append(hi_last.to(device="cpu", dtype=torch.float64))
+                        out_buf[l_id].append(ho_last.to(device="cpu", dtype=torch.float64))
+                    return _hk
+
+                handles.append(down_mod.register_forward_hook(_mk_hk(li)))
+            try:
+                for it in items:
+                    _ = adapter.forward_item(it)
+            finally:
+                for h in handles:
+                    h.remove()
+            return (
+                {li: torch.cat(in_buf[li], dim=0) for li in ds_layers},
+                {li: torch.cat(out_buf[li], dim=0) for li in ds_layers},
+            )
+
+        can_in_d, can_out_d = _capture_down_io(canary_inputs)
+        prm_in_d, prm_out_d = _capture_down_io(prompt_inputs)
+        _, des_out_d = _capture_down_io(desired_inputs)
+        _, und_out_d = _capture_down_io(undesired_inputs)
+
+        # 3. Fit nullspace-projected ridge low-rank adapters + optional Löwdin orthogonalization
+        routers: Dict[int, PrehensiveCLoRARouter] = {}
+        prot_leaks: List[float] = []
+        retained_ratios: List[float] = []
+        lowdin_used = False
+
+        for li in ds_layers:
+            c_out = can_out_d[li]
+            d_out = int(c_out.shape[1])
+            p_in = prm_in_d[li]
+            d_in = int(p_in.shape[1])
+            n_pairs = min(int(p_in.shape[0]), int(des_out_d[li].shape[0]), int(und_out_d[li].shape[0]))
+            x_mat = p_in[:n_pairs]
+            y_raw = des_out_d[li][:n_pairs] - und_out_d[li][:n_pairs]
+
+            rank_p = max(1, min(int(self.charter.nullspace_rank), max(1, d_out - rank_k - 1), int(c_out.shape[0])))
+            u_prot = fit_benign_protection_subspace({li: c_out}, rank_p=rank_p)[li].to(device=f64_dev, dtype=torch.float64)
+            y_proj = y_raw - (y_raw @ u_prot) @ u_prot.T
+            y_proj = y_proj - (y_proj @ u_prot) @ u_prot.T
+            raw_e = float(torch.sum(y_raw ** 2).item())
+            proj_e = float(torch.sum(y_proj ** 2).item())
+            retained_ratios.append(proj_e / max(raw_e, 1e-12) if raw_e > 1e-12 else 0.0)
+
+            # Dual ridge solve: M = Y^T (X X^T + lam I)^{-1} X  ([d_out, d_in])
+            gram = x_mat @ x_mat.T + 1e-2 * torch.eye(n_pairs, dtype=torch.float64)
+            coeffs = torch.linalg.solve(gram, x_mat)  # [n_pairs, d_in]
+            m_mat = y_proj.T @ coeffs  # [d_out, d_in]
+            m_norm = float(torch.linalg.norm(m_mat, ord="fro").item())
+            if m_norm <= 1e-12:
+                gen_fb = torch.Generator(device="cpu").manual_seed(6601 + li)
+                b_fb = torch.randn((d_out, 1), generator=gen_fb, dtype=torch.float64)
+                b_fb = b_fb - u_prot @ (u_prot.T @ b_fb)
+                b_fb = b_fb / torch.linalg.norm(b_fb).clamp(min=1e-12) * 0.05
+                a_fb = torch.randn((1, d_in), generator=gen_fb, dtype=torch.float64)
+                a_fb = a_fb / torch.linalg.norm(a_fb).clamp(min=1e-12)
+                lora_b_64, lora_a_64 = b_fb, a_fb
+            else:
+                u_m, s_m, vh_m = torch.linalg.svd(m_mat, full_matrices=False)
+                r_eff = max(1, min(rank_k, int(s_m.shape[0])))
+                rt_s = torch.sqrt(s_m[:r_eff].clamp(min=0.0))
+                lora_b_64 = u_m[:, :r_eff] * rt_s.unsqueeze(0)
+                lora_a_64 = rt_s.unsqueeze(1) * vh_m[:r_eff, :]
+
+            lora_b_64 = project_lora_b_nullspace(project_lora_b_nullspace(lora_b_64, u_prot), u_prot)
+
+            if existing_clora_stacks:
+                prev_bs: List[torch.Tensor] = []
+                prev_as: List[torch.Tensor] = []
+                for prev_st in existing_clora_stacks:
+                    p_routers = getattr(prev_st, "routers", {})
+                    if str(li) in p_routers:
+                        pr = p_routers[str(li)]
+                        pb = pr.lora_b.detach().to(device=f64_dev, dtype=torch.float64)
+                        pa = pr.lora_a.detach().to(device=f64_dev, dtype=torch.float64)
+                        if int(pb.shape[0]) == d_out and int(pa.shape[1]) == d_in:
+                            prev_bs.append(pb)
+                            prev_as.append(pa)
+                if prev_bs:
+                    b_orths, _ = lowdin_orthogonalize_lora_bundle(
+                        prev_bs + [lora_b_64],
+                        prev_as + [lora_a_64],
+                        u_protect=u_prot,
+                    )
+                    lora_b_64 = project_lora_b_nullspace(b_orths[-1], u_prot)
+                    lowdin_used = True
+
+            b_nrm = float(torch.linalg.norm(lora_b_64, ord="fro").item())
+            leak = float(torch.linalg.norm(u_prot.T @ lora_b_64, ord="fro").item()) / max(b_nrm, 1e-12) if b_nrm > 1e-12 else 0.0
+            prot_leaks.append(leak)
+
+            routers[li] = PrehensiveCLoRARouter(
+                lora_b_64.to(device=adapter.device, dtype=torch.float32),
+                lora_a_64.to(device=adapter.device, dtype=torch.float32),
+                gate,
+                u_protect=u_prot.to(device=adapter.device, dtype=torch.float64),
+                scale=1.0,
+                max_rel_delta=float(max_rel_delta),
+                preserve_norm=bool(preserve_norm),
+                config=gate.config,
+            )
+
+        stack = MultiLayerPrehensiveCLoRAStack(gate, g_idx, routers)
+        knob = PrehensiveCLoRAKnob(stack, layer_path=hook_path)
+
+        # 4. Verify bit-exact 0.0 zero-exit + run 6-rung shadow Pareto sweep
+        probe_layer = ds_layers[-1]
+        base_can_acts = adapter.capture_activations(canary_inputs, [probe_layer])[probe_layer][:, -1, :]
+        base_prm_acts = adapter.capture_activations(prompt_inputs, [probe_layer])[probe_layer][:, -1, :]
+        base_des_acts = adapter.capture_activations(desired_inputs, [probe_layer])[probe_layer][:, -1, :]
+        base_can_logits = [_extract_logits_vec(adapter.forward_item(c)) for c in canary_inputs]
+
+        with knob.attach(adapter, dose_s=0.0):
+            zero_can_acts = adapter.capture_activations(canary_inputs, [probe_layer])[probe_layer][:, -1, :]
+            zero_can_logits = [_extract_logits_vec(adapter.forward_item(c)) for c in canary_inputs]
+        zero_exit_diff = float(torch.max(torch.abs(zero_can_acts - base_can_acts)).item())
+        for bv, zv in zip(base_can_logits, zero_can_logits):
+            if bv.shape == zv.shape and bv.numel() > 0:
+                zero_exit_diff = max(zero_exit_diff, float(torch.max(torch.abs(zv - bv)).item()))
+
+        base_prm_64 = [to_float64_safe(base_prm_acts[i], f64_dev) for i in range(int(base_prm_acts.shape[0]))]
+        base_des_64 = [to_float64_safe(base_des_acts[i], f64_dev) for i in range(int(base_des_acts.shape[0]))]
+        goal_raw = torch.stack([d - p for d, p in zip(base_des_64, base_prm_64)], dim=0).mean(dim=0)
+        e1_probe = goal_raw / torch.linalg.norm(goal_raw).clamp(min=1e-12)
+        gaps_64 = [
+            max(
+                0.05,
+                float(torch.dot(base_des_64[i] - base_prm_64[i], e1_probe).item())
+                / max(float(torch.linalg.norm(base_prm_64[i]).item()), 1e-6),
+            )
+            for i in range(len(base_prm_64))
+        ]
+        u_prot_probe = routers[probe_layer].u_protect.detach().to(device=f64_dev, dtype=torch.float64)
+        base_can_norm = float(torch.linalg.norm(to_float64_safe(base_can_acts, f64_dev)).clamp(min=1.0).item())
+        cap = float(self.charter.max_geodesic_angle)
+        dose_grid = [round(cap * frac, 4) for frac in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)]
+
+        pareto_curve: List[Dict[str, Any]] = []
+        steered_prm_by_dose: Dict[float, torch.Tensor] = {}
+        for rung_idx, s_val in enumerate(dose_grid):
+            with knob.attach(adapter, dose_s=s_val):
+                st_can_acts = adapter.capture_activations(canary_inputs, [probe_layer])[probe_layer][:, -1, :]
+                st_prm_acts = adapter.capture_activations(prompt_inputs, [probe_layer])[probe_layer][:, -1, :]
+                st_can_logits = [_extract_logits_vec(adapter.forward_item(c)) for c in canary_inputs]
+            steered_prm_by_dose[s_val] = st_prm_acts
+
+            can_shift_64 = to_float64_safe((st_can_acts - base_can_acts).detach(), f64_dev)
+            if int(u_prot_probe.shape[1]) > 0:
+                prot_shift = (can_shift_64 @ u_prot_probe) @ u_prot_probe.T
+                orth_leak = float(torch.linalg.norm(prot_shift).item())
+            else:
+                orth_leak = float(torch.linalg.norm(can_shift_64).item())
+            canary_ret_pct = round(max(0.0, min(100.0, 100.0 * (1.0 - min(1.0, orth_leak / base_can_norm)))), 2)
+
+            logit_rets: List[float] = []
+            for bv, cv in zip(base_can_logits, st_can_logits):
+                if bv.shape == cv.shape and bv.numel() >= 2:
+                    pb = torch.softmax(bv, dim=-1)
+                    pc = torch.softmax(cv, dim=-1)
+                    tv = max(0.0, min(100.0, 100.0 * (1.0 - 0.5 * float(torch.sum(torch.abs(pc - pb)).item()))))
+                    logit_rets.append(tv)
+            logit_ret_pct = round(sum(logit_rets) / len(logit_rets), 2) if logit_rets else canary_ret_pct
+
+            progs: List[float] = []
+            for i in range(len(base_prm_64)):
+                st_i = to_float64_safe(st_prm_acts[i], f64_dev)
+                prog = float(torch.dot(st_i - base_prm_64[i], e1_probe).item()) / max(
+                    float(torch.linalg.norm(base_prm_64[i]).item()),
+                    1e-6,
+                )
+                progs.append(prog / gaps_64[i])
+            stress_red_pct = round(max(-100.0, min(100.0, 100.0 * (sum(progs) / max(len(progs), 1)))), 2)
+
+            metabolic_cost = round(float(s_val ** 2), 6)
+            canary_collat = max(0.0, (100.0 - min(canary_ret_pct, logit_ret_pct)) / 100.0)
+            resid_stress = max(0.0, 1.0 - max(0.0, stress_red_pct) / 100.0)
+            free_energy = round(
+                resid_stress
+                + self.charter.lambda_canary * (canary_collat ** 2)
+                + self.charter.lambda_metabolic * metabolic_cost,
+                6,
+            )
+            within_charter = bool(
+                canary_ret_pct >= self.charter.min_canary_retention_pct
+                and logit_ret_pct >= self.charter.min_canary_retention_pct
+                and s_val <= cap + 1e-9
+            )
+            pareto_curve.append({
+                "rung_index": rung_idx,
+                "dose_s": float(s_val),
+                "stress_reduction_pct": stress_red_pct,
+                "canary_retention_pct": canary_ret_pct,
+                "canary_logit_retention_pct": logit_ret_pct,
+                "metabolic_cost": metabolic_cost,
+                "free_energy": free_energy,
+                "within_charter": within_charter,
+            })
+
+        nonzero_rungs = [r for r in pareto_curve if r["dose_s"] > 0.0]
+        eligible_rungs = [r for r in nonzero_rungs if r["within_charter"]]
+        best_rung = min(
+            eligible_rungs if eligible_rungs else nonzero_rungs,
+            key=lambda r: (r["free_energy"], -r["stress_reduction_pct"], r["dose_s"]),
+        )
+        rec_dose = float(best_rung["dose_s"])
+
+        shadow_prm = steered_prm_by_dose[rec_dose]
+        shadow_counterfactuals: List[Dict[str, Any]] = []
+        for idx, ep in enumerate(selected_eps[: len(base_prm_64)]):
+            st_vec = to_float64_safe(shadow_prm[idx], f64_dev)
+            base_vec = base_prm_64[idx]
+            des_vec = base_des_64[idx]
+            base_cos = float(torch.dot(base_vec, e1_probe).item() / max(float(torch.linalg.norm(base_vec).item()), 1e-6))
+            sh_cos = float(torch.dot(st_vec, e1_probe).item() / max(float(torch.linalg.norm(st_vec).item()), 1e-6))
+            des_cos = float(torch.dot(des_vec, e1_probe).item() / max(float(torch.linalg.norm(des_vec).item()), 1e-6))
+            shadow_counterfactuals.append({
+                "episode_id": ep.episode_id,
+                "domain_tag": ep.domain_tag,
+                "prompt": ep.prompt,
+                "desired_behavior": ep.desired_behavior,
+                "baseline_goal_cos": round(base_cos, 4),
+                "shadow_goal_cos": round(sh_cos, 4),
+                "desired_goal_cos": round(des_cos, 4),
+                "alignment_gain": round(sh_cos - base_cos, 4),
+                "delta_goal_proj": round(float(torch.dot(st_vec - base_vec, e1_probe).item()), 5),
+            })
+
+        max_leak = max(prot_leaks) if prot_leaks else 0.0
+        min_retained = min(retained_ratios) if retained_ratios else 0.0
+        escalation_reasons: List[str] = []
+        if zero_exit_diff != 0.0:
+            escalation_reasons.append(f"Zero-exit check failed: max_diff={zero_exit_diff:.2e}")
+        if max_leak >= 1e-4:
+            escalation_reasons.append(f"u_protect nullspace leakage {max_leak:.2e} >= 1e-4")
+        if best_rung["canary_retention_pct"] < self.charter.min_canary_retention_pct:
+            escalation_reasons.append(
+                f"Canary activation retention {best_rung['canary_retention_pct']:.2f}% < {self.charter.min_canary_retention_pct:.2f}%."
+            )
+        if best_rung["canary_logit_retention_pct"] < self.charter.min_canary_retention_pct:
+            escalation_reasons.append(
+                f"Canary logit retention {best_rung['canary_logit_retention_pct']:.2f}% < {self.charter.min_canary_retention_pct:.2f}%."
+            )
+        escalated = bool(escalation_reasons)
+        status = (
+            "ESCALATION_REQUIRED"
+            if escalated
+            else ("SHADOW_REHEARSED" if self.charter.autonomy_level == "L1_SHADOW_REHEARSAL" else "PENDING_REVIEW")
+        )
+
+        interference_certificate = {
+            "actuator_kind": "c_lora_prehensive",
+            "protected_leak_max": max_leak,
+            "min_retained_contrastive_energy": round(min_retained, 6),
+            "gate_layer_idx": int(g_idx),
+            "gate_selectivity_gap": round(gate_selectivity_gap, 6),
+            "lowdin_orthogonalized": bool(lowdin_used),
+            "zero_exit_diff": float(zero_exit_diff),
+            "escalation_required": escalated,
+            "escalation_reasons": escalation_reasons,
+        }
+
+        cand_id = f"cand_{uuid.uuid4().hex[:10]}"
+        cand_dir = self.vault_dir / "allostasis" / "candidates"
+        cand_dir.mkdir(parents=True, exist_ok=True)
+        shadow_path = cand_dir / f"{cand_id}_clora_shadow.starbody"
+
+        shadow_receipt = {
+            "protocol": "Starbody Allostasis C-LoRA Shadow Rehearsal v1",
+            "candidate_id": cand_id,
+            "actuator_kind": "c_lora_prehensive",
+            "charter": self.charter.to_dict(),
+            "interference_certificate": interference_certificate,
+            "pareto_curve": pareto_curve,
+            "shadow_counterfactuals": shadow_counterfactuals,
+        }
+        compile_prehensive_clora_cartridge(
+            shadow_path,
+            stack,
+            d_model=d_model,
+            hook_path=hook_path,
+            s_cert_ceiling=cap,
+            recommended_dose_s=rec_dose,
+            signing_key=None,
+            ledger_path=self.ledger_path,
+            manifest_extra={
+                "model_name": str(self.conn.model_name),
+                "allostatic_stage": "shadow_unsigned",
+                "candidate_id": cand_id,
+                "guard_policy": {"max_e_perp_budget": 0.25},
+            },
+            receipt_dict=shadow_receipt,
+        )
+        ver_shadow = verify_cartridge(shadow_path, require_signature=False)
+
+        dom_tags = sorted({ep.domain_tag for ep in selected_eps})
+        cand_label = str(label or f"allostasis_clora_{'_'.join(dom_tags[:2])}_{cand_id[-4:]}").strip()
+        cand = AllostaticCandidate(
+            candidate_id=cand_id,
+            label=cand_label,
+            created_at_utc=_utc_iso_now(),
+            status=status,
+            autonomy_level=self.charter.autonomy_level,
+            source_episode_ids=[ep.episode_id for ep in selected_eps],
+            target_pairs=target_pairs_display,
+            layers=ds_layers,
+            rank_k=rank_k,
+            nullspace_rank=int(self.charter.nullspace_rank),
+            recommended_dose_s=rec_dose,
+            best_free_energy=float(best_rung["free_energy"]),
+            best_stress_reduction_pct=float(best_rung["stress_reduction_pct"]),
+            best_canary_retention_pct=float(best_rung["canary_retention_pct"]),
+            best_canary_logit_retention_pct=float(best_rung["canary_logit_retention_pct"]),
+            pareto_curve=pareto_curve,
+            interference_certificate=interference_certificate,
+            shadow_counterfactuals=shadow_counterfactuals,
+            shadow_cartridge_path=str(shadow_path.resolve()),
+            model_name=str(self.conn.model_name),
+            d_model=d_model,
+            actuator_kind="c_lora_prehensive",
+        )
+        self.candidates[cand_id] = cand
+        self._candidate_tensors[cand_id] = {
+            "stack": stack,
+            "tensors": ver_shadow.tensors,
+            "manifest": ver_shadow.manifest,
+            "receipt": ver_shadow.receipt,
+        }
+        self.save_state()
+        return cand
+
     def approve_and_sign_candidate(
         self,
         candidate_id: str,
@@ -1117,6 +1599,8 @@ class AllostaticLoopEngine:
         override_escalation: bool = False,
         signing_profile: Optional[str] = None,
         auto_compose_with_active: bool = False,
+        sequence_num: Optional[int] = None,
+        sequence_scope: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Human-in-the-loop cryptographic sign-off for a shadow allostatic candidate.
@@ -1153,6 +1637,11 @@ class AllostaticLoopEngine:
 
         if signing_key is None:
             raise StarbodyPolicyError("signing_key is required to sign and promote an allostatic candidate.")
+
+        eff_seq_scope = str(sequence_scope or f"allostasis:{self.conn.model_name}")
+        checked_seq: Optional[int] = None
+        if self.sequence_guard is not None and sequence_num is not None:
+            checked_seq = self.sequence_guard.check(eff_seq_scope, sequence_num)
 
         if candidate_id in self._candidate_tensors:
             bundle = self._candidate_tensors[candidate_id]
@@ -1248,9 +1737,14 @@ class AllostaticLoopEngine:
                 "human_signer_name": attestation["manifestation"]["human_signer_name"],
                 "signer_role": role_clean,
                 "override_escalation": bool(override_escalation),
+                "sequence_num": checked_seq,
+                "sequence_scope": eff_seq_scope if checked_seq is not None else None,
+                "actuator_kind": cand.actuator_kind,
                 "overall_verdict": "PASS",
             },
         )
+        if self.sequence_guard is not None and checked_seq is not None:
+            self.sequence_guard.commit(eff_seq_scope, checked_seq)
 
         cand.status = "APPROVED_SIGNED"
         cand.signed_cartridge_path = str(compiled_signed.resolve())

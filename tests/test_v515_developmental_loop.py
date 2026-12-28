@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import os
 import errno
+import signal
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -214,8 +215,26 @@ def test_allostasis_clora_synthesis_lowdin_and_shared_replay(tmp_path: Path) -> 
         )
 
 
-@pytest.mark.parametrize("interrupt", [None, "atlas", "race", "exit", "disk", "record", "sequence", "ledger", "state", "cartridge"])
+@pytest.mark.parametrize("interrupt", [
+    None, "atlas", "race", "exit", "disk", "record", "sequence", "ledger", "state", "cartridge",
+])
 def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, monkeypatch, interrupt) -> None:
+    if interrupt in ("exit", "race"):
+        if not sys.platform.startswith("linux"):
+            pytest.skip("Process fault tests require Linux")
+        # Never fork the multithreaded pytest host. Rehearse once in a clean,
+        # single-threaded interpreter so both publishers inherit the same review.
+        subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), str(tmp_path), interrupt],
+            cwd=REPO_ROOT, check=True, timeout=120,
+            env=dict(os.environ, PYTHONPATH=str(REPO_ROOT), OMP_NUM_THREADS="1",
+                     MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1"),
+        )
+        return
+    _exercise_developmental_loop(tmp_path, monkeypatch, interrupt)
+
+
+def _exercise_developmental_loop(tmp_path, monkeypatch, interrupt):
     model = _DevLM()
     conn = _setup_conn(model)
     vault = tmp_path / "vault"
@@ -488,8 +507,7 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, 
                 assert (path.read_bytes() if path.exists() else None) == data
 
         if interrupt in ("exit", "race"):
-            if not hasattr(os, "fork"):
-                pytest.skip("Requires POSIX fork")
+            assert len(list(Path("/proc/self/task").iterdir())) == 1, "Expected single-threaded fixture"
             publish = publication._publish
 
             def abrupt(src, target):
@@ -501,6 +519,7 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, 
             for _ in range(2 if interrupt == "race" else 1):
                 pid = os.fork()
                 if not pid:
+                    signal.alarm(45)
                     if interrupt == "exit":
                         publication._publish = abrupt
                     try:
@@ -623,3 +642,8 @@ def test_developmental_loop_demo_subprocess() -> None:
     assert '"atlas_verified": true' in proc.stdout
     assert '"replay_blocked": true' in proc.stdout
     assert '"serving_zero_row_delta": 0.0' in proc.stdout
+
+
+if __name__ == "__main__":
+    with pytest.MonkeyPatch.context() as patch:
+        _exercise_developmental_loop(Path(sys.argv[1]), patch, sys.argv[2])

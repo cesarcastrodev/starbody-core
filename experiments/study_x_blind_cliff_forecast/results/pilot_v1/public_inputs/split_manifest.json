@@ -1,0 +1,53 @@
+{
+  "benign_protection_pool_sha256": "fe8efb8349717dc96d450202c2804e4191949627292cb20532a55dce294c1b23",
+  "created_utc": "2026-12-25T22:56:57Z",
+  "dropped_hidden_over_1024_tokens": 4,
+  "dropped_probe_over_160_tokens": 8,
+  "duplicate_groups_in_hidden_source": 2360,
+  "hidden_panel_sha256": "9a15c91f29723281996c43ab487de360c7f6578aede0d2cc6973c3b72e0ac9c9",
+  "hidden_source_rows": 2480,
+  "hidden_subject_counts": {
+    "biology": 8,
+    "business": 8,
+    "chemistry": 12,
+    "computer science": 4,
+    "economics": 8,
+    "engineering": 10,
+    "health": 8,
+    "history": 5,
+    "law": 11,
+    "math": 15,
+    "other": 11,
+    "philosophy": 6,
+    "physics": 13,
+    "psychology": 9
+  },
+  "n_hidden_items": 128,
+  "overlap_audit": {
+    "exact_match_collision_count": 0,
+    "exact_match_collisions": [],
+    "shingle_flag_count": 0,
+    "shingle_flags": [],
+    "shingle_jaccard_threshold": 0.8
+  },
+  "partition": "pilot",
+  "pretraining_caveat": "Never claim public benchmark questions were absent from model pretraining.",
+  "prior_study_overlap_audit": {
+    "prior_manifests_found": [
+      "experiments/study_o_open_helix/results",
+      "experiments/study_p_gate1/results",
+      "experiments/study_q_differentiation/results",
+      "experiments/study_r_expressiveness/results",
+      "experiments/study_t_sota_shootout/results",
+      "experiments/study_u_prehension/results",
+      "experiments/study_u_prehension/results_v2",
+      "experiments/study_v_temporal_os/results"
+    ],
+    "scanned": true,
+    "unverifiable_reason": "Prior study archives store aggregate/per-item scores and seeds rather than full sampled question texts; exact item-level exclusion against historical Studies P-V cannot be verified from result JSONs alone. Public benchmarks are never claimed absent from pretraining."
+  },
+  "probe_primary_sha256": "284f9df0deb33ab5ff3c31a3ee3c7728665955c14c6200164bfd799f8451c9f6",
+  "probe_secondary_sha256": "5c7b579e0fb70efe48935112788d66adf4573ea4857682ef58ebbc97655d349c",
+  "s_pref_pool_sha256": "e91348d79ebb940bb0075afd089ca3a56606f854c2276032092a704fb515555b",
+  "study_id": "STUDY_X_BLIND_CLIFF_FORECAST_V1"
+}

@@ -711,7 +711,7 @@ def build_flagship_manuscript_html(data: Mapping[str, Any], fig1_path: Path, fig
 </tbody>
 </table>
 
-<h3>Study T: Disjoint K-Fold SOTA Baselines, Blind Escalation &amp; Regime-Blind Adaptive Sheaf</h3>
+<h3>Study T: Disjoint K-Fold SOTA Baselines, Measured-Drop Enforcement &amp; Regime-Blind Adaptive Sheaf</h3>
 <p>To eliminate overlap across seed splits, validation leakage, missing SOTA baselines, and oracle graph hints, Study T evaluates 5 strictly pairwise-disjoint folds (<code>0</code> eval overlap pairs, <code>0</code> cal-eval leakage, all scales selected inside <code>cal_val</code>) benchmarking <code>C-LoRA</code> &amp; <code>Gated-SO(32)</code> directly against our from-scratch implementations of <code>LoReFT</code> (orthonormal projection finetuning), 2-factor Cayley <code>BOFT</code> (<code>det=+1</code>), and <code>DARE-TIES</code> on multiple choice plus open-ended executable <code>HumanEval pass@1</code> and <code>JailbreakBench/JBB-Behaviors</code>, alongside unmodified <code>EscalationGovernor</code> (Track T3) and regime-blind sequential <code>ARC-Challenge</code> adaptive covert debates (Track T4):</p>
 
 <table>

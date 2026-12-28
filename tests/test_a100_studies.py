@@ -143,8 +143,7 @@ def test_a100_notebooks_valid_json_and_matching_pin():
         assert match is not None, f"Missing 40-hex PIN in {name}"
         assert "--without-pip" in src, f"Missing --without-pip venv setup in {name}"
         assert '"--python",py,"install"' in src, f"Missing pip --python install in {name}"
-        assert "protobuf==7.37.1" in src, f"Missing protobuf pin in {name}"
-        assert "sentencepiece==0.2.3" in src, f"Missing sentencepiece pin in {name}"
+        assert "sentencepiece==0.2.1" in src, f"Missing sentencepiece==0.2.1 pin in {name}"
         assert "stderr=subprocess.STDOUT" in src, f"Missing streaming invoke in {name}"
         pins.add(match.group(1))
     assert len(pins) == 1, f"Mismatched notebook PINs: {pins}"

@@ -196,7 +196,7 @@ class DevelopmentalLoopOrchestrator:
         self.last_promotion: Optional[DevelopmentalPromotionReport] = None
         self._batches_by_id: Dict[str, DevelopmentalProposalBatch] = {}
         self._publication = PromotionTransaction(allostasis, self.sequence_guard, self.scope_id)
-        self._promotion_history: List[Dict[str, Any]] = []
+        self._promotion_count = 0
 
     def status_summary(self) -> Dict[str, Any]:
         """Returns a JSON-serializable snapshot of developmental loop, replay guard & atlas state."""
@@ -223,7 +223,7 @@ class DevelopmentalLoopOrchestrator:
             "allostasis_counts": dict(self.allostasis.state_summary().get("counts", {})),
             "batches_count": len(self._batches_by_id),
             "promotion_recovery_pending": self._publication.pending.exists(),
-            "promotions_count": len(self._promotion_history),
+            "promotions_count": self._promotion_count,
             "last_batch": self.last_batch.to_dict() if self.last_batch is not None else None,
             "last_promotion": self.last_promotion.to_dict() if self.last_promotion is not None else None,
         }
@@ -731,6 +731,7 @@ class DevelopmentalLoopOrchestrator:
             staged_engine = copy(self.allostasis)
             staged_engine.candidates = {**self.allostasis.candidates, candidate_id: cand}
             staged_engine.state_path = stage / "state"
+            staged_engine._state_digest = None  # The staged destination is new.
             staged_engine.save_state()
 
             report = DevelopmentalPromotionReport(
@@ -776,22 +777,20 @@ class DevelopmentalLoopOrchestrator:
         report = DevelopmentalPromotionReport(**data, ratchet_report=ratchet)
         if tx.pending.exists():
             tx.finish(plan)
-        else:
-            tx.verify_committed(plan)
+        count = tx.verify_committed(plan)
         self.sequence_guard._load()
         if self.sequence_guard.last_sequence_for(self.scope_id) != report.sequence_num:
             raise StarbodyIntegrityError("Recovered promotion does not match replay watermark.")
         self.allostasis.load_state(keep_charter=True)
         candidate = self.allostasis.candidates.get(report.candidate_id)
-        if candidate is None or candidate.signed_cartridge_path != ratchet.cartridge_path:
+        if (candidate is None or candidate.status != "APPROVED_SIGNED"
+                or candidate.signed_cartridge_path != ratchet.cartridge_path):
             raise StarbodyIntegrityError("Recovered candidate does not match the published cartridge.")
         self.atlas = atlas
+        self._promotion_count = count
         if self.last_promotion and self.last_promotion.sequence_num == report.sequence_num:
             return self.last_promotion
         self.last_promotion = report
-        self._promotion_history.append(report.to_dict())
-        if len(self._promotion_history) > 32:
-            del self._promotion_history[:-32]
         return report
 
 

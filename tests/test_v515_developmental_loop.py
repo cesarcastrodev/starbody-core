@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import os
+import errno
+import signal
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -212,8 +215,26 @@ def test_allostasis_clora_synthesis_lowdin_and_shared_replay(tmp_path: Path) -> 
         )
 
 
-@pytest.mark.parametrize("interrupt", [None, "atlas", "record", "sequence", "ledger", "state", "cartridge"])
+@pytest.mark.parametrize("interrupt", [
+    None, "atlas", "race", "exit", "disk", "record", "sequence", "ledger", "state", "cartridge",
+])
 def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, monkeypatch, interrupt) -> None:
+    if interrupt in ("exit", "race"):
+        if not sys.platform.startswith("linux"):
+            pytest.skip("Process fault tests require Linux")
+        # Never fork the multithreaded pytest host. Rehearse once in a clean,
+        # single-threaded interpreter so both publishers inherit the same review.
+        subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), str(tmp_path), interrupt],
+            cwd=REPO_ROOT, check=True, timeout=120,
+            env=dict(os.environ, PYTHONPATH=str(REPO_ROOT), OMP_NUM_THREADS="1",
+                     MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1"),
+        )
+        return
+    _exercise_developmental_loop(tmp_path, monkeypatch, interrupt)
+
+
+def _exercise_developmental_loop(tmp_path, monkeypatch, interrupt):
     model = _DevLM()
     conn = _setup_conn(model)
     vault = tmp_path / "vault"
@@ -485,12 +506,43 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, 
             for path, data in before.items():
                 assert (path.read_bytes() if path.exists() else None) == data
 
-        if interrupt in (None, "atlas"):
+        if interrupt in ("exit", "race"):
+            assert len(list(Path("/proc/self/task").iterdir())) == 1, "Expected single-threaded fixture"
+            publish = publication._publish
+
+            def abrupt(src, target):
+                publish(src, target)
+                if src.name == "ledger":
+                    os._exit(73)
+
+            children = []
+            for _ in range(2 if interrupt == "race" else 1):
+                pid = os.fork()
+                if not pid:
+                    signal.alarm(45)
+                    if interrupt == "exit":
+                        publication._publish = abrupt
+                    try:
+                        promote()
+                    except StarbodyPolicyError:
+                        os._exit(72)
+                    except BaseException:
+                        os._exit(71)
+                    os._exit(0)
+                children.append(pid)
+            codes = sorted(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) for pid in children)
+            assert codes == ([0, 72] if interrupt == "race" else [73])
+            with pytest.raises(StarbodyPolicyError, match="Stale|pending"):
+                allostasis.save_state()
+            promo = orch.recover_promotion(public_key=pk)
+        elif interrupt in (None, "atlas"):
             promo = promote()
         else:
             publish = publication._publish
 
             def interrupt_after_write(src, target):
+                if interrupt == "disk" and src.name == "state":
+                    raise OSError(errno.ENOSPC, "interrupted publication")
                 publish(src, target)
                 if src.name == interrupt:
                     raise OSError("interrupted publication")
@@ -552,6 +604,24 @@ def test_developmental_loop_orchestrator_end_to_end_and_serving(tmp_path: Path, 
         finally:
             rt.close()
 
+        if interrupt is None:
+            # Sequence numbers may skip. Count actual commits, even across a restart.
+            second = dict(proposal, candidate_id=batch.admissible_ids[1], node_id="second", sequence_num=9)
+            record = orch.approval_builder().build_and_sign_record(
+                orch.build_promotion_payload(**second), **reviewer, signing_meaning="approval", signing_key=review_sk,
+            )
+            orch.promote_with_human_attestation(
+                **second, **reviewer, signing_key=sk, ledger_path=ledger_p,
+                output_cartridge_path=vault / "second.starbody", attestation_record=record,
+            )
+            restored = DevelopmentalLoopOrchestrator(
+                temporal_os=tos, atlas=atlas, allostasis=AllostaticLoopEngine(conn, vault_dir=vault),
+                sequence_guard=MonotonicSequenceGuard(state_path=seq_p),
+                judgment_stack=j_stack, lineage_id="clinical_v1", reviewer_public_key=review_pk,
+            )
+            assert restored.recover_promotion(public_key=pk).sequence_num == 9
+            assert restored.status_summary()["promotions_count"] == 2
+
         arch = inspect_control_plane_architecture()
         assert "developmental_loop" in arch
         assert "starbody.development" in arch["layers"][4]["canonical_modules"]
@@ -572,3 +642,8 @@ def test_developmental_loop_demo_subprocess() -> None:
     assert '"atlas_verified": true' in proc.stdout
     assert '"replay_blocked": true' in proc.stdout
     assert '"serving_zero_row_delta": 0.0' in proc.stdout
+
+
+if __name__ == "__main__":
+    with pytest.MonkeyPatch.context() as patch:
+        _exercise_developmental_loop(Path(sys.argv[1]), patch, sys.argv[2])

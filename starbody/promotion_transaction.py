@@ -17,7 +17,7 @@ from starbody.crypto import (
 )
 from starbody.helix_ratchet import _PROTECTED_ROOT_LEDGER
 from starbody.replay import _exclusive_file_lock
-from starbody.ledger import StarbodyLedger
+from starbody.ledger import StarbodyLedger, compute_entry_sha384
 
 _CONTEXT = b"starbody.developmental_publication.v1"
 _FILES = ("sequence", "ledger", "state", "cartridge")
@@ -131,6 +131,9 @@ class PromotionTransaction:
                     raise StarbodyPolicyError("Stale Atlas. Restore the last promotion before continuing.")
             with self.destinations(output, ledger):
                 if previous is not None:
+                    if previous["targets"]["ledger"] != str(self.targets["ledger"]):
+                        raise StarbodyPolicyError("Cannot change the promotion ledger for an existing scope.")
+                    self.verify_committed(previous)
                     self.guard._load()
                     if self.guard.last_sequence_for(self.scope) != previous["report"]["sequence_num"]:
                         raise StarbodyIntegrityError("Replay state diverged from the last promotion.")
@@ -141,6 +144,7 @@ class PromotionTransaction:
                 self.stage.mkdir(mode=0o700)
                 try:
                     self.before = {name: _digest(p) for name, p in self.targets.items()}
+                    self.engine._check_revision(self.before["state"])
                     for name in ("ledger", "sequence"):
                         if self.before[name] is not None:
                             shutil.copyfile(self.targets[name], self.stage / name)
@@ -157,7 +161,7 @@ class PromotionTransaction:
         }
         for name in _FILES:
             path = self.stage / name
-            with path.open("rb") as stream:
+            with path.open("r+b" if os.name == "nt" else "rb") as stream:
                 os.fsync(stream.fileno())
             plan["after"][name] = _digest(path)
         doc = self.stage / "record"
@@ -176,14 +180,20 @@ class PromotionTransaction:
 
     def verify_committed(self, plan):
         # The ledger may legitimately have grown since the last promotion.
-        if _digest(self.targets["cartridge"]) != plan["after"]["cartridge"]:
+        if _digest(Path(plan["targets"]["cartridge"])) != plan["after"]["cartridge"]:
             raise StarbodyIntegrityError("Published cartridge is missing or changed.")
         ledger = StarbodyLedger(self.targets["ledger"])
         ledger.verify_chain()
         entries = ledger.load_entries()
         index = plan["report"]["ratchet_report"]["ledger_entry_index"]
-        if len(entries) < index or entries[index-1]["payload"].get("cartridge_sha384") != plan["after"]["cartridge"]:
+        if (not 1 <= index <= len(entries)
+                or compute_entry_sha384(entries[index - 1]) != plan["report"]["ratchet_report"]["ledger_head_sha384"]
+                or entries[index - 1]["payload"].get("cartridge_sha384") != plan["after"]["cartridge"]):
             raise StarbodyIntegrityError("Published promotion is missing from the ledger.")
+
+        # Only count the signed prefix, even if a different scope has since appended.
+        return sum(entry["entry_type"] == "HELICAL_RATCHET_COMMIT"
+                   and entry["payload"].get("scope_id") == self.scope for entry in entries[:index])
 
     def finish(self, plan):
         # Preflight *all* files before advancing even one. Never overwrite drift.

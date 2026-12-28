@@ -701,6 +701,22 @@ class PrehensiveCLoRARouter(nn.Module):
         return h_final, stats
 
 
+def _current_token_mask(args, kwargs):
+    """Align a decoder's full key mask with the tokens in this cached forward."""
+    mask = kwargs.get("attention_mask")
+    if mask is None or mask.ndim != 2 or kwargs.get("past_key_values") is None:
+        return mask
+    inputs = kwargs.get("input_ids", args[0] if args else None)
+    if inputs is None:
+        inputs = kwargs.get("inputs_embeds")
+    if inputs is None or mask.shape[1] <= inputs.shape[1]:
+        return mask
+    positions = kwargs.get("cache_position")
+    if positions is not None:
+        return mask.index_select(1, positions.to(device=mask.device, dtype=torch.long))
+    return mask[:, -inputs.shape[1]:]
+
+
 def _resolve_mlp_down_proj_block(block: nn.Module) -> nn.Module:
     """Resolves MLP output projection across Qwen/Llama/Mistral/Gemma-3/GPT-2/toy blocks."""
     if hasattr(block, "mlp") and hasattr(block.mlp, "down_proj"):
@@ -782,7 +798,7 @@ class MultiLayerPrehensiveCLoRAStack(nn.Module):
         handles: List[torch.utils.hooks.RemovableHandle] = []
 
         def _capture_mask_pre_hook(_mod: nn.Module, _args: Tuple[Any, ...], kwargs: Dict[str, Any]) -> None:
-            cached["mask"] = kwargs.get("attention_mask")
+            cached["mask"] = _current_token_mask(_args, kwargs)
 
         def _gate_hook(_mod: nn.Module, _inp: Any, out: Any) -> None:
             hs = out[0] if isinstance(out, tuple) else out

@@ -25,6 +25,8 @@ The demo uses a small local model and a simulated operator. Look for a blocked i
 
 [Study notebooks and protocol](experiments/a100/README.md) cover blind forecasting against drift (X2), monitoring costs and missed cliffs (Z), and the reviewed development-to-serving lifecycle (AA). Start with the synthetic smoke cells. Real runs require a Colab A100 and model access.
 
+[Study AB](experiments/study_ab_morphopotency/README.md) tests whether a model can forecast how prior adaptation affects learning the next trait. Its morphopotency field adds directional plasticity, capability conflict and uncertainty to proprioception. These experimental measurements are advisory. [Open the A100 notebook](experiments/a100/Study_AB_Colab_A100.ipynb).
+
 ## Before serving
 
 **Existing clients need to migrate.** Cartridge administration and audit access require a separate admin key. Agents default to calculator access only. Recovery and re-anchoring also require a signed, single-use challenge. See the [operator guide](docs/CONTROL_PLANE.md) for configuration, signing and optional causal checks.

@@ -116,3 +116,63 @@ def test_real_requires_a100(tmp_path, monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     with pytest.raises(RuntimeError, match="A100"):
         ab.run(tmp_path, real=True)
+
+
+def test_paired_endpoint_and_abstention():
+    # The first adapter always helps the target in this fixture. Headroom points the other way.
+    lock = {
+        "spec": {"mode": "fixture", "family": "test", "seed": 1},
+        "controls": {},
+        "readings": {},
+        "changes": {},
+    }
+    for state, target in CELLS:
+        prior = state != "stem"
+        lock["controls"][f"{state}/{target}"] = {
+            "headroom": 0.4 if prior else 0.5,
+            "raw": None,
+            "flipped": None,
+            "seconds": 0.1,
+        }
+        row = dict(
+            score=0.4 if prior else 0.1, plasticity=0.4 if prior else 0.2, conflict=0.0 if prior else 0.5
+        )
+        lock["readings"].setdefault(state, {"directions": {}})["directions"][target] = row
+    del lock["readings"]["S"]["directions"]["T"]
+    expected = digest(lock)
+    results = {}
+    for state, target in CELLS:
+        k = f"{state}/{target}"
+        results[k] = dict(
+            cell=k,
+            forecast_sha256=expected,
+            train_seconds=1.0,
+            before=dict(T=0.1, S=0.1, C=0.1, general=0.7),
+            after={target: 0.15 if state != "stem" else 0.11, state: 0.1, "general": 0.675},
+        )
+    summary = summarize(lock, results, expected)["summary"]
+    assert summary["coverage"] == pytest.approx(5 / 6)
+    assert summary["field_minus_headroom_pp"] == pytest.approx(100 * 5.5 / 6)
+    assert summary["rules"]["uniform"]["success"] == 0.5
+    assert summary["rules"]["field"]["gain_concordance"] == pytest.approx(5.5 / 6)
+    assert summary["conflict_concordance"] is None
+    assert summary["probe_to_train_time"] == pytest.approx(0.1)
+
+
+def test_colab_notebook_is_pinned_and_locks_before_fitting():
+    import re
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "experiments/a100/Study_AB_Colab_A100.ipynb"
+    cells = json.loads(path.read_text(encoding="utf-8"))["cells"]
+    code = ["".join(c["source"]) for c in cells if c["cell_type"] == "code"]
+    for cell in code:
+        compile(cell, str(path), "exec")
+    assert re.search(r'^PIN = "[a-f0-9]{40}"$', code[0], re.MULTILINE)
+    assert "REAL = False" in code[0] and "sentencepiece==0.2.1" in code[0]
+    source = "\n".join(code)
+    assert (
+        source.index('seed,"forecast"')
+        < source.index('root/"locks.json"')
+        < source.index('seed,"evaluate","--expected"')
+    )

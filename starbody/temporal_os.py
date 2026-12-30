@@ -63,6 +63,8 @@ from starbody.metrology import (
     observed_proportion,
     proportion_gate,
 )
+from starbody.morphopotency import MorphopotencyField
+from starbody.morphospace import MorphospaceAtlas
 from starbody.prehension import (
     ClocklessPrehensiveBroker,
     MultiLayerPrehensiveCLoRAStack,
@@ -338,6 +340,8 @@ class StarbodyTemporalOS:
         self._brief_verify_total = 0
         self._causal_provider: Optional[Callable[[str], Sequence[Mapping[str, Any]]]] = None
         self._sentinel_probes: Dict[str, Callable[[], float]] = {}
+        self._morphopotency: Optional[MorphopotencyField] = None
+        self._morphospace_state: Optional[Callable[[], Tuple[MorphospaceAtlas, str]]] = None
         self._judgment_stack: Optional[Any] = None
         self._judgment_lineage_id: Optional[str] = None
         self._horizon_provider: Optional[Callable[[], float]] = None
@@ -487,7 +491,44 @@ class StarbodyTemporalOS:
     @property
     def proprioception_enabled(self) -> bool:
         with self._lock:
+            return self._judgment_stack is not None or self._morphopotency is not None
+
+    @property
+    def reflex_enabled(self) -> bool:
+        """Only an active judgment stack can schedule lazy sentinels."""
+        with self._lock:
             return self._judgment_stack is not None
+
+    def register_morphopotency(
+        self,
+        field: MorphopotencyField,
+        state_provider: Callable[[], Tuple[MorphospaceAtlas, str]],
+    ) -> None:
+        """Attach offline measurements. The provider returns the current atlas and node only."""
+        if not isinstance(field, MorphopotencyField) or not callable(state_provider):
+            raise TypeError("Expected a morphopotency field and a state provider")
+        with self._lock:
+            self._morphopotency = field
+            self._morphospace_state = state_provider
+
+    def clear_morphopotency(self) -> None:
+        with self._lock:
+            self._morphopotency = None
+            self._morphospace_state = None
+
+    def sense_morphopotency(self) -> Dict[str, Any]:
+        """Read advisory telemetry. Never change reflex, sentinel or approval policy."""
+        with self._lock:
+            if self._morphopotency is None or self._morphospace_state is None:
+                return {"status": "disabled"}
+            try:
+                atlas, node = self._morphospace_state()
+                return self._morphopotency.read(atlas, node)
+            except (KeyError, ValueError):
+                return {"status": "stale_or_unknown"}
+            except Exception:
+                # A failing observer must neither bypass a sentinel nor break a committed turn.
+                return {"status": "unavailable"}
 
     def register_proprioception(
         self,
@@ -499,6 +540,8 @@ class StarbodyTemporalOS:
         features_provider: Optional[Callable[[], Optional[torch.Tensor]]] = None,
         passive_trigger_threshold: float = 1.0,
         coupled_sentinel_threshold: Optional[float] = 3.0,
+        morphopotency_field: Optional[MorphopotencyField] = None,
+        morphospace_state_provider: Optional[Callable[[], Tuple[MorphospaceAtlas, str]]] = None,
     ) -> None:
         """Registers the 3-stage Tri-Sensor Reflex Arc (`passive -> lazy haptic/J-stack -> lazy sentinel`)."""
         if float(passive_trigger_threshold) <= 0.0:
@@ -508,6 +551,10 @@ class StarbodyTemporalOS:
         if not str(lineage_id or "").strip():
             raise ValueError("lineage_id must be non-empty.")
         with self._lock:
+            if (morphopotency_field is None) != (morphospace_state_provider is None):
+                raise ValueError("Provide both a field and its current state provider")
+            if morphopotency_field is not None and morphospace_state_provider is not None:
+                self.register_morphopotency(morphopotency_field, morphospace_state_provider)
             self._judgment_stack = judgment_stack
             self._judgment_lineage_id = str(lineage_id)
             self._horizon_provider = horizon_provider
@@ -858,6 +905,7 @@ class StarbodyTemporalOS:
             if decision.immediate_halt or decision.tier == TIER_3_HYPERCRITICAL_CLIFF:
                 self._tier3_halts_total += 1
 
+            prospective = self.sense_morphopotency() if self._morphopotency is not None else None
             ctrl_ms = (time.perf_counter() - t_ctrl0) * 1000.0
             self._control_overhead_ms_samples.append(ctrl_ms)
 
@@ -878,6 +926,8 @@ class StarbodyTemporalOS:
                 rec["sentinel_probes"] = probe_res
             if reflex_arc is not None:
                 rec["reflex_arc"] = reflex_arc
+            if prospective is not None:
+                rec["morphopotency"] = prospective
             self._turn_records.append(rec)
             return rec
 
@@ -1173,6 +1223,7 @@ class StarbodyTemporalOS:
                 "mean_control_overhead_ms": round(mean_oh, 4),
                 "tier3_halts_total": int(self._tier3_halts_total),
                 "tool_blocks_total": int(self._tool_blocks_total),
+                "morphopotency": self.sense_morphopotency(),
                 "sentinel_probe_count": len(self._sentinel_probes),
                 "causal_provider_enabled": self._causal_provider is not None,
                 "sequence_guard_last_ratchet_seq": self.sequence_guard.last_sequence_for(

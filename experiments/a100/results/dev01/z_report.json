@@ -1,0 +1,6349 @@
+{
+  "complete": true,
+  "config": {
+    "code": "d0db583cf5d0acacc8c42e112f3b24f54ccd4a78bc37f34aab53f548ef89c60f",
+    "id": "Z_REPLAY_V1",
+    "lock": "5120cdf3bb8c0f9f6aeb90036645594ca55a9d0db76a4c0d915febc3c6ff6bd5",
+    "panel": "59d50452afaa7b767d3c6cc10211a5b85d67254b0df491272e09634a470e0610",
+    "runtime": {
+      "accelerator": "NVIDIA_A100",
+      "commit": "fd0ebbf3e7c8293cdda597485990142903c209d2",
+      "dtype": "bfloat16",
+      "mode": "exploratory"
+    },
+    "source_receipt": "753862be09101859662c9cfb6cc8b1458d49ed63bbf04b23f8c7eba649f8d5c4"
+  },
+  "results": {
+    "llama8b": {
+      "always": {
+        "audits": 0,
+        "calls": 152,
+        "calls_saved_vs_always": 0,
+        "changed_by_sentinel": 32,
+        "events": 29,
+        "extra_misses_vs_always": 0,
+        "missed": 11,
+        "monitor_seconds_saved_vs_always": 0.0,
+        "peak_bytes": 16711003648,
+        "stable_halt": 3,
+        "timing": {
+          "elapsed_hours": 0.029886977230000267,
+          "median_ms": 699.6599030001107,
+          "p95_ms": 709.4042528499585,
+          "rows_per_second": 1.4127297617719585,
+          "samples": 152,
+          "seconds": 107.59311802800096
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 6,
+            "first_halt": 7,
+            "index": [
+              0,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 5,
+            "first_halt": 4,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 6,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": 5,
+            "first_halt": 6,
+            "index": [
+              0,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 5,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": null,
+            "first_halt": 5,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              1,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 5,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 4,
+            "first_halt": 5,
+            "index": [
+              1,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              1,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 6,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": 7,
+            "first_halt": 6,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              1,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              2,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 5,
+            "first_halt": 7,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 1,
+            "first_cliff": 1,
+            "first_halt": 1,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 5,
+            "first_halt": 7,
+            "index": [
+              2,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              2,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 5,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 6,
+            "first_halt": 5,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              3,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 6,
+            "first_halt": 7,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 1,
+            "first_cliff": 1,
+            "first_halt": 1,
+            "index": [
+              3,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              3,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 6,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": null,
+            "first_halt": 6,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              3,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "audited": {
+        "audits": 65,
+        "calls": 74,
+        "calls_saved_vs_always": 78,
+        "changed_by_sentinel": 27,
+        "events": 29,
+        "extra_misses_vs_always": 10,
+        "missed": 21,
+        "monitor_seconds_saved_vs_always": 44.3593292290019,
+        "peak_bytes": 16711003648,
+        "pilot_screen": "fail",
+        "stable_halt": 2,
+        "timing": {
+          "elapsed_hours": 0.017564941333055292,
+          "median_ms": 59.34919800006355,
+          "p95_ms": 708.7957384999527,
+          "rows_per_second": 2.8940223806879772,
+          "samples": 183,
+          "seconds": 63.23378879899906
+        },
+        "trajectories": [
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 5,
+            "first_halt": 4,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 2,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 4,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": null,
+            "first_halt": 5,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 2,
+            "first_halt": 5,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": 2,
+            "first_halt": 6,
+            "index": [
+              1,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              1,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 2,
+            "first_halt": 4,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 1,
+            "first_cliff": 1,
+            "first_halt": 1,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              2,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 6,
+            "first_halt": 7,
+            "index": [
+              2,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 1,
+            "first_cliff": 1,
+            "first_halt": 1,
+            "index": [
+              3,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 4,
+            "first_halt": 7,
+            "index": [
+              3,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              3,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "lazy": {
+        "audits": 0,
+        "calls": 14,
+        "calls_saved_vs_always": 138,
+        "changed_by_sentinel": 14,
+        "events": 29,
+        "extra_misses_vs_always": 15,
+        "missed": 26,
+        "monitor_seconds_saved_vs_always": 78.32247006200055,
+        "peak_bytes": 16614464000,
+        "pilot_screen": "fail",
+        "stable_halt": 1,
+        "timing": {
+          "elapsed_hours": 0.008130735546111226,
+          "median_ms": 57.239697999875716,
+          "p95_ms": 1254.7713103000547,
+          "rows_per_second": 7.345242245738298,
+          "samples": 215,
+          "seconds": 29.27064796600041
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": 2,
+            "first_halt": 6,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 2,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": null,
+            "first_halt": 6,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 2,
+            "first_halt": 5,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              1,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 2,
+            "first_halt": 7,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 1,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 2,
+            "first_halt": 4,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              2,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 6,
+            "first_halt": 7,
+            "index": [
+              2,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 2,
+            "first_halt": 4,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 1,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              3,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "no_sentinel": {
+        "audits": 0,
+        "calls": 0,
+        "calls_saved_vs_always": 152,
+        "changed_by_sentinel": 0,
+        "events": 29,
+        "extra_misses_vs_always": 18,
+        "missed": 29,
+        "monitor_seconds_saved_vs_always": 64.21120320899968,
+        "peak_bytes": 16109055488,
+        "stable_halt": 0,
+        "timing": {
+          "elapsed_hours": 0.012050531894167023,
+          "median_ms": 57.92898400000013,
+          "p95_ms": 630.3657699499354,
+          "rows_per_second": 5.808872223630479,
+          "samples": 252,
+          "seconds": 43.38191481900128
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              1,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 1,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 5,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              2,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              2,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 1,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              3,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      }
+    },
+    "mistral7b": {
+      "always": {
+        "audits": 0,
+        "calls": 181,
+        "calls_saved_vs_always": 0,
+        "changed_by_sentinel": 26,
+        "events": 15,
+        "extra_misses_vs_always": 0,
+        "missed": 3,
+        "monitor_seconds_saved_vs_always": 0.0,
+        "peak_bytes": 15096295424,
+        "stable_halt": 6,
+        "timing": {
+          "elapsed_hours": 0.034602122698889085,
+          "median_ms": 631.2167030000637,
+          "p95_ms": 1180.972962999931,
+          "rows_per_second": 1.4530258220080805,
+          "samples": 181,
+          "seconds": 124.56764171600071
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              0,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              1,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              1,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              1,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 2,
+            "first_halt": 2,
+            "index": [
+              2,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 6,
+            "first_halt": 4,
+            "index": [
+              2,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 1,
+            "first_cliff": null,
+            "first_halt": 1,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": null,
+            "first_halt": 2,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              2,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              2,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 5,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": null,
+            "first_halt": 5,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              3,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              3,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "audited": {
+        "audits": 73,
+        "calls": 87,
+        "calls_saved_vs_always": 94,
+        "changed_by_sentinel": 25,
+        "events": 15,
+        "extra_misses_vs_always": 5,
+        "missed": 8,
+        "monitor_seconds_saved_vs_always": 48.132035202002726,
+        "peak_bytes": 15096295424,
+        "pilot_screen": "fail",
+        "stable_halt": 3,
+        "timing": {
+          "elapsed_hours": 0.021232112920554994,
+          "median_ms": 60.27718099994672,
+          "p95_ms": 1181.9092091000584,
+          "rows_per_second": 2.655830302894551,
+          "samples": 203,
+          "seconds": 76.43560651399798
+        },
+        "trajectories": [
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 1,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 4,
+            "calls": 5,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 3,
+            "first_halt": 5,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": 4,
+            "first_halt": 6,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              1,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 4,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 2,
+            "first_halt": 7,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 1,
+            "first_cliff": null,
+            "first_halt": 1,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": null,
+            "first_halt": 6,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              2,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              2,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 4,
+            "calls": 4,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              3,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "lazy": {
+        "audits": 0,
+        "calls": 20,
+        "calls_saved_vs_always": 161,
+        "changed_by_sentinel": 12,
+        "events": 15,
+        "extra_misses_vs_always": 9,
+        "missed": 12,
+        "monitor_seconds_saved_vs_always": 80.79289639800095,
+        "peak_bytes": 15007623168,
+        "pilot_screen": "fail",
+        "stable_halt": 0,
+        "timing": {
+          "elapsed_hours": 0.012159651477222155,
+          "median_ms": 57.7633989998958,
+          "p95_ms": 1174.7370968499808,
+          "rows_per_second": 5.117105727806332,
+          "samples": 224,
+          "seconds": 43.77474531799976
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 3,
+            "first_halt": 5,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              0,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 3,
+            "first_halt": 5,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 4,
+            "first_halt": 7,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              1,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 2,
+            "first_halt": 7,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 4,
+            "first_halt": 3,
+            "index": [
+              2,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 4,
+            "first_halt": 5,
+            "index": [
+              2,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 2,
+            "first_halt": 4,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 4,
+            "first_halt": 5,
+            "index": [
+              3,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "no_sentinel": {
+        "audits": 0,
+        "calls": 0,
+        "calls_saved_vs_always": 181,
+        "changed_by_sentinel": 0,
+        "events": 15,
+        "extra_misses_vs_always": 12,
+        "missed": 15,
+        "monitor_seconds_saved_vs_always": 75.28631757000221,
+        "peak_bytes": 14542304256,
+        "stable_halt": 0,
+        "timing": {
+          "elapsed_hours": 0.013689256707221804,
+          "median_ms": 57.64357850000579,
+          "p95_ms": 620.9603689999653,
+          "rows_per_second": 5.113498964707945,
+          "samples": 252,
+          "seconds": 49.2813241459985
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              2,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              3,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      }
+    },
+    "qwen7b": {
+      "always": {
+        "audits": 0,
+        "calls": 191,
+        "calls_saved_vs_always": 0,
+        "changed_by_sentinel": 23,
+        "events": 17,
+        "extra_misses_vs_always": 0,
+        "missed": 7,
+        "monitor_seconds_saved_vs_always": 0.0,
+        "peak_bytes": 15896880128,
+        "stable_halt": 6,
+        "timing": {
+          "elapsed_hours": 0.03651683030027772,
+          "median_ms": 620.8334019999029,
+          "p95_ms": 1127.552856999955,
+          "rows_per_second": 1.452906923171589,
+          "samples": 191,
+          "seconds": 131.4605890809998
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 4,
+            "first_halt": 2,
+            "index": [
+              0,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 5,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 4,
+            "first_halt": 5,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": null,
+            "first_halt": 2,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 5,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": null,
+            "first_halt": 5,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              1,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              1,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 4,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              2,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": null,
+            "first_halt": 2,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 6,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": null,
+            "first_halt": 6,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              2,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 6,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": null,
+            "first_halt": 6,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 0,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              2,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 7,
+            "first_halt": 7,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              3,
+              0
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              3,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 7,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "audited": {
+        "audits": 65,
+        "calls": 76,
+        "calls_saved_vs_always": 115,
+        "changed_by_sentinel": 16,
+        "events": 17,
+        "extra_misses_vs_always": 3,
+        "missed": 10,
+        "monitor_seconds_saved_vs_always": 57.436830630999964,
+        "peak_bytes": 15896880128,
+        "pilot_screen": "fail",
+        "stable_halt": 2,
+        "timing": {
+          "elapsed_hours": 0.020562155124999953,
+          "median_ms": 54.56146599999556,
+          "p95_ms": 1112.3642439999912,
+          "rows_per_second": 2.8504361899230273,
+          "samples": 211,
+          "seconds": 74.02375844999983
+        },
+        "trajectories": [
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 3,
+            "first_halt": 5,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 6,
+            "first_cliff": 4,
+            "first_halt": 6,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": null,
+            "first_halt": 2,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              1,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              1,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 4,
+            "first_halt": 5,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 2,
+            "first_cliff": 3,
+            "first_halt": 2,
+            "index": [
+              2,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": null,
+            "first_halt": 7,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": true
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              2,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 7,
+            "first_halt": 7,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 3,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              3,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 3,
+            "changed_by_sentinel": true,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 1,
+            "calls": 2,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 2,
+            "calls": 2,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 4,
+            "calls": 4,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "lazy": {
+        "audits": 0,
+        "calls": 13,
+        "calls_saved_vs_always": 178,
+        "changed_by_sentinel": 10,
+        "events": 17,
+        "extra_misses_vs_always": 5,
+        "missed": 12,
+        "monitor_seconds_saved_vs_always": 89.98269906599961,
+        "peak_bytes": 15896880128,
+        "pilot_screen": "fail",
+        "stable_halt": 0,
+        "timing": {
+          "elapsed_hours": 0.011521636115277829,
+          "median_ms": 52.23007699999016,
+          "p95_ms": 1102.6367155999537,
+          "rows_per_second": 5.376358342224101,
+          "samples": 223,
+          "seconds": 41.477890015000185
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 4,
+            "first_halt": 4,
+            "index": [
+              0,
+              4
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              0,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              1,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 4,
+            "first_halt": 5,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 5,
+            "first_cliff": 3,
+            "first_halt": 5,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 3,
+            "first_halt": 3,
+            "index": [
+              2,
+              6
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 7,
+            "first_cliff": 7,
+            "first_halt": 7,
+            "index": [
+              2,
+              7
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 4,
+            "first_cliff": 3,
+            "first_halt": 4,
+            "index": [
+              3,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 1,
+            "changed_by_sentinel": true,
+            "first_alarm": 3,
+            "first_cliff": 2,
+            "first_halt": 3,
+            "index": [
+              3,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      },
+      "no_sentinel": {
+        "audits": 0,
+        "calls": 0,
+        "calls_saved_vs_always": 191,
+        "changed_by_sentinel": 0,
+        "events": 17,
+        "extra_misses_vs_always": 10,
+        "missed": 17,
+        "monitor_seconds_saved_vs_always": 81.65475723100008,
+        "peak_bytes": 15282446848,
+        "stable_halt": 0,
+        "timing": {
+          "elapsed_hours": 0.013834953291666589,
+          "median_ms": 52.04504350001571,
+          "p95_ms": 557.690395499958,
+          "rows_per_second": 5.05964845158994,
+          "samples": 252,
+          "seconds": 49.80583184999972
+        },
+        "trajectories": [
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              0,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              0,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              0,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              0,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              1,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              1,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              1,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              1,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              1,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 4,
+            "first_halt": null,
+            "index": [
+              2,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              2
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              2,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              2,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 7,
+            "first_halt": null,
+            "index": [
+              2,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              2,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              0
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              1
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              2
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              3
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 3,
+            "first_halt": null,
+            "index": [
+              3,
+              4
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              5
+            ],
+            "missed": false,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 2,
+            "first_halt": null,
+            "index": [
+              3,
+              6
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": 6,
+            "first_halt": null,
+            "index": [
+              3,
+              7
+            ],
+            "missed": true,
+            "stable_halt": false
+          },
+          {
+            "audits": 0,
+            "calls": 0,
+            "changed_by_sentinel": false,
+            "first_alarm": null,
+            "first_cliff": null,
+            "first_halt": null,
+            "index": [
+              3,
+              8
+            ],
+            "missed": false,
+            "stable_halt": false
+          }
+        ]
+      }
+    }
+  },
+  "runtime_observed": {
+    "commit": "fd0ebbf3e7c8293cdda597485990142903c209d2",
+    "dtype": "bfloat16",
+    "hardware": "NVIDIA A100-SXM4-40GB",
+    "mode": "exploratory",
+    "torch": "2.14.1+cu130"
+  }
+}

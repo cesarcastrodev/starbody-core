@@ -352,6 +352,13 @@ from starbody.judgment_layers import (
     to_escalation_summary,
     verify_perceptual_anchor_set,
 )
+from starbody.morphopotency import (
+    MORPHOPOTENCY_SCHEMA,
+    DirectionalPotency,
+    MorphopotencyField,
+    UndefinedDirection,
+    measure_morphopotency,
+)
 from starbody.morphospace import (
     CONVERGENCE_REPORT_SCHEMA,
     FATE_CLIFF_OR_COLLAPSE,
@@ -509,6 +516,11 @@ except ImportError:  # pragma: no cover
     extract_tangent_basis_auto = None  # type: ignore[assignment]
 
 __all__ = [
+    "MORPHOPOTENCY_SCHEMA",
+    "DirectionalPotency",
+    "MorphopotencyField",
+    "UndefinedDirection",
+    "measure_morphopotency",
     "AffineSteerKnob",
     "AgentProxyAdapter",
     "AssimilationReport",

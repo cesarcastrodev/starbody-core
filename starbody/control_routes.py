@@ -133,6 +133,11 @@ def register_control_routes(app: FastAPI, runtime: Any, require_admin: Callable)
             "nodes": nodes,
             "edges": edges,
         }
+        if runtime.temporal_os is not None:
+            reading = runtime.temporal_os.sense_morphopotency()
+            if "atlas_sha384" in reading and reading["atlas_sha384"] != atlas.atlas_sha384():
+                reading = {"status": "stale_or_unknown"}
+            payload["morphopotency"] = reading
         if source and target:
             try:
                 payload["plan"] = atlas.plan_geodesic_trajectory(source, target).to_dict()

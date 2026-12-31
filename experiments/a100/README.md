@@ -8,6 +8,12 @@ These are exploratory research runs. The notebooks default to synthetic smoke mo
 | [Z](Study_Z_Colab_A100.ipynb) | What does each monitoring policy cost and miss? | Completed X2 grid and original lock digest | z/z_report.json |
 | [AA](Study_AA_Colab_A100.ipynb) | Can a reviewed intervention survive restart, serve and detach? | One model and seed per run, independent reviewer | aa_report.json |
 
+## Study AB · Morphopotency
+
+[Study AB notebook](Study_AB_Colab_A100.ipynb) · [Protocol and field API](../study_ab_morphopotency/README.md)
+
+AB runs independently of AA and uses its own pinned runner. Start with the CPU smoke run. For an A100 pilot choose the one-block panel, enable real mode and use a private Drive run ID. The notebook records the full panel of forecasts before target training and exports a reports ZIP. Resume using the same settings. See the protocol for resources, thresholds and limitations.
+
 ## First run
 
 1. Open a notebook in Colab. Leave `REAL = False` and run the cells in order. Setup installs packages and checks out the pinned runner commit. The smoke workload makes no Hugging Face requests. A CPU runtime suffices.

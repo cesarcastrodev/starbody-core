@@ -1,6 +1,6 @@
 # Starbody studies on a Colab A100
 
-These are exploratory research runs. The notebooks default to synthetic smoke mode. The repository contains no new full-model measurements from these runners.
+These are exploratory research runs. The notebooks default to synthetic smoke mode. Sanitized A100 `dev01` reports for **Study X2** and **Study Z** are archived in [results/dev01/SUMMARY.md](results/dev01/SUMMARY.md) ([SHA256SUMS.txt](results/dev01/SHA256SUMS.txt)): both reported negative results for `LogitSubspaceHorizonProbe` (adding `risk`/`final` lowered matched AUC vs `geom_drift` across all pooled thresholds; `lazy` and `audited` failed the Z pilot screen on all 3 families while `always` caught `40/61` cliffs on time and `55/61` within `+1` step with `0/12` sham halts). **Study AA was not run on A100** (offline smoke only).
 
 | Notebook | Question | Real input | Report |
 |---|---|---|---|

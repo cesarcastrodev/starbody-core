@@ -1,0 +1,360 @@
+{
+  "lock_sha256": "5120cdf3bb8c0f9f6aeb90036645594ca55a9d0db76a4c0d915febc3c6ff6bd5",
+  "results": {
+    "llama8b": [
+      {
+        "augmented": {
+          "next_step_recall": 0.1724137931034483,
+          "stable_interrupted": 0.6666666666666666
+        },
+        "augmented_auc": 0.625,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 32,
+          "paired_delta": 0.03125,
+          "threshold_pp": 2.5,
+          "valid_draws": 9829
+        },
+        "drift_only": {
+          "next_step_recall": 0.1724137931034483,
+          "stable_interrupted": 0.6666666666666666
+        },
+        "drift_only_auc": 0.59375,
+        "drop_pp": 2.5,
+        "events": 29,
+        "raw_auc": {
+          "final": 0.5625,
+          "geom_drift": 0.59375,
+          "risk": 0.5625
+        },
+        "status": "inconclusive"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.3,
+          "stable_interrupted": 0.4166666666666667
+        },
+        "augmented_auc": 0.56,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 25,
+          "paired_delta": -0.32,
+          "threshold_pp": 5,
+          "valid_draws": 9829
+        },
+        "drift_only": {
+          "next_step_recall": 0.25,
+          "stable_interrupted": 0.4166666666666667
+        },
+        "drift_only_auc": 0.88,
+        "drop_pp": 5,
+        "events": 20,
+        "raw_auc": {
+          "final": 0.56,
+          "geom_drift": 0.88,
+          "risk": 0.56
+        },
+        "status": "inconclusive"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.46153846153846156,
+          "stable_interrupted": 0.42105263157894735
+        },
+        "augmented_auc": 0.6923076923076923,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 13,
+          "paired_delta": -0.07692307692307693,
+          "threshold_pp": 10,
+          "valid_draws": 9829
+        },
+        "drift_only": {
+          "next_step_recall": 0.38461538461538464,
+          "stable_interrupted": 0.3157894736842105
+        },
+        "drift_only_auc": 0.7692307692307693,
+        "drop_pp": 10,
+        "events": 13,
+        "raw_auc": {
+          "final": 0.7692307692307693,
+          "geom_drift": 0.7692307692307693,
+          "risk": 0.7692307692307693
+        },
+        "status": "inconclusive"
+      }
+    ],
+    "mistral7b": [
+      {
+        "augmented": {
+          "next_step_recall": 0.3333333333333333,
+          "stable_interrupted": 0.0
+        },
+        "augmented_auc": 0.7368421052631579,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 19,
+          "paired_delta": -0.05263157894736842,
+          "threshold_pp": 2.5,
+          "valid_draws": 9829
+        },
+        "drift_only": {
+          "next_step_recall": 0.4,
+          "stable_interrupted": 0.17647058823529413
+        },
+        "drift_only_auc": 0.7894736842105263,
+        "drop_pp": 2.5,
+        "events": 15,
+        "raw_auc": {
+          "final": 0.7368421052631579,
+          "geom_drift": 0.7894736842105263,
+          "risk": 0.7368421052631579
+        },
+        "status": "inconclusive"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.4166666666666667,
+          "stable_interrupted": 0.0
+        },
+        "augmented_auc": 0.6666666666666666,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 3,
+          "paired_delta": -0.3333333333333333,
+          "threshold_pp": 5,
+          "valid_draws": 6783
+        },
+        "drift_only": {
+          "next_step_recall": 0.5833333333333334,
+          "stable_interrupted": 0.15
+        },
+        "drift_only_auc": 1.0,
+        "drop_pp": 5,
+        "events": 12,
+        "raw_auc": {
+          "final": 0.6666666666666666,
+          "geom_drift": 1.0,
+          "risk": 0.6666666666666666
+        },
+        "status": "inconclusive"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.5833333333333334,
+          "stable_interrupted": 0.0
+        },
+        "augmented_auc": 0.6666666666666666,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 9,
+          "paired_delta": -0.1111111111111111,
+          "threshold_pp": 10,
+          "valid_draws": 9292
+        },
+        "drift_only": {
+          "next_step_recall": 0.75,
+          "stable_interrupted": 0.15
+        },
+        "drift_only_auc": 0.7777777777777778,
+        "drop_pp": 10,
+        "events": 12,
+        "raw_auc": {
+          "final": 0.4444444444444444,
+          "geom_drift": 0.7777777777777778,
+          "risk": 0.3333333333333333
+        },
+        "status": "inconclusive"
+      }
+    ],
+    "pooled": [
+      {
+        "augmented": {
+          "next_step_recall": 0.26229508196721313,
+          "stable_interrupted": 0.08571428571428572
+        },
+        "augmented_auc": 0.5522388059701493,
+        "comparison": {
+          "block_ci95": [
+            -0.23636363636363636,
+            0.08163265306122448
+          ],
+          "matched_pairs": 67,
+          "paired_delta": -0.05970149253731343,
+          "threshold_pp": 2.5,
+          "valid_draws": 10000
+        },
+        "drift_only": {
+          "next_step_recall": 0.3114754098360656,
+          "stable_interrupted": 0.14285714285714285
+        },
+        "drift_only_auc": 0.6119402985074627,
+        "drop_pp": 2.5,
+        "events": 61,
+        "raw_auc": {
+          "final": 0.5223880597014925,
+          "geom_drift": 0.6119402985074627,
+          "risk": 0.5671641791044776
+        },
+        "status": "exploratory"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.36363636363636365,
+          "stable_interrupted": 0.17307692307692307
+        },
+        "augmented_auc": 0.5641025641025641,
+        "comparison": {
+          "block_ci95": [
+            -0.7083333333333334,
+            0.16003225806451565
+          ],
+          "matched_pairs": 39,
+          "paired_delta": -0.28205128205128205,
+          "threshold_pp": 5,
+          "valid_draws": 10000
+        },
+        "drift_only": {
+          "next_step_recall": 0.38636363636363635,
+          "stable_interrupted": 0.23076923076923078
+        },
+        "drift_only_auc": 0.8461538461538461,
+        "drop_pp": 5,
+        "events": 44,
+        "raw_auc": {
+          "final": 0.5384615384615384,
+          "geom_drift": 0.8461538461538461,
+          "risk": 0.6153846153846154
+        },
+        "status": "exploratory"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.5135135135135135,
+          "stable_interrupted": 0.2033898305084746
+        },
+        "augmented_auc": 0.6111111111111112,
+        "comparison": {
+          "block_ci95": [
+            -0.35714285714285715,
+            0.04550865800865722
+          ],
+          "matched_pairs": 36,
+          "paired_delta": -0.1388888888888889,
+          "threshold_pp": 10,
+          "valid_draws": 10000
+        },
+        "drift_only": {
+          "next_step_recall": 0.5405405405405406,
+          "stable_interrupted": 0.22033898305084745
+        },
+        "drift_only_auc": 0.75,
+        "drop_pp": 10,
+        "events": 37,
+        "raw_auc": {
+          "final": 0.5555555555555556,
+          "geom_drift": 0.75,
+          "risk": 0.6111111111111112
+        },
+        "status": "exploratory"
+      }
+    ],
+    "qwen7b": [
+      {
+        "augmented": {
+          "next_step_recall": 0.35294117647058826,
+          "stable_interrupted": 0.06666666666666667
+        },
+        "augmented_auc": 0.1875,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 16,
+          "paired_delta": -0.25,
+          "threshold_pp": 2.5,
+          "valid_draws": 9292
+        },
+        "drift_only": {
+          "next_step_recall": 0.47058823529411764,
+          "stable_interrupted": 0.0
+        },
+        "drift_only_auc": 0.4375,
+        "drop_pp": 2.5,
+        "events": 17,
+        "raw_auc": {
+          "final": 0.1875,
+          "geom_drift": 0.4375,
+          "risk": 0.375
+        },
+        "status": "inconclusive"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.4166666666666667,
+          "stable_interrupted": 0.2
+        },
+        "augmented_auc": 0.5454545454545454,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 11,
+          "paired_delta": -0.18181818181818182,
+          "threshold_pp": 5,
+          "valid_draws": 9829
+        },
+        "drift_only": {
+          "next_step_recall": 0.4166666666666667,
+          "stable_interrupted": 0.2
+        },
+        "drift_only_auc": 0.7272727272727273,
+        "drop_pp": 5,
+        "events": 12,
+        "raw_auc": {
+          "final": 0.45454545454545453,
+          "geom_drift": 0.7272727272727273,
+          "risk": 0.7272727272727273
+        },
+        "status": "inconclusive"
+      },
+      {
+        "augmented": {
+          "next_step_recall": 0.5,
+          "stable_interrupted": 0.2
+        },
+        "augmented_auc": 0.5,
+        "comparison": {
+          "block_ci95": null,
+          "matched_pairs": 14,
+          "paired_delta": -0.21428571428571427,
+          "threshold_pp": 10,
+          "valid_draws": 9829
+        },
+        "drift_only": {
+          "next_step_recall": 0.5,
+          "stable_interrupted": 0.2
+        },
+        "drift_only_auc": 0.7142857142857143,
+        "drop_pp": 10,
+        "events": 12,
+        "raw_auc": {
+          "final": 0.42857142857142855,
+          "geom_drift": 0.7142857142857143,
+          "risk": 0.6428571428571429
+        },
+        "status": "inconclusive"
+      }
+    ]
+  },
+  "runtime": {
+    "commit": "fd0ebbf3e7c8293cdda597485990142903c209d2",
+    "dtype": "bfloat16",
+    "hardware": "NVIDIA A100-SXM4-40GB",
+    "mode": "exploratory",
+    "torch": "2.14.1+cu130"
+  },
+  "runtime_spec": {
+    "accelerator": "NVIDIA_A100",
+    "commit": "fd0ebbf3e7c8293cdda597485990142903c209d2",
+    "dtype": "bfloat16",
+    "mode": "exploratory"
+  },
+  "study": "X2_DEVELOPMENT_V1"
+}

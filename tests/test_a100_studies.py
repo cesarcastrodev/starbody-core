@@ -147,3 +147,57 @@ def test_a100_notebooks_valid_json_and_matching_pin():
         assert "stderr=subprocess.STDOUT" in src, f"Missing streaming invoke in {name}"
         pins.add(match.group(1))
     assert len(pins) == 1, f"Mismatched notebook PINs: {pins}"
+
+
+def test_archived_studies_x2_and_z_dev01_integrity():
+    import hashlib
+
+    results_dir = Path(__file__).resolve().parents[1] / "experiments" / "a100" / "results" / "dev01"
+    sums_path = results_dir / "SHA256SUMS.txt"
+    assert sums_path.is_file()
+    raw_sums = sums_path.read_bytes()
+    assert b"\r\n" not in raw_sums, "SHA256SUMS.txt must use LF line endings."
+
+    entries = [line.strip().split(None, 1) for line in raw_sums.decode("utf-8").splitlines() if line.strip()]
+    assert len(entries) == 3
+    names = {name.strip() for _, name in entries}
+    assert names == {"SUMMARY.md", "x2_report.json", "z_report.json"}
+    for expected_hex, rel_name in entries:
+        fp = results_dir / rel_name.strip()
+        assert fp.is_file(), f"Missing archived file: {fp}"
+        assert hashlib.sha256(fp.read_bytes()).hexdigest() == expected_hex.lower()
+
+    for bad_pat in ("*.pem", "*.seed", "*.key", "*.log"):
+        assert list(results_dir.rglob(bad_pat)) == [], f"Forbidden file matched {bad_pat}"
+
+    expected_lock = "5120cdf3bb8c0f9f6aeb90036645594ca55a9d0db76a4c0d915febc3c6ff6bd5"
+    expected_commit = "fd0ebbf3e7c8293cdda597485990142903c209d2"
+    x2_txt = (results_dir / "x2_report.json").read_text(encoding="utf-8")
+    z_txt = (results_dir / "z_report.json").read_text(encoding="utf-8")
+    for tok in ("private", "/content/drive", "hf_token"):
+        assert tok not in x2_txt.lower(), f"Forbidden token {tok!r} in x2_report.json"
+        assert tok not in z_txt.lower(), f"Forbidden token {tok!r} in z_report.json"
+
+    x2_doc = json.loads(x2_txt)
+    z_doc = json.loads(z_txt)
+    assert x2_doc["lock_sha256"] == z_doc["config"]["lock"] == expected_lock
+    assert x2_doc["runtime"]["commit"] == expected_commit
+    assert z_doc["runtime_observed"]["commit"] == expected_commit
+    assert z_doc["complete"] is True
+    assert set(z_doc["results"]) == {"qwen7b", "llama8b", "mistral7b"}
+    assert set(x2_doc["results"]) == {"pooled", "qwen7b", "llama8b", "mistral7b"}
+
+    pooled = x2_doc["results"]["pooled"]
+    assert len(pooled) == 3
+    for row in pooled:
+        assert row["comparison"]["valid_draws"] == 10000
+        assert row["drift_only_auc"] > row["augmented_auc"]
+
+    for fam, policies in z_doc["results"].items():
+        for pol in ("no_sentinel", "always", "lazy", "audited"):
+            sham_halts = sum(
+                1 for tr in policies[pol]["trajectories"] if tr["index"][1] == 8 and tr["first_halt"] is not None
+            )
+            assert sham_halts == 0, f"{fam}/{pol} halted on sham"
+        assert policies["lazy"]["pilot_screen"] == "fail"
+        assert policies["audited"]["pilot_screen"] == "fail"

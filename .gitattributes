@@ -145,3 +145,6 @@ experiments/study_x_blind_cliff_forecast/results/pilot_v1/SHA256SUMS.txt text eo
 experiments/study_x_blind_cliff_forecast/*.py text eol=lf
 experiments/study_x_blind_cliff_forecast/*.ipynb text eol=lf
 experiments/study_x_blind_cliff_forecast/PROTOCOL.md text eol=lf
+experiments/a100/results/dev01/*.json -text
+experiments/a100/results/dev01/SUMMARY.md text eol=lf
+experiments/a100/results/dev01/SHA256SUMS.txt text eol=lf

@@ -200,6 +200,14 @@ experiments/study_y_morphospace_calibration/results/qwen7b/*
 !experiments/study_y_morphospace_calibration/results/qwen7b/*.json
 experiments/study_y_morphospace_calibration/results/llama8b/*
 !experiments/study_y_morphospace_calibration/results/llama8b/*.json
+!experiments/a100/results/
+experiments/a100/results/*
+!experiments/a100/results/dev01/
+experiments/a100/results/dev01/*
+!experiments/a100/results/dev01/SUMMARY.md
+!experiments/a100/results/dev01/x2_report.json
+!experiments/a100/results/dev01/z_report.json
+!experiments/a100/results/dev01/SHA256SUMS.txt
 smp_local_vault/checkpoints/
 smp_local_vault/results/
 
